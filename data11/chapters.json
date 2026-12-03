@@ -21,44 +21,44 @@
       "startPage": 1
     },
     {
-      "label": "Prolog",
+      "label": "Önsöz",
       "title": "Birleşik Cephe",
       "enTitle": "A United Front",
       "startPage": 7
     },
     {
       "label": "Bölüm 1",
-      "title": "Bütün plancılar toplanıyor",
+      "title": "Tüm Planlayıcılar Toplanıyor",
       "enTitle": "All the Schemers Gather",
       "startPage": 27
     },
     {
       "label": "Bölüm 2",
-      "title": "Beyni Bulmak",
+      "title": "Asıl Planlayıcıyı Bulmak",
       "enTitle": "Finding the Mastermind",
       "startPage": 61
     },
     {
       "label": "Bölüm 3",
-      "title": "Bundan Daha Fazlası, Karşılıklı Giyinmedir!",
+      "title": "Bundan da Ötesi, Karşı Cins Kılığına Girmek!",
       "enTitle": "More Than That, It’s Crossdressing!!!",
       "startPage": 96
     },
     {
       "label": "Bölüm 4",
-      "title": "Görünüşe göre Usta-Hizmetçi Tersine Dönüşü Bir Yanlış Anlamaydı",
+      "title": "Görünüşe Göre Efendi-Hizmetkâr Rol Değişimi Bir Yanlış Anlamaydı",
       "enTitle": "Looks Like the Master-Servant Reversal Was a Misunderstanding",
       "startPage": 124
     },
     {
       "label": "Bölüm 5",
-      "title": "Büyük-Küçük Kardeş Değişiminin Yanlış Anlaşılması Gibi Görünüyor",
+      "title": "Görünüşe Göre Abi-Kardeş Rol Değişimi Bir Yanlış Anlamaydı",
       "enTitle": "Looks Like the Older-Younger Sibling Reversal Was a Misunderstanding",
       "startPage": 150
     },
     {
       "label": "Bölüm 6",
-      "title": "Bundan da fazlası, Bu Onii-chan!",
+      "title": "Bundan da Ötesi, Bu Onii-chan!",
       "enTitle": "More Than That, It’s Onii-chan!!!",
       "startPage": 189
     },
@@ -75,14 +75,14 @@
       "startPage": 247
     },
     {
-      "label": "Epilog",
+      "label": "Sonsöz",
       "title": "Ortak Bir Savaş",
       "enTitle": "A Joint Battle",
       "startPage": 281
     },
     {
-      "label": "Sonsöz",
-      "title": "Sonsöz",
+      "label": "Yazarın Notu",
+      "title": "Yazarın Notu",
       "enTitle": "Afterword",
       "startPage": 303
     }

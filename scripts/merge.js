@@ -80,7 +80,7 @@ function polish(text, glossary = loadGlossary()) {
   // 1) isim / terim tutarlılığı (kelime sınırlarıyla)
   for (const [from, to] of Object.entries(glossary)) {
     if (from === to || from.startsWith('_')) continue;
-    const re = new RegExp('(?<![\\p{L}\\p{N}])' + from.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'gu');
+    const re = new RegExp('(?<![\\p{L}\\p{N}])' + from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'gu');
     t = t.replace(re, to);
   }
 

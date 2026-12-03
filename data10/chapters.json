@@ -22,8 +22,8 @@
       "startPage": 1
     },
     {
-      "label": "Prolog",
-      "title": "Küçük Kardeş Modu, Etkinleştir",
+      "label": "Önsöz",
+      "title": "Küçük Kız Kardeş Modu, Etkinleştir",
       "enTitle": "Li’l Sister Mode, Activate",
       "startPage": 12
     },
@@ -41,7 +41,7 @@
     },
     {
       "label": "Bölüm 3",
-      "title": "Biz sadece yatakta sarılıyoruz ve aşktan bahsediyoruz; Bununla ilgili bir sorun mu var?",
+      "title": "Sadece Yatakta Sarılıp Aşktan Konuşuyoruz; Bir Sorun mu Var?",
       "enTitle": "We’re Just Cuddlin’ in Bed and Talking ’Bout Love; Got a Problem With That?",
       "startPage": 52
     },
@@ -65,13 +65,13 @@
     },
     {
       "label": "Bölüm 7",
-      "title": "Kötü öğretir",
+      "title": "Kötülük Öğretir",
       "enTitle": "Evil Teaches",
       "startPage": 150
     },
     {
       "label": "Bölüm 8",
-      "title": "Meryem Ana, Hizmetçi ve Yarık",
+      "title": "Meryem Ana, Hizmetçi ve Yırtmaç",
       "enTitle": "The Virgin Mary, the Maid, and the Slit",
       "startPage": 172
     },
@@ -88,7 +88,7 @@
       "startPage": 218
     },
     {
-      "label": "Epilog",
+      "label": "Sonsöz",
       "title": "İhanet",
       "enTitle": "Betrayal",
       "startPage": 234

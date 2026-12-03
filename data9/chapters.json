@@ -23,8 +23,8 @@
       "startPage": 1
     },
     {
-      "label": "Prolog",
-      "title": "Buna rağmen Yuki hâlâ bir çocuktu",
+      "label": "Önsöz",
+      "title": "Yine de Yuki Hâlâ Bir Çocuktu",
       "enTitle": "Even So, Yuki Was Still A Child",
       "startPage": 9
     },
@@ -54,19 +54,19 @@
     },
     {
       "label": "Bölüm 5",
-      "title": "Ve Sonra Kanun Gerçek Oldu",
+      "title": "Ve Sonra Rol Gerçeğe Dönüştü",
       "enTitle": "And Then The Act Became Reality",
       "startPage": 89
     },
     {
       "label": "Bölüm 6",
-      "title": "Ve Alisa Güvenle Taşındı",
+      "title": "Ve Alisa Sağ Salim İlerledi",
       "enTitle": "And Alisa Moved Along Safely",
       "startPage": 118
     },
     {
       "label": "Bölüm 7",
-      "title": "Ve suçlu ortaya çıktı",
+      "title": "Ve Suçlu Ortaya Çıktı",
       "enTitle": "And The Culprit Was Exposed",
       "startPage": 149
     },
@@ -78,12 +78,12 @@
     },
     {
       "label": "Bölüm 9",
-      "title": "Ve böylece ikisi karşı karşıya geldi",
+      "title": "Ve Böylece İkisi Karşı Karşıya Geldi",
       "enTitle": "And So The Two Faced Each Other",
       "startPage": 196
     },
     {
-      "label": "Epilog",
+      "label": "Sonsöz",
       "title": "Böylece Kendim Oldum",
       "enTitle": "So I Became Myself",
       "startPage": 221
@@ -95,8 +95,8 @@
       "startPage": 228
     },
     {
-      "label": "Sonsöz",
-      "title": "Sonsöz",
+      "label": "Yazarın Notu",
+      "title": "Yazarın Notu",
       "enTitle": "Afterword",
       "startPage": 246
     }

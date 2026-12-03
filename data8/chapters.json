@@ -23,8 +23,8 @@
       "startPage": 1
     },
     {
-      "label": "Prolog",
-      "title": "Gizli",
+      "label": "Önsöz",
+      "title": "Sır",
       "enTitle": "Secret",
       "startPage": 8
     },
@@ -48,7 +48,7 @@
     },
     {
       "label": "Bölüm 4",
-      "title": "Maruz",
+      "title": "İfşa",
       "enTitle": "Exposed",
       "startPage": 86
     },
@@ -78,7 +78,7 @@
     },
     {
       "label": "Bölüm 9",
-      "title": "Nimet",
+      "title": "Lütuf",
       "enTitle": "Blessing",
       "startPage": 230
     },
@@ -89,14 +89,14 @@
       "startPage": 249
     },
     {
-      "label": "Epilog",
+      "label": "Sonsöz",
       "title": "Tövbe",
       "enTitle": "Repentance",
       "startPage": 262
     },
     {
-      "label": "Sonsöz",
-      "title": "Sonsöz",
+      "label": "Yazarın Notu",
+      "title": "Yazarın Notu",
       "enTitle": "Afterword",
       "startPage": 265
     }

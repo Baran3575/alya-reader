@@ -428,6 +428,33 @@ function testIntentionalNestedQuotesAndRegisterViolations() {
   }
 }
 
+function testIntentionalRoshidereTerminologyAndSlangLeaks() {
+  console.log('Testing Roshidere terminology and English slang leak checks in CLI...');
+  const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
+  const orig = fs.readFileSync(v5Path, 'utf8');
+  try {
+    // 1. English slang leak (amirite / N-whoa)
+    const dSlang = JSON.parse(orig);
+    dSlang['16'][0] = '“Bu gerçekten tuhaf oldu, amirite?”';
+    fs.writeFileSync(v5Path, JSON.stringify(dSlang));
+    const resSlang = runCLI(['--volume', '5', '--strict'], false);
+    assert.strictEqual(resSlang.code, 1);
+    assert(resSlang.out.includes('İngilizce argo kalıntısı'), 'Must report English slang leak');
+
+    // 2. Hybrid honorific / Roshidere terminology violation (Başkan-san / Öğrenci Meclisi)
+    const dTerm = JSON.parse(orig);
+    dTerm['16'][0] = '“Başkan-san, Öğrenci Meclisi toplantısı başladı.”';
+    fs.writeFileSync(v5Path, JSON.stringify(dTerm));
+    const resTerm = runCLI(['--volume', '5', '--strict'], false);
+    assert.strictEqual(resTerm.code, 1);
+    assert(resTerm.out.includes('Roshidere terminoloji/hitap ihlali'), 'Must report Roshidere terminology violation');
+
+    console.log('  ✓ Roshidere terminology and English slang leaks caught with code 1');
+  } finally {
+    fs.writeFileSync(v5Path, orig);
+  }
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -439,6 +466,7 @@ function runAll() {
   testIntentionalUnbalancedDelimiters();
   testIntentionalCornerQuotesAndCyrillic();
   testIntentionalNestedQuotesAndRegisterViolations();
+  testIntentionalRoshidereTerminologyAndSlangLeaks();
   testPatchValidationAndRegression();
   testScoreRegressionGate();
   testSchemaValidation();

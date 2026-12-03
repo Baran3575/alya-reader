@@ -56,11 +56,6 @@ const KNOWN_NESTED_QUOTES = {
 // Kapsam dışı / salt okunur ciltlerdeki bilinen sen/siz ve -sama hitap istisnaları
 const KNOWN_REGISTER_EXCEPTIONS = {
   '4.5': new Set(['49.5', '80.2', '81.1', '99.0', '121.10', '225.3', '229.6', '303.1']),
-  '8': new Set(['38.0', '81.3', '88.1', '222.9', '251.4']),
-  '9': new Set(['11.8', '59.2', '89.8', '117.0', '189.6', '216.13']),
-  '9.5': new Set(['67.0', '114.6']),
-  '10': new Set(['50.7', '182.5']),
-  '11': new Set(['31.2', '34.3', '44.8', '128.7']),
 };
 
 const ZERO_TOLERANCE = [
@@ -75,6 +70,8 @@ const ZERO_TOLERANCE = [
   'Kiril kalıntısı',
   'boş paragraf',
   'İngilizce kalıntı',
+  'İngilizce argo kalıntısı',
+  'Roshidere terminoloji/hitap ihlali',
   'çevirmen notu',
 ];
 
@@ -322,6 +319,10 @@ function main() {
           details = findPatternDetails(data, /[『』「」]/g);
         } else if (row[2].includes('Kiril kalıntısı')) {
           details = findPatternDetails(data, /\p{Script=Cyrillic}+/gu);
+        } else if (row[2].includes('İngilizce argo kalıntısı')) {
+          details = findPatternDetails(data, /(?<!\p{L})(?:amirite|n-whoa|welp|kii+nda)(?!\p{L})/gui);
+        } else if (row[2].includes('Roshidere terminoloji/hitap ihlali')) {
+          details = findPatternDetails(data, /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen)(?!\p{L})/gui);
         }
         hardFails.push({ label: row[2], value: row[1], details });
       }
