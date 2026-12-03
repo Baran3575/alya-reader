@@ -45,7 +45,11 @@ const CONTEXT_REWRITES = {
     '232.7': (t) => t.replace('ev sahibinin sesini duydu', 'sunucunun sesini duydu'),
     '234.11': (t) => t.replace('Bir tek ayakta duran öğrenciler değil,', 'Yalnızca ayakta duran öğrenciler değil,'),
     '235.0': (t) => t.replace('kural ev sahibi tarafından da', 'kural sunucu tarafından da'),
-    '235.2': (t) => t.replace(/ev sahib/gi, 'sunucu'),
+    '235.2': (t) => t
+      .replace(/sunucuine/g, 'sunucuya')
+      .replace(/sunucui\b/g, 'sunucu')
+      .replace(/ev sahibine/gi, 'sunucuya')
+      .replace(/ev sahibi/gi, 'sunucu'),
     '238.6': (t) => t.replace('Öte yandan ev sahibi yalnızca', 'Öte yandan sunucu yalnızca'),
     '241.11': (t) => t.replace('n’evet’', 'n ‘evet’'),
     '255.3': (t) => t.replace('k’kitap anlaşması’', 'k ‘kitap anlaşması’'),
@@ -57,10 +61,10 @@ const CONTEXT_REWRITES = {
       .replace('Ancak bununla da yetinmedi ve ekledi: “Bir sonraki öğrenci konseyini hedefliyoruz!” isimleri altında. Nonoa bir anlığına ciddileşti ama sonra neşeli bir gülümseme takındı.',
         'Ancak bununla da yetinmeyip isimlerinin altına “Bir sonraki öğrenci konseyini hedefliyoruz!” diye ekledi. Nonoa bir anlığına ciddileşti, ardından neşeyle gülümsedi.'),
     '46.3': (t) => t.replace('.’Bir, iki~, üç, Love Kyuu ~’', '. ‘Bir, iki~, üç, Love Kyuu~’'),
-    '51.7': (t) => t.replace(
-      'Masachika omzunun üzerinden yo-yo balık tutan Alisa’ya yüzünde ciddi bir ifadeyle baktı',
-      'Masachika omzunun üzerinden su balonu yakalamaya çalışan Alisa’ya ciddi bir ifadeyle baktı'
-    ),
+    '51.7': (t) => t
+      .replace('Masachika omzunun üzerinden yo-yo balık tutan Alisa’ya yüzünde ciddi bir ifadeyle baktı',
+        'Masachika omzunun üzerinden su yo-yosu yakalamaya çalışan Alisa’ya ciddi bir ifadeyle baktı')
+      .replace('su balonu yakalamaya çalışan Alisa’ya', 'su yo-yosu yakalamaya çalışan Alisa’ya'),
     '60.14': (t) => t.replace('.’Beni okul festivalinde eğlendir’', '. ‘Beni okul festivalinde eğlendir’'),
     '67.11': (t) => t.replace('e’dur’', 'e ‘dur’'),
     '68.1': (t) => t.replace('Gerçek şu ki, Maria’nın', 'Aslında Maria’nın'),

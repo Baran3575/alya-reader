@@ -185,6 +185,13 @@ function fixText(text) {
   s = s.replace(/\bBaşkan\s+Vekili\b/g, 'Başkan Yardımcısı');
   s = s.replace(/\bVice-Başkan-san\b/g, 'Başkan Yardımcısı');
   s = s.replace(/\bVice-Başkan\b/g, 'Başkan Yardımcısı');
+  s = s.replace(/\bBaşkan\s+Yardımcısı\s+Başkan-san’a\b/g, 'Başkan Yardımcısı’na');
+  s = s.replace(/\bBaşkan\s+Yardımcısı\s+Başkan-san’ı(?![\p{L}])/gu, 'Başkan Yardımcısı’nı');
+  s = s.replace(/\bYardımcısı\s+Başkan-san’ı(?![\p{L}])/gu, 'Başkan Yardımcısı’nı');
+  s = s.replace(/\bBaşkan\s+Yardımcısı-san’a\b/g, 'Başkan Yardımcısı’na');
+  s = s.replace(/\bBaşkan\s+Yardımcısı-san’ı(?![\p{L}])/gu, 'Başkan Yardımcısı’nı');
+  s = s.replace(/\bBaşkan\s+Yardımcısı’a(?![\p{L}])/gu, 'Başkan Yardımcısı’na');
+  s = s.replace(/\bBaşkan\s+Yardımcısı’ı(?![\p{L}])/gu, 'Başkan Yardımcısı’nı');
   s = s.replace(/\bBaşkan\s+Yardımcısı\s+Başkan-san\b/g, 'Başkan Yardımcısı');
   s = s.replace(/\bYardımcısı\s+Başkan-san\b/g, 'Başkan Yardımcısı');
   s = s.replace(/\bBaşkan\s+Yardımcısı-san\b/g, 'Başkan Yardımcısı');

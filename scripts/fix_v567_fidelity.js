@@ -107,10 +107,12 @@ const EXACT_FIXES = {
       'Seirei Akademisi’nin eski bir öğrencisiydi ve ikinci dönemden önce başka bir okula transfer oldu ve bir aydan biraz daha uzun bir süre öncesine kadar Takeshi ve Hikaru’nun aslen bir parçası olduğu Luminaz grubunun vokalistiydi. Aynı zamanda ayrıldığında korkunç bir sahneye neden olan ve grubun çökmesine neden olan da oydu.',
       'Seirei Akademisi’nin eski bir öğrencisiydi; ikinci dönemden önce başka bir okula nakil olmuştu. Bir aydan biraz daha uzun bir süre öncesine kadar Takeshi ile Hikaru’nun yer aldığı Luminaz grubunun vokalistiydi. Ayrılırken büyük bir kavga çıkarıp grubun dağılmasına yol açan kişi de oydu.'
     ),
-    '108.3': (t) => t.replace(
-      'Masachika daha sonra Nao’yla iletişime geçebilecek tek kişi olan Nao’nun eski sınıf öğretmeniyle iletişime geçme planı yaptı. Masachika tutkuyla şöyle diyerek öğretmeni ikna etti: “Birdenbire başka bir okula transfer olan Nao’ya gerçekten bir mektup göndermek istiyorum.” Ancak zarfın içinde ne bir aşk mektubu ne de bir ayrılık mektubu vardı, Seirei Akademisi Akademi Festivali daveti ve tek cümlelik bir mesaj vardı.',
-      'Masachika, Nao’ya ulaşabilecek tek kişi olan eski sınıf öğretmenine gitmeye karar verdi. “Ansızın başka bir okula nakil olan Nao’ya mutlaka bir mektup ulaştırmak istiyorum,” diyerek öğretmeni içtenlikle ikna etti. Oysa zarfın içinde ne bir aşk mektubu ne de bir veda mektubu vardı; yalnızca Seirei Akademisi Kültür Festivali davetiyesi ve tek cümlelik bir not bulunuyordu.'
-    ),
+    '108.3': (t) => t
+      .replace(
+        'Masachika daha sonra Nao’yla iletişime geçebilecek tek kişi olan Nao’nun eski sınıf öğretmeniyle iletişime geçme planı yaptı. Masachika tutkuyla şöyle diyerek öğretmeni ikna etti: “Birdenbire başka bir okula transfer olan Nao’ya gerçekten bir mektup göndermek istiyorum.” Ancak zarfın içinde ne bir aşk mektubu ne de bir ayrılık mektubu vardı, Seirei Akademisi Akademi Festivali daveti ve tek cümlelik bir mesaj vardı.',
+        'Masachika, Nao’ya ulaşabilecek tek kişi olan eski sınıf öğretmenine gitmeye karar verdi. “Ansızın başka bir okula nakil olan Nao’ya mutlaka bir mektup ulaştırmak istiyorum,” diyerek öğretmeni içtenlikle ikna etti. Oysa zarfın içinde ne bir aşk mektubu ne de bir veda mektubu vardı; yalnızca Seirei Akademisi Okul Festivali davetiyesi ve tek cümlelik bir not bulunuyordu.'
+      )
+      .replace('Seirei Akademisi Kültür Festivali davetiyesi', 'Seirei Akademisi Okul Festivali davetiyesi'),
     '125.2': (t) => t.replace('durumdan memnun duruyordu.', 'durumdan gayet memnundu.'),
     '136.3': (t) => t.replace('Touya Kenzaki-san’ım.', 'Touya Kenzaki.'),
     '140.3': (t) => t.replace(
