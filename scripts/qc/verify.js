@@ -3,8 +3,9 @@ const fs = require('fs');
 const path = require('path');
 
 const EN_RESIDUE_RE = /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which)(?!\p{L})/gui;
-const EN_SLANG_RE = /(?<!\p{L})(?:amirite|n-whoa|welp|kii+nda)(?!\p{L})/gui;
+const EN_SLANG_RE = /(?<!\p{L})(?:amirite|n-whoa|welp|kii+nda|li’l|lil’|ain’t|gonna|wanna|gotta|yardım\s+edemedi\s+ama|Sağ\s*[?!])(?!\p{L})/gui;
 const HYBRID_HONORIFIC_RE = /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen)(?!\p{L})/gui;
+const BROKEN_SUFFIX_RE = /(?<!\p{L})(?:sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))/gu;
 // Yalnızca İngilizce kısaltma (TN:) kusur sayılır; Türkçe "ÇN:" notları meşrudur.
 const TN_RE = /(?<!\p{L})TN\s*:/gu;
 const CN_RE = /(?<!\p{L})ÇN\s*:/gu;
@@ -154,6 +155,7 @@ function runVerify(filePath) {
   row('6. yasaklı', countEnResidue, 'İngilizce kalıntı');
   row('  ', count(EN_SLANG_RE), 'İngilizce argo kalıntısı');
   row('  ', count(HYBRID_HONORIFIC_RE), 'Roshidere terminoloji/hitap ihlali');
+  row('  ', count(BROKEN_SUFFIX_RE), 'bozuk ek / kök birleşimi');
   row('  ', count(TN_RE), 'çevirmen notu');
   row('  ', count(CN_RE), 'çevirmen notu (ÇN)');
 

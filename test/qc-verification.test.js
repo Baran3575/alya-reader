@@ -449,7 +449,16 @@ function testIntentionalRoshidereTerminologyAndSlangLeaks() {
     assert.strictEqual(resTerm.code, 1);
     assert(resTerm.out.includes('Roshidere terminoloji/hitap ihlali'), 'Must report Roshidere terminology violation');
 
-    console.log('  ✓ Roshidere terminology and English slang leaks caught with code 1');
+    // 3. li'l / Sağ? / broken suffix (Başkan Yardımcısı’a)
+    const dMore = JSON.parse(orig);
+    dMore['16'][0] = '“Sevimli li’l kardeşim, Başkan Yardımcısı’a söyle. Sağ?”';
+    fs.writeFileSync(v5Path, JSON.stringify(dMore));
+    const resMore = runCLI(['--volume', '5', '--strict'], false);
+    assert.strictEqual(resMore.code, 1);
+    assert(resMore.out.includes('İngilizce argo kalıntısı'), 'Must report li’l / Sağ? leak');
+    assert(resMore.out.includes('bozuk ek / kök birleşimi'), 'Must report broken suffix');
+
+    console.log('  ✓ Roshidere terminology, English slang leaks, and broken suffixes caught with code 1');
   } finally {
     fs.writeFileSync(v5Path, orig);
   }

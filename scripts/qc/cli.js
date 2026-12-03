@@ -72,6 +72,7 @@ const ZERO_TOLERANCE = [
   'İngilizce kalıntı',
   'İngilizce argo kalıntısı',
   'Roshidere terminoloji/hitap ihlali',
+  'bozuk ek / kök birleşimi',
   'çevirmen notu',
 ];
 
@@ -320,9 +321,11 @@ function main() {
         } else if (row[2].includes('Kiril kalıntısı')) {
           details = findPatternDetails(data, /\p{Script=Cyrillic}+/gu);
         } else if (row[2].includes('İngilizce argo kalıntısı')) {
-          details = findPatternDetails(data, /(?<!\p{L})(?:amirite|n-whoa|welp|kii+nda)(?!\p{L})/gui);
+          details = findPatternDetails(data, /(?<!\p{L})(?:amirite|n-whoa|welp|kii+nda|li’l|lil’|ain’t|gonna|wanna|gotta|yardım\s+edemedi\s+ama|Sağ\s*[?!])(?!\p{L})/gui);
         } else if (row[2].includes('Roshidere terminoloji/hitap ihlali')) {
           details = findPatternDetails(data, /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen)(?!\p{L})/gui);
+        } else if (row[2].includes('bozuk ek / kök birleşimi')) {
+          details = findPatternDetails(data, /(?<!\p{L})(?:sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))/gu);
         }
         hardFails.push({ label: row[2], value: row[1], details });
       }
