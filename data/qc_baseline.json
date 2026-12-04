@@ -1,57 +1,57 @@
 {
  "4": {
-  "avg": 0.12,
-  "flagged": 19,
+  "avg": 0.11,
+  "flagged": 16,
   "paragraphs": 3262
  },
  "5": {
-  "avg": 0.06,
-  "flagged": 6,
+  "avg": 0.07,
+  "flagged": 5,
   "paragraphs": 3100
  },
  "6": {
-  "avg": 0.03,
+  "avg": 0.05,
   "flagged": 0,
   "paragraphs": 3228
  },
  "7": {
-  "avg": 0.04,
+  "avg": 0.05,
   "flagged": 0,
   "paragraphs": 3445
  },
  "8": {
-  "avg": 0.04,
+  "avg": 0.05,
   "flagged": 5,
   "paragraphs": 3266
  },
  "9": {
-  "avg": 0.06,
-  "flagged": 11,
+  "avg": 0.07,
+  "flagged": 6,
   "paragraphs": 2834
  },
  "10": {
-  "avg": 0.08,
-  "flagged": 21,
+  "avg": 0.09,
+  "flagged": 15,
   "paragraphs": 3001
  },
  "11": {
-  "avg": 0.05,
-  "flagged": 10,
+  "avg": 0.07,
+  "flagged": 9,
   "paragraphs": 3824
  },
  "12": {
-  "avg": 0.07,
-  "flagged": 1,
+  "avg": 0.1,
+  "flagged": 0,
   "paragraphs": 494
  },
  "4.5": {
   "avg": 0.07,
-  "flagged": 13,
+  "flagged": 6,
   "paragraphs": 2882
  },
  "9.5": {
-  "avg": 0.04,
-  "flagged": 11,
+  "avg": 0.05,
+  "flagged": 2,
   "paragraphs": 2062
  }
 }

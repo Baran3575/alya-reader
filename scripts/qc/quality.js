@@ -1,24 +1,45 @@
-// Cilt 4 çeviri kalite taraması: paragraf başına "makine çevirisi" izlerini puanlar.
+// Çeviri kalite taraması: paragraf başına çeviri kokusu (calque aileleri),
+// mekanik yeniden yazım izleri ve uzun cümle yığılmalarını puanlar.
 // Kullanım: node scripts/qc/quality.js [TR dosyası] [--top N]
 const fs = require('fs');
 const path = require('path');
 
-// Ağırlıklı izler: [ad, regex, puan]
+// Ağırlıklı izler: [ad, regex, puan] — tüm Türkçe sözcük sınırları Unicode (?<!\p{L})...(?!\p{L}) kullanır
 const SIGNS = [
-  ['kalıp: bir şekilde', /bir şekilde/g, 2],
-  ['kalıp: bir nevi', /bir nevi/g, 2],
-  ['kalıp: söz konusu', /söz konusu/g, 3],
-  ['kalıp: -lı bir şekilde', /lı bir şekilde|li bir şekilde/g, 3],
-  ['kalıp: olmasına rağmen', /olmasına rağmen/g, 1],
-  ['kalıp: açısından', /açısından/g, 1],
-  ['kalıp: konusunda', /konusunda/g, 1],
-  ['kalıp: yönelik', /yönelik/g, 1],
-  ['kalıp: adeta', /adeta|âdeta/g, 1],
-  ['kalıp: sanki', /sanki/g, 1],
-  ['kalıp: gibiydi/görünüyordu', /gibiydi|görünüyordu/g, 1],
-  ['kalıp: fark etmeden', /farkında olmadan|fark etmeden/g, 1],
-  ['edilgen: -ilmektedir', /[ıiuü]lmektedir|[ıiuü]lmıştır/g, 3],
+  ['kalıp: bir şekilde/biçimde', /(?<!\p{L})bir\s+(?:şekilde|biçimde)(?!\p{L})/gui, 2],
+  ['kalıp: -lı bir şekilde/biçimde', /(?<!\p{L})\p{L}{2,}(?:lı|li|lu|lü)\s+(?:bir\s+)?(?:şekilde|biçimde)(?!\p{L})/gui, 3],
+  ['kalıp: bir nevi', /(?<!\p{L})bir\s+nevi(?!\p{L})/gui, 2],
+  ['kalıp: söz konusu / iş oraya gelince', /(?<!\p{L})(?:söz\s+konusu|[iİ]ş\s+oraya\s+gelince)(?!\p{L})/gui, 3],
+  [
+    'kalıp: -ma/-me hakkında',
+    /(?<!\p{L})(?!(?:anime|kelime|malzeme|mahkeme|düğme|çeşme|küme|gurme|kademe|sinema|drama|tema|klima|travma|diploma|aroma|karizma|elma|firma|forma|krema)(?:sı|si)?\s)\p{L}{2,}(?:ma|me|mak|mek|ması|mesi)\s+hakkında(?!\p{L})/gui,
+    3,
+  ],
+  ['kalıp: olmasına rağmen', /(?<!\p{L})olmasına\s+rağmen(?!\p{L})/gui, 1],
+  ['kalıp: açısından/bakımından', /(?<!\p{L})(?:açısından|bakımından)(?!\p{L})/gui, 1],
+  ['kalıp: konusunda', /(?<!\p{L})konusunda(?!\p{L})/gui, 1],
+  ['kalıp: yönelik', /(?<!\p{L})yönelik(?!\p{L})/gui, 1],
+  ['kalıp: adeta', /(?<!\p{L})(?:adeta|âdeta)(?!\p{L})/gui, 1],
+  ['kalıp: sanki', /(?<!\p{L})sanki(?!\p{L})/gui, 1],
+  [
+    'kalıp: işitsel duruyordu',
+    /(?<!\p{L})(?:ses(?:i|in|ini|ine|inden|iyle|im|imiz|leri|leriyle|le|te|ten)?|kulağa|kahkaha\p{L}*|fısıltı\p{L}*|mırıltı\p{L}*|çığlığ\p{L}*)(?!\p{L})[^.!?…]{0,80}?(?<!(?:ıp|ip|up|üp)\s)(?<!\p{L})duruyordu(?!\p{L})|(?<!(?:ıp|ip|up|üp)\s)(?<!\p{L})duruyordu(?!\p{L})[^.!?…]{0,50}?(?<!\p{L})(?:ses(?:i|in|ini|ine|inden|iyle|im|imiz|leri|leriyle|le|te|ten)?|kulağa)(?!\p{L})/gui,
+    3,
+  ],
+  [
+    'kalıp: duygusal/bitmişlik duruyordu',
+    /(?<!\p{L})(?:şaşkın|şaşırmış|telaşlı|telaşlanmış|endişeli|heyecanlı|hevesli|memnun|üzgün|mutlu|rahatsız|kayıtsız|[iİ]lgisiz|bunalmış|sersemlemiş|utangaç|utanmış|öfkeli|sinirli|gergin|tedirgin|kararsız|tereddütlü|cesareti\s+kırılmış|kafası\s+karışmış|\p{L}{2,}(?:mış|miş|muş|müş))\s+duruyordu(?!\p{L})/gui,
+    2,
+  ],
+  [
+    'kalıp: gibiydi/görünüyordu/duruyordu',
+    /(?<!\p{L})(?:gibiydi|görünüyordu|gibi\s+duruyordu|öyle\s+duruyordu)(?!\p{L})/gui,
+    1,
+  ],
+  ['kalıp: fark etmeden', /(?<!\p{L})(?:farkında\s+olmadan|fark\s+etmeden)(?!\p{L})/gui, 1],
+  ['edilgen: -ilmektedir', /(?<!\p{L})\p{L}+[ıiuü]lm(?:aktadır|ektedir|ıştır|iştir|uştur|üştür)(?!\p{L})/gui, 3],
   ['edilgen zinciri', /(?:ildi|ıldı|uldu|üldü)(?!\p{L})[^.!?]{0,120}?(?:ildi|ıldı|uldu|üldü)(?!\p{L})/gu, 2],
+  ['bozuk yeniden yazım izi', /(?<!\p{L})(?:bildiknden|bu\s+bu|o\s+olan|o\s+olmadığı\p{L}*)(?!\p{L})/gui, 4],
   ['İngilizce kalıntı', /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which)(?!\p{L})/gui, 3],
   ['çevirmen notu', /(?<!\p{L})TN\s*:/gu, 5],
   ['düz tırnak', /["']/g, 2],
@@ -29,6 +50,15 @@ const SIGNS = [
 
 function sentences(t) {
   return t.split(/(?<=[.!?…])\s+/).filter(Boolean);
+}
+
+// Kademeli uzun cümle puanlaması (28-31 kelimeye yığılmayı önler):
+// <= 27 kelime: 0 | 28-33 kelime: +1 | 34-39 kelime: +2 | 40+ kelime: +3
+function sentenceLengthPenalty(wordCount) {
+  if (wordCount >= 40) return 3;
+  if (wordCount >= 34) return 2;
+  if (wordCount >= 28) return 1;
+  return 0;
 }
 
 function score(p, i, x) {
@@ -52,11 +82,20 @@ function score(p, i, x) {
   }
   const sents = sentences(x);
   const words = x.split(/\s+/).filter(Boolean);
-  const long = sents.filter((q) => q.split(/\s+/).length > 32);
-  if (long.length) {
-    s += 3 * long.length;
-    notes.push('uzun cümle×' + long.length);
+  let tier1 = 0;
+  let tier2 = 0;
+  let tier3 = 0;
+  for (const q of sents) {
+    const pLen = sentenceLengthPenalty(q.split(/\s+/).filter(Boolean).length);
+    if (pLen === 1) tier1++;
+    else if (pLen === 2) tier2++;
+    else if (pLen === 3) tier3++;
+    s += pLen;
   }
+  if (tier1 > 0) notes.push('orta-uzun cümle×' + tier1);
+  if (tier2 > 0) notes.push('uzun cümle×' + tier2);
+  if (tier3 > 0) notes.push('çok uzun cümle×' + tier3);
+
   if (words.length > 90 && sents.length < 3) {
     s += 2;
     notes.push('tek nefeslik blok');
@@ -116,11 +155,19 @@ if (require.main === module) {
   console.log('=== ' + path.basename(TR) + ' ===');
   console.log('paragraf:', res.total, '| ortalama puan:', res.avg.toFixed(2), '| 3+ puanlı:', res.flagged);
   const byNote = {};
-  for (const r of res.flaggedRows) for (const n of r.notes) {
-    const k = n.replace(/×\d+$/, '').replace(/:.*$/, '');
-    byNote[k] = (byNote[k] || 0) + 1;
+  for (const r of res.flaggedRows) {
+    for (const n of r.notes) {
+      const k = n.replace(/×\d+$/, '').replace(/:.*$/, '');
+      byNote[k] = (byNote[k] || 0) + 1;
+    }
   }
-  console.log('iz dağılımı:', Object.entries(byNote).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + v).join(' · '));
+  console.log(
+    'iz dağılımı:',
+    Object.entries(byNote)
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => k + ' ' + v)
+      .join(' · ')
+  );
   console.log('\n--- en kötü ' + TOP + ' ---');
   for (const r of res.rows.slice(0, TOP)) {
     console.log('s' + r.key + ' [' + r.score + '] ' + r.notes.join(', '));
@@ -129,8 +176,8 @@ if (require.main === module) {
 
   if (process.argv.includes('--json')) {
     fs.writeFileSync('data/quality_queue.json', JSON.stringify(res.flaggedRows.slice(0, 200), null, 0));
-    console.log('\nkuiuk: data/quality_queue.json');
+    console.log('\nkuyruk: data/quality_queue.json');
   }
 }
 
-module.exports = { SIGNS, sentences, score, evaluateData };
+module.exports = { SIGNS, sentences, sentenceLengthPenalty, score, evaluateData };

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Parçalı (chunked) Edebî Türkçe Çevirmen — Sözlük, Karakter Sesi ve Rusça Fısıltı ({...}) Duyarlı
+// Parçalı (chunked) Edebî Türkçe Çevirmen ve İki Dilli LLM Editörü —
+// Sözlük, Karakter Sesi ve Rusça Fısıltı ({...}) Duyarlı
 // Kullanım:
 //   node scripts/translate_llm.js --volume <v> [--concurrency 6] [--force] [--polish-only]
 const fs = require('fs');
@@ -8,6 +9,7 @@ const crypto = require('crypto');
 const { ROOT, resolveVolume, parseVolumeArg } = require('./lib/volumes');
 const { polish, balanceCurlyQuotes, loadGlossary } = require('./merge');
 const { naturalize, notes } = require('./naturalize');
+const { score } = require('./qc/quality');
 const { ensureDir } = require('./ingest/lib/cache');
 
 const CACHE_DIR = path.join(ROOT, '.cache', 'translate');
@@ -28,23 +30,6 @@ Karakter Ses Profilleri (Alya Bazen Duygularını Rusça Saklar / Roshidere):
 - Chisaki Sarashina & Sayaka Taniyama & Nonoa Miyamae: Chisaki enerjik ve açık sözlü; Sayaka ciddi ve kuralcı; Nonoa rahat, modern ve umursamaz bir gençlik dili kullanır.
 `.trim();
 
-const EN_RESIDUE_MAP = [
-  [/(?<!\p{L})the(?!\p{L})/gui, ''],
-  [/(?<!\p{L})and(?!\p{L})/gui, 've'],
-  [/(?<!\p{L})with(?!\p{L})/gui, 'ile'],
-  [/(?<!\p{L})that(?!\p{L})/gui, 'bu'],
-  [/(?<!\p{L})this(?!\p{L})/gui, 'bu'],
-  [/(?<!\p{L})from(?!\p{L})/gui, 'üzerinden'],
-  [/(?<!\p{L})have(?!\p{L})/gui, 'sahip'],
-  [/(?<!\p{L})would(?!\p{L})/gui, 'olurdu'],
-  [/(?<!\p{L})could(?!\p{L})/gui, 'olabilirdi'],
-  [/(?<!\p{L})should(?!\p{L})/gui, 'gerekirdi'],
-  [/(?<!\p{L})about(?!\p{L})/gui, 'hakkında'],
-  [/(?<!\p{L})there(?!\p{L})/gui, 'orada'],
-  [/(?<!\p{L})their(?!\p{L})/gui, 'onların'],
-  [/(?<!\p{L})which(?!\p{L})/gui, 'ki'],
-];
-
 function matchCase(rep, orig) {
   if (!orig || !rep) return rep;
   const f = orig.charAt(0);
@@ -54,123 +39,26 @@ function matchCase(rep, orig) {
   return rep;
 }
 
-const LITERARY_REWRITES = [
-  // Yüksek cezalı makine çevirisi kalıplarını doğal edebî Türkçeye çevir
-  [/\bsöz konusu\b(?!\s+(?:değil|olmadığı|olduğu))/gi, (m) => matchCase('bahsedilen', m)],
-  [/\bsöz konusu olduğunda\b/gi, (m) => matchCase('iş oraya gelince', m)],
-  [/\bsöz konusu olduğu\b/gi, (m) => matchCase('ortada olduğu', m)],
-  [/\bsöz konusu değil\b/gi, (m) => matchCase('mümkün değil', m)],
-  [/\bsöz konusu\b/gi, (m) => matchCase('o', m)],
-  [/\bherhangi bir şekilde\b/gi, (m) => matchCase('hiçbir biçimde', m)],
-  [/\bhiçbir şekilde\b/gi, (m) => matchCase('kesinlikle', m)],
-  [/\baynı şekilde\b/gi, (m) => matchCase('aynı biçimde', m)],
-  [/\baçık bir şekilde\b/gi, (m) => matchCase('açıkça', m)],
-  [/\bnet bir şekilde\b/gi, (m) => matchCase('net biçimde', m)],
-  [/\bgarip bir şekilde\b/gi, (m) => matchCase('tuhaf biçimde', m)],
-  [/\btuhaf bir şekilde\b/gi, (m) => matchCase('garip biçimde', m)],
-  [/\btam bir şekilde\b/gi, (m) => matchCase('tam anlamıyla', m)],
-  [/\biyi bir şekilde\b/gi, (m) => matchCase('güzelce', m)],
-  [/\bgüzel bir şekilde\b/gi, (m) => matchCase('güzelce', m)],
-  [/\bkötü bir şekilde\b/gi, (m) => matchCase('fena hâlde', m)],
-  [/\bşiddetli bir şekilde\b/gi, (m) => matchCase('şiddetle', m)],
-  [/\byoğun bir şekilde\b/gi, (m) => matchCase('yoğun biçimde', m)],
-  [/\bektkili bir şekilde\b/gi, (m) => matchCase('etkili biçimde', m)],
-  [/\betkili bir şekilde\b/gi, (m) => matchCase('etkili biçimde', m)],
-  [/\bnadir bir şekilde\b/gi, (m) => matchCase('nadiren', m)],
-  [/\bdüzenli bir şekilde\b/gi, (m) => matchCase('düzenli olarak', m)],
-  // Genel "-lı/-li/-lu/-lü bir şekilde" kalıbı
-  [/(\p{L}{2,}(?:lı|li|lu|lü))\s+bir\s+şekilde\b/gui, '$1 biçimde'],
-  [/\bbir şekilde\b/gi, (m) => matchCase('bir biçimde', m)],
-  [/\bbir nevi\b/gi, (m) => matchCase('bir bakıma', m)],
-  [/\bolmasına rağmen\b/gi, (m) => matchCase('olsa da', m)],
-  [/\bVice\s+Prez\b/gi, 'Başkan Yardımcısı'],
-  [/\bPrez\b/gi, 'Başkan'],
-  [/\bBaşkan’in\b/g, 'Başkan’ın'],
-  [/\bBaşkan’i\b/g, 'Başkan’ı'],
-  [/\bBaşkan’e\b/g, 'Başkan’a'],
-  [/\bBaşkan’de\b/g, 'Başkan’da'],
-  [/\bBaşkan’den\b/g, 'Başkan’dan'],
-  [/\bBaşkan’le\b/g, 'Başkan’la'],
-  [/\s*(?:Glikoz\s+Çevirileri|Glucose\s+Translations)(?:\s+\d+)?\s*$/gi, ''],
-  [/\bbakış\s+açısından\b/gi, (m) => matchCase('bakış açısıyla', m)],
-  [/\baçısından\b/gi, (m) => matchCase('bakımından', m)],
-  [/\bbakış\s+bakımından\b/gi, (m) => matchCase('bakış açısıyla', m)],
-  [/\b(o|bu)\s+yüzden\s+(?:o|bu)\s+yüzden\b/gi, '$1 yüzden'],
-  [/\bkonusunda\b/gi, (m) => matchCase('hakkında', m)],
-  [/\byönelik\b/gi, (m) => matchCase('dair', m)],
-  [/\b(?:adeta|âdeta)\b/gi, (m) => matchCase('neredeyse', m)],
-  [/\bsanki\s+([^.!?]{3,80}?)\s+gibiydi\b/gi, '$1 gibiydi'],
-  [/\bgibi görünüyordu\b/gi, 'gibi duruyordu'],
-  [/\böyle görünüyordu\b/gi, 'öyle anlaşılıyordu'],
-  [/\bgörünüyordu\b/gi, 'duruyordu'],
-  [/\bfarkında olmadan\b/gi, (m) => matchCase('istem dışı', m)],
-  [/\bfark etmeden\b/gi, (m) => matchCase('istemeden', m)],
-  // Edilgen resmî ekler (-ilmektedir / -ilmiştir)
-  [/(\p{L}+?)ılmaktadır\b/gui, '$1ılıyor'],
-  [/(\p{L}+?)ilmektedir\b/gui, '$1iliyor'],
-  [/(\p{L}+?)ulmaktadır\b/gui, '$1uluyor'],
-  [/(\p{L}+?)ülmektedir\b/gui, '$1ülüyor'],
-  [/(\p{L}+?)ılmıştır\b/gui, '$1ıldı'],
-  [/(\p{L}+?)ilmiştir\b/gui, '$1ildi'],
-  [/(\p{L}+?)ulmuştur\b/gui, '$1uldu'],
-  [/(\p{L}+?)ülmüştür\b/gui, '$1üldü'],
-  // İmla düzeltmeleri
-  [/(?<!\p{L})herşey(?!\p{L})/gui, (m) => matchCase('her şey', m)],
-  [/(?<!\p{L})birşey(?!\p{L})/gui, (m) => matchCase('bir şey', m)],
+// Yalnızca deterministik, Unicode sınırlı yazım/ek onarımı ve filigran temizliği
+const ORTHOGRAPHY_FIXES = [
+  [/\s*(?<!\p{L})(?:Glikoz\s+Çevirileri|Glucose\s+Translations)(?:\s+\d+)?\s*$/gui, ''],
+  [/(?<!\p{L})Başkan’in(?!\p{L})/gu, 'Başkan’ın'],
+  [/(?<!\p{L})Başkan’i(?!\p{L})/gu, 'Başkan’ı'],
+  [/(?<!\p{L})Başkan’e(?!\p{L})/gu, 'Başkan’a'],
+  [/(?<!\p{L})Başkan’de(?!\p{L})/gu, 'Başkan’da'],
+  [/(?<!\p{L})Başkan’den(?!\p{L})/gu, 'Başkan’dan'],
+  [/(?<!\p{L})Başkan’le(?!\p{L})/gu, 'Başkan’la'],
+  [/(?<!\p{L})herşey(\p{L}*)(?!\p{L})/gui, (m, suf) => matchCase('her şey' + suf, m)],
+  [/(?<!\p{L})birşey(\p{L}*)(?!\p{L})/gui, (m, suf) => matchCase('bir şey' + suf, m)],
+  [/(?<!\p{L})hiçbirşey(\p{L}*)(?!\p{L})/gui, (m, suf) => matchCase('hiçbir şey' + suf, m)],
   [/(?<!\p{L})herkez(?!\p{L})/gui, (m) => matchCase('herkes', m)],
-  [/(?<!\p{L})yanlız(?!\p{L})/gui, (m) => matchCase('yalnız', m)],
-  [/(?<!\p{L})bir çok(?!\p{L})/gui, (m) => matchCase('birçok', m)],
+  [/(?<!\p{L})yanlız(\p{L}*)(?!\p{L})/gui, (m, suf) => matchCase('yalnız' + suf, m)],
+  [/(?<!\p{L})bir\s+çok(?!\p{L})/gui, (m) => matchCase('birçok', m)],
+  [/(?<!\p{L})bir\s+kaç(?!\p{L})/gui, (m) => matchCase('birkaç', m)],
+  [/(?<!\p{L})hiç\s+bir(?!\p{L})/gui, (m) => matchCase('hiçbir', m)],
+  [/(?<!\p{L})birdaha(?!\p{L})/gui, (m) => matchCase('bir daha', m)],
+  [/(?<!\p{L})farket((?:ti|me|mi)\p{L}*)(?!\p{L})/gui, (m, suf) => matchCase('fark et' + suf, m)],
 ];
-
-function splitLongTurkishSentences(text) {
-  const sents = text.split(/(?<=[.!?…])\s+/).filter(Boolean);
-  const out = [];
-
-  for (const s of sents) {
-    const words = s.split(/\s+/).filter(Boolean);
-    if (words.length <= 31) {
-      out.push(s);
-      continue;
-    }
-
-    // Doğal bağlaç sınırından cümleyi ikiye böl (anlamı bozmadan nefes aldır)
-    const splitPatterns = [
-      /,\s+(ama|fakat|ancak|çünkü|bu yüzden|üstelik|hatta|oysa|ne var ki)\s+/i,
-      /;\s+/,
-      /\s+(ama|fakat|ancak|çünkü|bu yüzden)\s+/i,
-    ];
-
-    let didSplit = false;
-    for (const re of splitPatterns) {
-      // Cümlenin orta bölgesine (%28 - %75) denk gelen bağlacı bul
-      const globalRe = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
-      let m;
-      let best = null;
-      while ((m = globalRe.exec(s)) !== null) {
-        const ratio = m.index / s.length;
-        if (ratio >= 0.25 && ratio <= 0.76) {
-          best = m;
-          break;
-        }
-      }
-      if (best) {
-        const left = s.slice(0, best.index).trim();
-        const conj = best[1] ? best[1] + ' ' : '';
-        const rightRaw = (conj + s.slice(best.index + best[0].length)).trim();
-        if (left.split(/\s+/).length >= 8 && rightRaw.split(/\s+/).length >= 6) {
-          const right = rightRaw.charAt(0).toLocaleUpperCase('tr') + rightRaw.slice(1);
-          out.push(left.replace(/[.…]+$/, '') + '.', right);
-          didSplit = true;
-          break;
-        }
-      }
-    }
-
-    if (!didSplit) out.push(s);
-  }
-
-  return out.join(' ');
-}
 
 function balanceParentheses(text) {
   let s = text;
@@ -187,65 +75,59 @@ function balanceParentheses(text) {
   return s.replace(/[ \t]{2,}/g, ' ').trim();
 }
 
-function refineLiteraryTurkish(rawText, glossary, { preserveOddQuotes = false } = {}) {
+function refineLiteraryTurkish(rawText, glossary = {}, { preserveOddQuotes = false } = {}) {
   let t = String(rawText || '').trim();
   if (!t) return '';
 
-  // 1) Çevirmen notlarını ve URL dışı İngilizce kalıntıları temizle
+  // 1) Çevirmen notlarını ve deterministik yazım hatalarını temizle (bağlam-kör eş anlamlı değişimi yok)
   t = notes(t);
   t = naturalize(t);
 
-  for (const [re, rep] of LITERARY_REWRITES) {
+  for (const [re, rep] of ORTHOGRAPHY_FIXES) {
     t = t.replace(re, rep);
   }
 
-  // İngilizce kalıntı kontrolü (URL'ler hariç)
-  if (!/https?:\/\//i.test(t)) {
-    for (const [re, rep] of EN_RESIDUE_MAP) {
-      t = t.replace(re, (m) => matchCase(rep, m));
-    }
-  }
-
-  // 2) Uzun cümleleri doğal bağlaçlardan böl
-  t = splitLongTurkishSentences(t);
-
-  // 3) Nokta tekrarlarını (!! -> !, ?? -> ?, ... -> …) ve cümle başı tire boşluğunu düzelt
+  // 2) Nokta tekrarlarını (!! -> !, ?? -> ?, ... -> …) ve cümle başı tire boşluğunu düzelt
   t = t
-    .replace(/\.{2,}/g, '…')
-    .replace(/…\.+/g, '…')
-    .replace(/([!?])\.+/g, '$1')
-    .replace(/!{2,}/g, '!')
-    .replace(/\?{2,}/g, '?')
-    .replace(/(^|[.!?]\s)—\s+/g, '$1—')
-    .replace(/\s+([,.;:!?…])/g, '$1')
-    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\.{2,}/gu, '…')
+    .replace(/…\.+/gu, '…')
+    .replace(/([!?])\.+/gu, '$1')
+    .replace(/!{2,}/gu, '!')
+    .replace(/\?{2,}/gu, '?')
+    .replace(/(^|[.!?]\s)—\s+/gu, '$1—')
+    .replace(/\s+([,.;:!?…])/gu, '$1')
+    .replace(/[ \t]{2,}/gu, ' ')
     .trim();
 
-  // 4) Sözlük ve kıvrık tırnak cilası
+  // 3) Sözlük ve kıvrık tırnak cilası
+  const activeGlossary = glossary && Object.keys(glossary).length ? glossary : loadGlossary();
   if (preserveOddQuotes) {
-    // Sayfa bölünmesi olan mevcut Cilt 4.5 satırlarında tek tırnak sayısını koru
+    // Sayfa bölünmesi olan mevcut Cilt 4 / 4.5 satırlarında tek tırnak sayısını koru
     let s = t
-      .replace(/['\u2018\u02bc`]/g, '\u2019')
-      .replace(/"/g, '\u201c');
-    for (const [from, to] of Object.entries(glossary)) {
+      .replace(/['\u2018\u02bc`]/gu, '\u2019')
+      .replace(/"/gu, '\u201c');
+    for (const [from, to] of Object.entries(activeGlossary)) {
       if (from === to || from.startsWith('_')) continue;
-      const re = new RegExp('(?<![\\p{L}\\p{N}])' + from.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&') + '(?![\\p{L}\\p{N}])', 'gu');
+      const re = new RegExp(
+        '(?<![\\p{L}\\p{N}])' + from.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&') + '(?![\\p{L}\\p{N}])',
+        'gu'
+      );
       s = s.replace(re, to);
     }
     t = balanceParentheses(s);
   } else {
-    t = polish(t, glossary);
+    t = polish(t, activeGlossary);
     t = balanceParentheses(t);
     t = balanceCurlyQuotes(t);
   }
 
   // Tekrar boşluk / noktalama kontrolü
   t = t
-    .replace(/\s+([,.;:!?…])/g, '$1')
-    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\s+([,.;:!?…])/gu, '$1')
+    .replace(/[ \t]{2,}/gu, ' ')
     .trim();
 
-  if (/^[a-zçğıöşü]/.test(t)) {
+  if (/^[a-zçğıöşü]/u.test(t)) {
     t = t.charAt(0).toLocaleUpperCase('tr') + t.slice(1);
   }
   return t;
@@ -296,27 +178,40 @@ function extractSourceParagraphs(pageText) {
 function normalizeWhisperBraces(enText) {
   return String(enText || '')
     .replace(/【([^】]+)】/g, '{$1}')
-    .replace(/\(\s*(?:TN|T\/N|TL\s*note|Translator['’]?s?\s*note)\s*:[^)]*\)/gi, '')
+    .replace(/\(\s*(?:TN|T\/N|TL\s*note|Translator['’]?s?\s*note)\s*:[^)]*\)/giu, '')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-function buildLlmMessages(texts, prevContext, glossary) {
-  const glossaryLines = Object.entries(glossary)
+function formatGlossarySummary(glossary = {}) {
+  return Object.entries(glossary)
     .filter(([k, v]) => !k.startsWith('_') && k !== v)
-    .slice(0, 30)
+    .slice(0, 40)
     .map(([k, v]) => `${k} -> ${v}`)
     .join(', ');
+}
+
+function hasLlmProvider(opts = {}) {
+  return Boolean(
+    (opts && typeof opts.llmClient === 'function') ||
+      process.env.OPENAI_API_KEY ||
+      process.env.GEMINI_API_KEY ||
+      process.env.ANTHROPIC_API_KEY
+  );
+}
+
+function buildLlmMessages(texts, prevContext = [], glossary = loadGlossary()) {
+  const glossaryLines = formatGlossarySummary(glossary);
 
   const system = [
     'Sen Japon light novel serisi "Alya Bazen Duygularını Rusça Saklar" (Roshidere) için uzman bir edebî Türkçe çevirmensin.',
     CHARACTER_VOICE_GUIDE,
     `Terim ve İsim Kuralları: İsimleri hep şu kanonik biçimde koru: Masachika, Alisa, Alya, Yuki, Masha, Ayano, Chisaki, Touya, Sayaka, Nonoa, Suou, Kujou, Kimishima, Sarashina, Seirei Akademisi (${glossaryLines}). "Dere", "Tsundere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen" gibi anime/light novel özel terimlerini "Cilve" vb. Türkçe karşılıklara çevirme; özgün hâliyle koru (ör. "Rus Dere").`,
     'Rusça Fısıltı Kuralı: Süslü parantez içindeki {...} ifadeler Alya veya Masha’nın Rusça fısıltılarıdır; süslü parantezleri {...} AYNEN koru ve içindeki cümleyi samimi, doğal bir fısıltı Türkçesiyle çevir.',
-    'Biçim Kuralları:',
+    'Biçim ve Akıcılık Kuralları:',
     '1. Çevirmen notu ((ÇN: ...), (TN: ...)) ASLA ekleme; varsa sil.',
     '2. Düz tırnak (" veya \') KULLANMA; yalnızca kıvrık tırnak (“…”) ve kıvrık kesme (’) kullan.',
-    '3. Üç nokta için tek karakter (…) kullan; "bir şekilde", "söz konusu", "-ilmektedir" gibi makine çevirisi kalıplarından kaçın.',
+    '3. Üç nokta için tek karakter (…) kullan; "bir şekilde", "bir biçimde", "söz konusu", "iş oraya gelince", "-ma/-me hakkında", "açısından/bakımından", işitsel/duygusal "duruyordu" ("sesi şaşkın duruyordu" vb.) ve "-ilmektedir" gibi çeviri kokan kalıplardan kaçın.',
     '4. Sana verilen JSON dizisindeki her İngilizce paragraf için birebir aynı uzunlukta bir JSON dize dizisi (["...", "..."]) döndür. Sadece geçerli JSON dizisi yanıtla.',
   ].join('\n\n');
 
@@ -331,8 +226,74 @@ function buildLlmMessages(texts, prevContext, glossary) {
   ];
 }
 
-async function translateChunkViaLlm(texts, prevContext, glossary) {
-  const messages = buildLlmMessages(texts, prevContext, glossary);
+function buildLlmEditMessages(enTexts, trDrafts, nearbyContext = {}, glossary = loadGlossary()) {
+  const glossaryLines = formatGlossarySummary(glossary);
+  const prevList = Array.isArray(nearbyContext)
+    ? nearbyContext.slice(-3)
+    : Array.isArray(nearbyContext.previous)
+      ? nearbyContext.previous.slice(-3)
+      : [];
+  const nextList =
+    nearbyContext && !Array.isArray(nearbyContext) && Array.isArray(nearbyContext.next)
+      ? nearbyContext.next.slice(0, 2)
+      : [];
+
+  const system = [
+    'Sen Japon light novel serisi "Alya Bazen Duygularını Rusça Saklar" (Roshidere) için uzman bir iki dilli edebî Türkçe editörsün.',
+    'Görevin: İngilizce kaynak metni (`en`), taslak Türkçe paragrafı (`tr_draft`) ve komşu Türkçe bağlamını birlikte okuyarak mekanik çeviri kalıplarını ve bozuk yeniden yazım izlerini akıcı, doğal ve sadık edebî Türkçeye dönüştürmektir.',
+    CHARACTER_VOICE_GUIDE,
+    `Sözlük ve Terminoloji Kuralları (${glossaryLines}): Kanonik özel adları koru; "Dere", "Tsundere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen" terimlerini Türkçeleştirme.`,
+    'Edebî Düzeltme ve Yapısal Sadakat Kuralları:',
+    '1. "bir şekilde", "bir biçimde", "-ma/-me hakkında" (ör. "arkadaş edinme hakkında" -> "arkadaş edinmekte"), "söz konusu", "iş oraya gelince", "açısından/bakımından", işitsel/duygusal "duruyordu" (ör. "sesi şaşkın duruyordu" -> "sesi şaşkın geliyordu", "şaşkın duruyordu" -> "şaşırmış hâldeydi / şaşkın görünüyordu" yerine cümleye uygun doğal fiil) gibi kalıpları kelimesi kelimesine eş anlamlı yamamadan cümlenin anlamına göre doğal Türkçeyle yeniden kur.',
+    '2. Süslü parantez içindeki {...} Rusça fısıltı bloklarının sayısını ve ayraçlarını AYNEN koru.',
+    '3. Diyalog tırnak sayısını (“…”) ve tek replik içindeki sen/siz ile -sama hitap uyumunu koru; düz tırnak (" veya \') kullanma.',
+    '4. "ÇN:" ile başlayan bağımsız dipnot paragraflarını silme; satır içi "(TN: ...)" notlarını temizle.',
+    '5. Girdi dizisindeki her öğe için BİREBİR aynı uzunlukta geçerli bir JSON dize dizisi (["...", "..."]) döndür.',
+  ].join('\n\n');
+
+  const pairs = trDrafts.map((draft, idx) => ({
+    index: idx,
+    en: String(enTexts[idx] || ''),
+    tr_draft: String(draft || ''),
+  }));
+
+  const userPayload = {
+    nearby_turkish_context: {
+      previous: prevList,
+      next: nextList,
+    },
+    paragraphs_to_edit: pairs,
+  };
+
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: JSON.stringify(userPayload) },
+  ];
+}
+
+function parseJsonStringArray(raw, expectedLength) {
+  const cleaned = String(raw || '')
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '')
+    .trim();
+  const arr = JSON.parse(cleaned);
+  if (Array.isArray(arr) && arr.length === expectedLength) {
+    return arr.map((x) => String(x || ''));
+  }
+  return null;
+}
+
+async function callLlmJsonArray(messages, expectedLength, opts = {}) {
+  if (opts && typeof opts.llmClient === 'function') {
+    const customOut = await opts.llmClient(messages, expectedLength);
+    if (Array.isArray(customOut) && customOut.length === expectedLength) {
+      return customOut.map((x) => String(x || ''));
+    }
+    if (typeof customOut === 'string') {
+      return parseJsonStringArray(customOut, expectedLength);
+    }
+    return null;
+  }
 
   if (process.env.OPENAI_API_KEY) {
     const model = process.env.OPENAI_MODEL || 'gpt-4o-mini';
@@ -352,9 +313,8 @@ async function translateChunkViaLlm(texts, prevContext, glossary) {
     if (!res.ok) throw new Error(`OpenAI HTTP ${res.status}`);
     const j = await res.json();
     const raw = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || '';
-    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-    const arr = JSON.parse(cleaned);
-    if (Array.isArray(arr) && arr.length === texts.length) return arr.map(String);
+    const parsed = parseJsonStringArray(raw, expectedLength);
+    if (parsed) return parsed;
   }
 
   if (process.env.GEMINI_API_KEY) {
@@ -378,8 +338,8 @@ async function translateChunkViaLlm(texts, prevContext, glossary) {
         j.candidates[0].content.parts &&
         j.candidates[0].content.parts.map((p) => p.text || '').join('')) ||
       '';
-    const arr = JSON.parse(raw.trim());
-    if (Array.isArray(arr) && arr.length === texts.length) return arr.map(String);
+    const parsed = parseJsonStringArray(raw, expectedLength);
+    if (parsed) return parsed;
   }
 
   if (process.env.ANTHROPIC_API_KEY) {
@@ -402,12 +362,44 @@ async function translateChunkViaLlm(texts, prevContext, glossary) {
     if (!res.ok) throw new Error(`Anthropic HTTP ${res.status}`);
     const j = await res.json();
     const raw = (j.content && j.content[0] && j.content[0].text) || '';
-    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-    const arr = JSON.parse(cleaned);
-    if (Array.isArray(arr) && arr.length === texts.length) return arr.map(String);
+    const parsed = parseJsonStringArray(raw, expectedLength);
+    if (parsed) return parsed;
   }
 
   return null;
+}
+
+async function translateChunkViaLlm(texts, prevContext, glossary, opts = {}) {
+  const messages = buildLlmMessages(texts, prevContext, glossary);
+  return callLlmJsonArray(messages, texts.length, opts);
+}
+
+function countWhisperSpans(str) {
+  return (String(str || '').match(/\{[^}]+\}/gu) || []).length;
+}
+
+async function editChunkViaLlm(enTexts, trDrafts, nearbyContext = {}, glossary = loadGlossary(), opts = {}) {
+  if (!Array.isArray(trDrafts) || trDrafts.length === 0) return [];
+  const alignedEn = trDrafts.map((_, i) => normalizeWhisperBraces(enTexts && enTexts[i] ? enTexts[i] : ''));
+  const messages = buildLlmEditMessages(alignedEn, trDrafts, nearbyContext, glossary);
+  const edited = await callLlmJsonArray(messages, trDrafts.length, opts);
+  if (!edited) return null;
+
+  const preserveFlags = Array.isArray(opts.preserveOddQuotesFlags) ? opts.preserveOddQuotesFlags : [];
+  return edited.map((candidate, i) => {
+    const orig = String(trDrafts[i] || '');
+    const preserveOddQuotes = Boolean(preserveFlags[i]);
+    if (/^\s*ÇN\s*:/u.test(orig) && !/^\s*ÇN\s*:/u.test(candidate)) {
+      return orig;
+    }
+    const refined = refineLiteraryTurkish(candidate, glossary, { preserveOddQuotes });
+    if (!refined) return refineLiteraryTurkish(orig, glossary, { preserveOddQuotes });
+    // Rusça {...} fısıltı bloklarını kaybetme
+    if (countWhisperSpans(orig) > 0 && countWhisperSpans(refined) < countWhisperSpans(orig)) {
+      return refineLiteraryTurkish(orig, glossary, { preserveOddQuotes });
+    }
+    return refined;
+  });
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -486,11 +478,12 @@ async function deeplBatchTranslate(texts) {
   return null;
 }
 
-async function translateChunk(texts, prevContext, glossary, volSlug, { force = false } = {}) {
+async function translateChunk(texts, prevContext, glossary, volSlug, opts = {}) {
+  const { force = false } = opts;
   const prepared = texts.map(normalizeWhisperBraces);
   const hash = crypto
     .createHash('sha256')
-    .update(JSON.stringify({ v: 2, texts: prepared }))
+    .update(JSON.stringify({ v: 3, texts: prepared }))
     .digest('hex')
     .slice(0, 28);
   const chunkCacheFile = path.join(ensureDir(path.join(CACHE_DIR, `vol_${volSlug || '4'}`)), `${hash}.json`);
@@ -505,13 +498,13 @@ async function translateChunk(texts, prevContext, glossary, volSlug, { force = f
   }
 
   let rawTranslations = null;
-  const hasLlmKey = Boolean(
-    process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY
-  );
+  let usedDirectLlm = false;
+  const hasLlmKey = hasLlmProvider(opts);
 
-  if (hasLlmKey) {
+  if (hasLlmKey && !opts.draftFirst) {
     try {
-      rawTranslations = await translateChunkViaLlm(prepared, prevContext, glossary);
+      rawTranslations = await translateChunkViaLlm(prepared, prevContext, glossary, opts);
+      if (rawTranslations) usedDirectLlm = true;
     } catch (err) {
       console.warn(`  [llm uyarı] API çağrısı yedek motora devredildi: ${err.message}`);
     }
@@ -521,7 +514,35 @@ async function translateChunk(texts, prevContext, glossary, volSlug, { force = f
     rawTranslations = (await deeplBatchTranslate(prepared)) || (await googleBatchTranslate(prepared));
   }
 
-  const refined = rawTranslations.map((tr) => refineLiteraryTurkish(tr, glossary));
+  // Taslakta çeviri kalıbı puanı yüksekse veya MT yedeğinden geldiyse iki dilli LLM editörüyle iyileştir
+  const needsLlmEdit =
+    hasLlmKey &&
+    (opts.llmEdit ||
+      !usedDirectLlm ||
+      rawTranslations.some((tr, idx) => score('0', idx, tr).score >= 2));
+
+  let refined;
+  if (needsLlmEdit) {
+    try {
+      const edited = await editChunkViaLlm(
+        prepared,
+        rawTranslations,
+        { previous: prevContext },
+        glossary,
+        opts
+      );
+      if (edited && edited.length === texts.length) {
+        refined = edited;
+      }
+    } catch (err) {
+      console.warn(`  [llm editör uyarı] Taslak cilası deterministik katmana devredildi: ${err.message}`);
+    }
+  }
+
+  if (!refined) {
+    refined = rawTranslations.map((tr) => refineLiteraryTurkish(tr, glossary));
+  }
+
   fs.writeFileSync(chunkCacheFile, JSON.stringify(refined));
   return refined;
 }
@@ -535,7 +556,7 @@ const FIXED_CHAPTER_TR = {
   Interlude: 'Ara Bölüm',
 };
 
-async function translateChaptersJson(volCfg, glossary) {
+async function translateChaptersJson(volCfg, glossary, opts = {}) {
   if (!fs.existsSync(volCfg.titlesFile)) return;
   const meta = JSON.parse(fs.readFileSync(volCfg.titlesFile, 'utf8'));
   if (!Array.isArray(meta.chapters) || !meta.chapters.length) return;
@@ -560,9 +581,9 @@ async function translateChaptersJson(volCfg, glossary) {
   });
 
   if (toTranslate.length) {
-    const trList = await translateChunk(toTranslate, [], glossary, `${volCfg.slug}_titles`);
+    const trList = await translateChunk(toTranslate, [], glossary, `${volCfg.slug}_titles`, opts);
     indices.forEach((chIdx, k) => {
-      let cleanTitle = trList[k]
+      const cleanTitle = trList[k]
         .replace(/^[“"]+|[”"]+$/g, '')
         .replace(/\.$/, '')
         .trim();
@@ -578,17 +599,99 @@ async function translateChaptersJson(volCfg, glossary) {
   fs.writeFileSync(volCfg.titlesFile, JSON.stringify(meta, null, 2));
 }
 
-async function polishExistingVolume(volCfg) {
+function alignSourceForPage(srcPageObj, trParas) {
+  const raw = srcPageObj && srcPageObj.text ? String(srcPageObj.text) : '';
+  if (!raw.trim()) return trParas.map(() => '');
+  const extracted = extractSourceParagraphs(raw);
+  const storyCount = trParas.filter((t) => !/^\s*ÇN\s*:/u.test(String(t || ''))).length;
+  if (extracted.length === trParas.length) return extracted;
+  if (extracted.length === storyCount) {
+    let sIdx = 0;
+    return trParas.map((t) => (/^\s*ÇN\s*:/u.test(String(t || '')) ? '' : extracted[sIdx++] || ''));
+  }
+  const compactPage = normalizeWhisperBraces(raw);
+  return trParas.map((t) => (/^\s*ÇN\s*:/u.test(String(t || '')) ? '' : compactPage));
+}
+
+async function polishExistingVolume(volCfg, opts = {}) {
   const glossary = loadGlossary();
   const data = JSON.parse(fs.readFileSync(volCfg.finalFile, 'utf8'));
+  const srcPages = fs.existsSync(volCfg.sourceFile)
+    ? JSON.parse(fs.readFileSync(volCfg.sourceFile, 'utf8'))
+    : [];
+  const srcByPage = new Map(
+    (Array.isArray(srcPages) ? srcPages : []).map((p, idx) => [String(p.page || idx + 1), p])
+  );
   const { KNOWN_PAGE_SPLIT_QUOTES } = require('./qc/cli');
   const knownSplit = (KNOWN_PAGE_SPLIT_QUOTES && KNOWN_PAGE_SPLIT_QUOTES[volCfg.key]) || new Set();
 
   let changed = 0;
-  for (const [pg, arr] of Object.entries(data)) {
+  const pageKeys = Object.keys(data).sort((a, b) => Number(a) - Number(b));
+
+  // LLM sağlayıcısı varsa kaynak metin + komşu paragraf bağlamıyla iki dilli edebî revizyon uygula
+  if (hasLlmProvider(opts)) {
+    const flatItems = [];
+    for (const pg of pageKeys) {
+      const arr = data[pg];
+      if (!Array.isArray(arr)) continue;
+      const enAligned = alignSourceForPage(srcByPage.get(pg), arr);
+      arr.forEach((t, i) => {
+        flatItems.push({
+          pg,
+          i,
+          key: `${pg}.${i}`,
+          en: enAligned[i] || '',
+          tr: t,
+          preserveOddQuotes: knownSplit.has(`${pg}.${i}`),
+        });
+      });
+    }
+
+    const targets = flatItems
+      .map((item, flatIdx) => ({ item, flatIdx, q: score(item.pg, item.i, item.tr) }))
+      .filter(({ item, q }) => !/^\s*ÇN\s*:/u.test(item.tr) && (opts.force || q.score >= 2));
+
+    const EDIT_BATCH = 8;
+    for (let b = 0; b < targets.length; b += EDIT_BATCH) {
+      const slice = targets.slice(b, b + EDIT_BATCH);
+      const firstFlat = slice[0].flatIdx;
+      const lastFlat = slice[slice.length - 1].flatIdx;
+      const previous = flatItems
+        .slice(Math.max(0, firstFlat - 2), firstFlat)
+        .map((x) => x.tr);
+      const next = flatItems
+        .slice(lastFlat + 1, Math.min(flatItems.length, lastFlat + 3))
+        .map((x) => x.tr);
+
+      const edited = await editChunkViaLlm(
+        slice.map((s) => s.item.en),
+        slice.map((s) => s.item.tr),
+        { previous, next },
+        glossary,
+        {
+          ...opts,
+          preserveOddQuotesFlags: slice.map((s) => s.item.preserveOddQuotes),
+        }
+      );
+
+      if (edited && edited.length === slice.length) {
+        slice.forEach((s, k) => {
+          if (edited[k] && edited[k] !== data[s.item.pg][s.item.i]) {
+            data[s.item.pg][s.item.i] = edited[k];
+            s.item.tr = edited[k];
+            changed++;
+          }
+        });
+      }
+    }
+  }
+
+  for (const pg of pageKeys) {
+    const arr = data[pg];
     if (!Array.isArray(arr)) continue;
     data[pg] = arr
       .map((t, i) => {
+        if (/^\s*ÇN\s*:/u.test(String(t || ''))) return String(t).trim();
         const preserveOddQuotes = knownSplit.has(`${pg}.${i}`);
         const next = refineLiteraryTurkish(t, glossary, { preserveOddQuotes });
         if (next !== t) changed++;
@@ -596,8 +699,10 @@ async function polishExistingVolume(volCfg) {
       })
       .filter(Boolean);
   }
-  fs.writeFileSync(volCfg.finalFile, JSON.stringify(data));
+
+  fs.writeFileSync(volCfg.finalFile, JSON.stringify(data, null, 2) + '\n');
   console.log(`✓ Cilt ${volCfg.key} edebî cila tamamlandı: ${changed} paragraf iyileştirildi (${volCfg.finalRel}).`);
+  return data;
 }
 
 async function translateVolume(volKey, opts = {}) {
@@ -605,7 +710,7 @@ async function translateVolume(volKey, opts = {}) {
   if (!volCfg) throw new Error(`Bilinmeyen cilt: ${volKey}`);
 
   if (opts.polishOnly) {
-    return polishExistingVolume(volCfg);
+    return polishExistingVolume(volCfg, opts);
   }
 
   if (!fs.existsSync(volCfg.sourceFile)) {
@@ -636,19 +741,16 @@ async function translateVolume(volKey, opts = {}) {
     chunks.push(pageEntries.slice(i, i + CHUNK_SIZE));
   }
 
-  const hasLlmKey = Boolean(
-    process.env.OPENAI_API_KEY || process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY
-  );
+  const hasLlmKey = hasLlmProvider(opts);
   const concurrency = opts.concurrency || (hasLlmKey ? 3 : 8);
 
   console.log(
     `\n=== Cilt ${volCfg.key} Çevirisi Başlatıldı ===\n` +
       `  Sayfa: ${sourcePages.length} | Paragraf: ${pageEntries.length} | Parça: ${chunks.length} | Motor: ${
-        hasLlmKey ? 'LLM API' : DEEPL_KEY ? 'DeepL + Edebî Türkçe Editör' : 'Parçalı Çeviri + Edebî Türkçe Editör'
+        hasLlmKey ? 'LLM Edebî Çeviri + Editör' : DEEPL_KEY ? 'DeepL + Deterministik İmla' : 'Parçalı Çeviri + Deterministik İmla'
       }`
   );
 
-  // LLM anahtarı varsa kayan bağlam penceresi için sıralı/düşük eşzamanlı, aksi halde yüksek verimli önbellekli havuz
   let completedChunks = 0;
   let cursor = 0;
   let rollingContext = [];
@@ -683,10 +785,10 @@ async function translateVolume(volKey, opts = {}) {
   }
 
   ensureDir(path.dirname(volCfg.finalFile));
-  fs.writeFileSync(volCfg.finalFile, JSON.stringify(finalOut));
+  fs.writeFileSync(volCfg.finalFile, JSON.stringify(finalOut, null, 2) + '\n');
 
   // Bölüm başlıklarını Türkçeye çevir
-  await translateChaptersJson(volCfg, glossary);
+  await translateChaptersJson(volCfg, glossary, opts);
 
   const totalParas = Object.values(finalOut).reduce((a, b) => a + b.length, 0);
   console.log(`✓ Cilt ${volCfg.key} çevirisi yazıldı: ${totalParas} paragraf -> ${volCfg.finalRel}`);
@@ -697,7 +799,9 @@ if (require.main === module) {
   (async () => {
     const args = process.argv.slice(2);
     if (args.includes('--help') || args.includes('-h')) {
-      console.log('Kullanım: node scripts/translate_llm.js --volume <v> [--concurrency N] [--force] [--polish-only]');
+      console.log(
+        'Kullanım: node scripts/translate_llm.js --volume <v> [--concurrency N] [--force] [--polish-only] [--llm-edit]'
+      );
       process.exit(0);
     }
 
@@ -705,10 +809,11 @@ if (require.main === module) {
     const concIdx = args.indexOf('--concurrency');
     const concurrency = concIdx > -1 && args[concIdx + 1] ? Number(args[concIdx + 1]) : undefined;
     const force = args.includes('--force');
-    const polishOnly = args.includes('--polish-only');
+    const polishOnly = args.includes('--polish-only') || args.includes('--edit');
+    const llmEdit = args.includes('--llm-edit');
 
     try {
-      await translateVolume(volKey, { concurrency, force, polishOnly });
+      await translateVolume(volKey, { concurrency, force, polishOnly, llmEdit });
     } catch (err) {
       console.error(`✗ Cilt ${volKey} çeviri hatası:`, err.message);
       process.exit(1);
@@ -722,6 +827,11 @@ module.exports = {
   extractSourceParagraphs,
   normalizeWhisperBraces,
   refineLiteraryTurkish,
+  buildLlmMessages,
+  buildLlmEditMessages,
+  translateChunkViaLlm,
+  editChunkViaLlm,
+  polishExistingVolume,
   translateChaptersJson,
   translateVolume,
 };

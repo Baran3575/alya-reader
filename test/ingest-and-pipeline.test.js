@@ -22,7 +22,15 @@ const { isTranslationInProgress, parseChapterHeadingMeta } = require('../scripts
 const { cleanOcrText } = require('../scripts/ingest/adapters/glucosetl95');
 const { polish, balanceCurlyQuotes } = require('../scripts/merge');
 const { notes, naturalize } = require('../scripts/naturalize');
-const { FIXED_CHAPTER_TR, normalizeWhisperBraces, refineLiteraryTurkish } = require('../scripts/translate_llm');
+const {
+  CHARACTER_VOICE_GUIDE,
+  FIXED_CHAPTER_TR,
+  normalizeWhisperBraces,
+  refineLiteraryTurkish,
+  buildLlmEditMessages,
+  editChunkViaLlm,
+} = require('../scripts/translate_llm');
+const { score: scoreQuality, sentenceLengthPenalty } = require('../scripts/qc/quality');
 const { buildBook } = require('../server');
 
 function testVolumeRegistry() {
@@ -157,9 +165,13 @@ function testPostProcessorsAndTranslatorHelpers() {
   assert.strictEqual(sampleBoundaryData['12'][0], 'Sonra baştan çıkarıcı bir sesle fısıldadı.');
 
   assert.strictEqual(normalizeWhisperBraces('【Milashka...】 (TN: cute)'), '{Milashka...}');
-  const refined = refineLiteraryTurkish('"Bir şekilde söz konusu plan and this!" (TN: test)', {});
-  assert.ok(!/["']/.test(refined));
-  assert.ok(!/bir şekilde|söz konusu|TN:|ÇN:/i.test(refined));
+  const refined = refineLiteraryTurkish('"Her zamanki Student Council planını ve herşeyi farketti!" (TN: test)', {
+    'Student Council': 'Öğrenci Konseyi',
+  });
+  assert.ok(!/["']/.test(refined), 'refineLiteraryTurkish must convert straight quotes to curly quotes');
+  assert.ok(!/TN:|ÇN:|herşeyi|farketti/i.test(refined), 'refineLiteraryTurkish must strip inline TN notes and fix orthography');
+  assert.ok(refined.includes('Öğrenci Konseyi'), 'refineLiteraryTurkish must enforce glossary terms with Unicode boundaries');
+  assert.ok(refined.includes('Her zamanki'), 'refineLiteraryTurkish must not blindly replace "her zamanki" with "bildik"');
 
   // fix_headings.js .deepl-key olmadan çıkış kodu 0 ile çalışmalı
   const out = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'fix_headings.js'), '--volume', '5', '--dry'], {
@@ -557,7 +569,125 @@ print(json.dumps(out))
   console.log('   ✓ All 33 body illustrations across Vols 5, 6, and 7 match their exact neighborhood PDF scans (corr >= 0.92, zero wrong chapters, zero kuchie leaks)');
 }
 
-function run() {
+async function testLlmLiteraryEditorAndExpandedQcScoring() {
+  console.log('9. Testing bilingual LLM literary editing pass, Unicode boundaries, and expanded QC scoring...');
+
+  // 1) Zero ASCII \b boundaries and zero EN_RESIDUE_MAP across post-processing and QC scripts
+  for (const rel of [
+    'scripts/translate_llm.js',
+    'scripts/naturalize.js',
+    'scripts/fix_style.js',
+    'scripts/fix_c5_12_polish.js',
+    'scripts/qc/quality.js',
+  ]) {
+    const srcCode = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+    assert.ok(!/\\b/.test(srcCode), `${rel} must not use ASCII \\b word boundaries next to Turkish text`);
+    assert.ok(!/EN_RESIDUE_MAP/.test(srcCode), `${rel} must not contain blind EN_RESIDUE_MAP token swaps`);
+  }
+
+  // 2) Bilingual LLM editing prompt & invariants
+  const glossary = { 'Student Council': 'Öğrenci Konseyi' };
+  const editMsgs = buildLlmEditMessages(
+    ['“Somehow, her voice sounded calm,” Masachika thought. {Miliy...}'],
+    ['“Bir biçimde sesi sakin duruyordu,” diye düşündü Masachika. {Miliy…}'],
+    { previous: ['Önceki Türkçe paragraf.'], next: ['Sonraki Türkçe paragraf.'] },
+    glossary
+  );
+  assert.strictEqual(editMsgs.length, 2);
+  assert.ok(editMsgs[0].content.includes(CHARACTER_VOICE_GUIDE.slice(0, 30)), 'System prompt must embed CHARACTER_VOICE_GUIDE');
+  assert.ok(editMsgs[0].content.includes('Öğrenci Konseyi'), 'System prompt must include glossary entries');
+  const parsedPayload = JSON.parse(editMsgs[1].content);
+  assert.deepStrictEqual(parsedPayload.nearby_turkish_context.previous, ['Önceki Türkçe paragraf.']);
+  assert.deepStrictEqual(parsedPayload.nearby_turkish_context.next, ['Sonraki Türkçe paragraf.']);
+  assert.strictEqual(parsedPayload.paragraphs_to_edit[0].en.includes('{Miliy...}'), true);
+
+  const editedOk = await editChunkViaLlm(
+    ['“Somehow, her voice sounded calm.” {Miliy...}', '', '“Unclosed page-split quote'],
+    [
+      '“Bir biçimde sesi sakin duruyordu.” {Miliy…}',
+      'ÇN: Rusçada “miliy”, tatlım anlamına gelir.',
+      '“Sayfa bölünmesinden kalan tek tırnak bir biçimde',
+    ],
+    { previous: ['Önceki cümle.'], next: ['Sonraki cümle.'] },
+    glossary,
+    {
+      preserveOddQuotesFlags: [false, false, true],
+      llmClient: async (_msgs, len) => {
+        assert.strictEqual(len, 3);
+        return JSON.stringify([
+          '"Nedense sesi gayet sakin geliyordu." {Miliy...} (TN: drop me)',
+          'Yanlışlıkla bozulmuş dipnot',
+          '“Sayfa bölünmesinden kalan tek tırnak nedense',
+        ]);
+      },
+    }
+  );
+  assert.strictEqual(editedOk[0], '“Nedense sesi gayet sakin geliyordu.” {Miliy…}');
+  assert.strictEqual(editedOk[1], 'ÇN: Rusçada “miliy”, tatlım anlamına gelir.', 'Standalone ÇN: footnote must be protected');
+  assert.strictEqual((editedOk[2].match(/“/g) || []).length, 1);
+  assert.strictEqual((editedOk[2].match(/”/g) || []).length, 0, 'preserveOddQuotesFlags must preserve page-split single quote');
+
+  // Whisper drop safeguard: if LLM strips {…}, fall back to refined original
+  const whisperFallback = await editChunkViaLlm(
+    ['She whispered {Durak}.'],
+    ['Alisa {Durak} diye fısıldadı.'],
+    {},
+    glossary,
+    { llmClient: async () => ['Alisa aptal diye fısıldadı.'] }
+  );
+  assert.ok(whisperFallback[0].includes('{Durak}'), 'editChunkViaLlm must never lose {…} Russian whisper spans');
+
+  // 3) Expanded calque family & scar scoring in scripts/qc/quality.js
+  assert.ok(scoreQuality('0', 0, 'Masachika bir şekilde gülümsedi.').score >= 2, 'bir şekilde must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Masachika bir biçimde gülümsedi.').score >= 2, 'bir biçimde must be penalized equally');
+  assert.ok(scoreQuality('0', 0, 'Alisa kararlı bir biçimde başını salladı.').score >= 3, '-lı bir biçimde must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Kazanma hakkında konuşmak istemiyordu.').score >= 3, '-ma/-me hakkında verbal calque must be penalized');
+  assert.ok(scoreQuality('0', 0, 'İş oraya gelince kimse konuşmadı.').score >= 3, 'İş oraya gelince calque must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Yuki’nin sesi neşeli duruyordu.').score >= 3, 'Auditory duruyordu misuse must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Alisa biraz şaşırmış duruyordu.').score >= 2, 'Participial copula duruyordu must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Masachika bildiknden daha sessizdi ve bu bu o olan hataydı.').score >= 4, 'Rewrite scars must be heavily penalized');
+
+  // Legitimate Turkish constructions must NOT trigger false positives
+  assert.strictEqual(scoreQuality('0', 0, 'Ayano kapının yanında sessizce ayakta duruyordu.').score, 0);
+  assert.strictEqual(scoreQuality('0', 0, 'Masachika yeni anime hakkında heyecanla konuştu.').score, 0);
+  assert.strictEqual(scoreQuality('0', 0, 'Alisa pencereden dışarı bakıp duruyordu.').score, 0);
+
+  // 4) Graduated sentence length scoring (no 32-word cliff)
+  assert.strictEqual(sentenceLengthPenalty(27), 0);
+  assert.strictEqual(sentenceLengthPenalty(28), 1);
+  assert.strictEqual(sentenceLengthPenalty(31), 1);
+  assert.strictEqual(sentenceLengthPenalty(33), 1);
+  assert.strictEqual(sentenceLengthPenalty(34), 2);
+  assert.strictEqual(sentenceLengthPenalty(39), 2);
+  assert.strictEqual(sentenceLengthPenalty(40), 3);
+
+  // 5) Corpus-wide scar & calque acceptance criteria across all 11 volumes
+  let birBicimdeCount = 0;
+  let birSekildeCount = 0;
+  const calqueSignMap = Object.fromEntries(require('../scripts/qc/quality').SIGNS.map(([n, r]) => [n, r]));
+  for (const k of VOLUME_KEYS) {
+    const book = JSON.parse(fs.readFileSync(VOLUMES[k].finalFile, 'utf8'));
+    for (const [pg, arr] of Object.entries(book)) {
+      arr.forEach((p, idx) => {
+        const loc = `C${k} ${pg}.${idx}`;
+        assert.ok(!/(?<!\p{L})bildiknden(?!\p{L})/gui.test(p), `Zero bildiknden violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})bu\s+bu(?!\p{L})/gui.test(p), `Zero "bu bu" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})o\s+olan(?!\p{L})/gui.test(p), `Zero "o olan" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})o\s+olmadığı\p{L}*(?!\p{L})/gui.test(p), `Zero "o olmadığı" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})[iİ]ş\s+oraya\s+gelince(?!\p{L})/gui.test(p), `Zero "iş oraya gelince" violated at ${loc}`);
+        calqueSignMap['kalıp: -ma/-me hakkında'].lastIndex = 0;
+        assert.ok(!calqueSignMap['kalıp: -ma/-me hakkında'].test(p), `Zero "-ma/-me hakkında" violated at ${loc}`);
+        birBicimdeCount += (p.match(/(?<!\p{L})bir\s+biçimde(?!\p{L})/gui) || []).length;
+        birSekildeCount += (p.match(/(?<!\p{L})bir\s+şekilde(?!\p{L})/gui) || []).length;
+      });
+    }
+  }
+  assert.ok(birBicimdeCount < 50, `Expected corpus-wide "bir biçimde" < 50, got ${birBicimdeCount}`);
+  assert.ok(birSekildeCount < 50, `Expected corpus-wide "bir şekilde" < 50, got ${birSekildeCount}`);
+  console.log(`   ✓ Bilingual LLM editor, graduated QC rules, and corpus invariants verified (bir biçimde=${birBicimdeCount}, bir şekilde=${birSekildeCount})`);
+}
+
+async function run() {
   console.log('=== Starting Ingestion, Translation & Multi-Volume Pipeline Tests ===\n');
   testVolumeRegistry();
   testFlipHtml5UrlRules();
@@ -568,7 +698,11 @@ function run() {
   testVols5To7StructuralAndTocInvariants();
   testFlipIllustrationPositionAlignment();
   testVol5To7BodyIllustrationScanAlignment();
+  await testLlmLiteraryEditorAndExpandedQcScoring();
   console.log('\n=== All Ingestion & Pipeline Tests Passed! ===');
 }
 
-run();
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
