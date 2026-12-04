@@ -72,9 +72,9 @@ function parseChapterHeadingMeta(chapterTitle) {
     const head = m[1].trim();
     const sub = (m[2] || '').trim();
     let label = head;
-    if (/^Prologue$/i.test(head)) label = 'Prolog';
-    else if (/^Epilogue$/i.test(head)) label = 'Epilog';
-    else if (/^Afterword$/i.test(head)) label = 'Sonsöz';
+    if (/^Prologue$/i.test(head)) label = 'Önsöz';
+    else if (/^Epilogue$/i.test(head)) label = 'Sonsöz';
+    else if (/^Afterword$/i.test(head)) label = 'Yazarın Notu';
     else if (/^Interlude$/i.test(head)) label = 'Ara Bölüm';
     else if (/^Chapter\s+(\d+)$/i.test(head)) label = 'Bölüm ' + head.match(/\d+/)[0];
     return { label, enTitle: sub || label, isIllustrations: false };

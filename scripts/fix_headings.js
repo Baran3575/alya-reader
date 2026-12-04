@@ -91,7 +91,7 @@ function paragraphs(text) {
   return out;
 }
 
-const HEADING_RE = /^(?:Chapter\s+\d+|Prologue|Epilogue|Afterword|Interlude|Short\s+Story\s*\d*|Bonus\s+Short\s+Story|New\s+SS\s*\d*|Bölüm\s+\d+|Prolog|Epilog|Sonsöz|Ara\s+Bölüm)\s*(?:[:—–-]\s*|$)/i;
+const HEADING_RE = /^(?:Chapter\s+\d+|Prologue|Epilogue|Afterword|Interlude|Side\s+Story\s*\d*|Short\s+Story\s*\d*|Bonus\s+Short\s+Story|New\s+SS\s*\d*|Bölüm\s+\d+|Önsöz|Prolog|Sonsöz|Epilog|Yazarın\s+Notu|Ara\s+Bölüm|Kısa\s+Hikâye(?:\s+\d+)?|Ek\s+Hikâye|Yan\s+Hikâye(?:\s+\d+)?|İllüstrasyonlar)(?![\p{L}])\s*(?:[:—–-]\s*|$)/iu;
 
 if (require.main === module) {
   (async () => {

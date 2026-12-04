@@ -54,8 +54,55 @@
     return el;
   }
 
+  const HEADING_PREFIX_RE =
+    /^(?:\d+\.\s*)?(?:Bölüm(?:\s+\d+)?|Önsöz|Sonsöz|Epilog|Prolog|Ara Bölüm|Kısa Hikâye(?:\s+\d+)?|Ek Hikâye|Yan Hikâye(?:\s+\d+)?|Yazarın Notu|İllüstrasyonlar|Başlangıç)(?![\p{L}])/iu;
+
+  function cleanHeading(paras, ch) {
+    const out = Array.isArray(paras) ? paras.slice() : [];
+    if (!out[0]) return out;
+    const trimmed = String(out[0]).trim();
+    const m = trimmed.match(HEADING_PREFIX_RE);
+    if (!m) return out;
+
+    const afterLabel = trimmed.slice(m[0].length);
+    const rawTitle = ch && ch.title ? String(ch.title).trim() : '';
+
+    if (rawTitle) {
+      const tLow = trimmed.toLocaleLowerCase('tr');
+      const titleLow = rawTitle.toLocaleLowerCase('tr');
+      const afterLow = afterLabel.toLocaleLowerCase('tr');
+      const relIdx = afterLow.indexOf(titleLow);
+      if (relIdx >= 0 && relIdx <= 12) {
+        const rest = afterLabel
+          .slice(relIdx + rawTitle.length)
+          .replace(/^[”"’'\s:—–·-]+/, '')
+          .trim();
+        if (rest.length > 0) out[0] = rest;
+        else out.shift();
+        return out;
+      }
+      if (m[0].toLocaleLowerCase('tr') === titleLow) {
+        if (/^[\s:—–·-]+/.test(afterLabel) || afterLabel.length === 0) {
+          const rest = afterLabel.replace(/^[”"’'\s:—–·-]+/, '').trim();
+          if (rest.length > 0) out[0] = rest;
+          else out.shift();
+          return out;
+        }
+      }
+      if (tLow === titleLow) {
+        out.shift();
+        return out;
+      }
+    }
+
+    if (afterLabel.replace(/^[\s:—–·-]+/, '').length === 0) {
+      out.shift();
+    }
+    return out;
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { renderParagraph, RU_ROMANIZED };
+    module.exports = { renderParagraph, cleanHeading, RU_ROMANIZED };
   }
   if (typeof window !== 'undefined') {
     window.ALYA_RENDER_PARAGRAPH = renderParagraph;
@@ -498,26 +545,6 @@
   }
 
   /* ---------------- metin temizliği ---------------- */
-  function cleanHeading(paras, ch) {
-    const out = paras.slice();
-    if (!out[0]) return out;
-    const t = out[0];
-    const q = t.indexOf('“');
-    const looksHeading = /^(?:\d+\.\s*)?(Bölüm|Önsöz|Sonsöz|Epilog|Prolog|Ara Bölüm|Kısa Hikâye|Başlangıç)\b/.test(t);
-    if (!looksHeading) return out;
-    if (q > 0 && q < 140) {
-      out[0] = t.slice(q);
-    } else if (ch.title) {
-      const i = t.indexOf(ch.title);
-      if (i >= 0) {
-        const rest = t.slice(i + ch.title.length).replace(/^[:\s"”]+/, '');
-        if (rest.length > 40) out[0] = rest;
-        else out.shift();
-      }
-    }
-    return out;
-  }
-
   function createPendingNotice(ch) {
     const box = document.createElement('div');
     box.className = 'pending-card';

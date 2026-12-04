@@ -18,8 +18,18 @@ function matchCase(rep, orig) {
   return rep;
 }
 
-// 1. Bölüm başlıkları düzeltmeleri (Cilt 8–12 -> Cilt 5–7 ile uyumlu kanonik format + MT onarımı)
+// 1. Bölüm başlıkları düzeltmeleri (Cilt 5–12 kanonik etiket + MT/terminoloji onarımı)
 const CHAPTER_FIXES = {
+  '5': {
+    '31': { title: 'Rüya Olması Gerçek Olduğu Anlamına Gelmez…' },
+    '53': { title: 'Bir Yandan Ne Yapacaktı?' },
+    '100': { title: 'Rusça Cilve ya da Kısaca Açığa Çıkan Aşk' },
+  },
+  '7': {
+    '7': { label: 'Önsöz', title: 'Bu…' },
+    '242': { title: 'Süvari Yarışı' },
+    '259': { label: 'Sonsöz', title: 'Bu…' },
+  },
   '8': {
     '8': { label: 'Önsöz', title: 'Sır' },
     '86': { title: 'İfşa' },
@@ -29,6 +39,9 @@ const CHAPTER_FIXES = {
   },
   '9': {
     '9': { label: 'Önsöz', title: 'Yine de Yuki Hâlâ Bir Çocuktu' },
+    '13': { title: 'Ve Her Şey Üst Bacak Oldu' },
+    '33': { title: 'Ve Böylece Çocuk ile Annesi Göz Göze Geldi' },
+    '53': { title: 'Ve Her Şey Hiçe Dönüştü' },
     '89': { title: 'Ve Sonra Rol Gerçeğe Dönüştü' },
     '118': { title: 'Ve Alisa Sağ Salim İlerledi' },
     '149': { title: 'Ve Suçlu Ortaya Çıktı' },
@@ -39,19 +52,24 @@ const CHAPTER_FIXES = {
   '9.5': {
     '31': { title: 'Peki, Hadi Havuza Gidelim' },
     '79': { title: 'Yeterli Değilse Kendimi Daha Sarılabilir Hâle Getireceğim' },
-    '87': { title: 'Animate Mağazası Çalışanı Normie Otaku Olmanın Hayalini Kuruyor' },
-    '96': { title: 'Alya’nın İlk Kelime Sahtekârlığı Oyunu' },
-    '117': { title: 'Donna Yarışmayı Ezip Geçiyor' },
+    '87': { title: 'Animate Mağazası Çalışanı Sosyal Bir Otaku Olmanın Hayalini Kuruyor' },
+    '96': { title: 'Alya’nın İlk Kelime Casusu Oyunu' },
+    '101': { title: 'Bir Erkeğin Hayali' },
+    '117': { title: 'Patron Yarışmayı Ezip Geçiyor' },
     '133': { title: 'Dostça (?) Üçlü Uyumluluk Falı' },
     '141': { title: 'Sensei~, Başkan ve Başkan Yardımcısı Her Fırsatta Romantik Komedideymiş Gibi Davranmaya Devam Ediyorlar~!' },
-    '154': { title: 'Not: Masachika Değerlendirmede İyi Değildir' },
+    '154': { title: 'Not: Masachika Değer Biçmede Pek İyi Değil' },
     '160': { title: 'Görünüşe Göre Yuki-chan ve Ayano-chan Çocuksu Masumiyetlerine Dönmüşler' },
+    '173': { title: 'Kulüp Faaliyetleri Kabile Ayini Olmamalı' },
   },
   '10': {
     '12': { label: 'Önsöz', title: 'Küçük Kız Kardeş Modu, Etkinleştir' },
+    '38': { title: 'Ayano Ortama Karışıyor' },
     '52': { title: 'Sadece Yatakta Sarılıp Aşktan Konuşuyoruz; Bir Sorun mu Var?' },
-    '150': { title: 'Kötülük Öğretir' },
-    '172': { title: 'Meryem Ana, Hizmetçi ve Yırtmaç' },
+    '71': { title: 'Alisa’nın Aklını Defalarca Başından Almak' },
+    '129': { title: 'Perde Arkasındaki Patronlar Sahneye Çıkıyor' },
+    '150': { title: 'Kötülük Ders Veriyor' },
+    '172': { title: 'Meryem Ana, Hizmetçi ve Slit-Paisen' },
     '234': { label: 'Sonsöz' },
   },
   '11': {
@@ -308,20 +326,40 @@ function main() {
   let totalChaptersChanged = 0;
   let totalParasChanged = 0;
 
-  // 1. chapters.json güncellemeleri
-  for (const [vol, fixes] of Object.entries(CHAPTER_FIXES)) {
+  // 1. chapters.json güncellemeleri (chapters[] ve titles{} tam eşitleme)
+  for (const vol of TARGET_VOLS) {
+    const fixes = CHAPTER_FIXES[vol] || {};
     const file = VOLUMES[vol].titlesFile;
     const chapters = JSON.parse(fs.readFileSync(file, 'utf8'));
     const list = Array.isArray(chapters) ? chapters : chapters.chapters;
     let changed = 0;
     for (const ch of list) {
-      const f = fixes[String(ch.startPage)];
-      if (!f) continue;
-      for (const [k, v] of Object.entries(f)) {
-        if (ch[k] !== v) {
-          ch[k] = v;
+      const pageKey = String(ch.startPage);
+      const f = fixes[pageKey];
+      if (f) {
+        for (const [k, v] of Object.entries(f)) {
+          if (ch[k] !== v) {
+            ch[k] = v;
+            changed++;
+          }
+        }
+      }
+      if (!Array.isArray(chapters)) {
+        chapters.titles = chapters.titles || {};
+        if (chapters.titles[pageKey] !== ch.title) {
+          chapters.titles[pageKey] = ch.title;
           changed++;
         }
+      }
+    }
+    if (!Array.isArray(chapters) && chapters.titles) {
+      const syncedTitles = {};
+      for (const ch of list) {
+        syncedTitles[String(ch.startPage)] = ch.title;
+      }
+      if (JSON.stringify(chapters.titles) !== JSON.stringify(syncedTitles)) {
+        chapters.titles = syncedTitles;
+        changed++;
       }
     }
     if (changed > 0) {

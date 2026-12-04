@@ -526,19 +526,21 @@ async function translateChunk(texts, prevContext, glossary, volSlug, { force = f
   return refined;
 }
 
+const FIXED_CHAPTER_TR = {
+  Illustrations: 'İllüstrasyonlar',
+  İllüstrasyonlar: 'İllüstrasyonlar',
+  Prologue: 'Önsöz',
+  Epilogue: 'Sonsöz',
+  Afterword: 'Yazarın Notu',
+  Interlude: 'Ara Bölüm',
+};
+
 async function translateChaptersJson(volCfg, glossary) {
   if (!fs.existsSync(volCfg.titlesFile)) return;
   const meta = JSON.parse(fs.readFileSync(volCfg.titlesFile, 'utf8'));
   if (!Array.isArray(meta.chapters) || !meta.chapters.length) return;
 
-  const FIXED_TR = {
-    Illustrations: 'İllüstrasyonlar',
-    İllüstrasyonlar: 'İllüstrasyonlar',
-    Prologue: 'Prolog',
-    Epilogue: 'Epilog',
-    Afterword: 'Sonsöz',
-    Interlude: 'Ara Bölüm',
-  };
+  const FIXED_TR = FIXED_CHAPTER_TR;
 
   const toTranslate = [];
   const indices = [];
@@ -716,8 +718,10 @@ if (require.main === module) {
 
 module.exports = {
   CHARACTER_VOICE_GUIDE,
+  FIXED_CHAPTER_TR,
   extractSourceParagraphs,
   normalizeWhisperBraces,
   refineLiteraryTurkish,
+  translateChaptersJson,
   translateVolume,
 };

@@ -17,11 +17,12 @@ const {
 const { fixLigatures, selectVolumes } = require('../scripts/fix_en_ocr');
 const { repairBoundaries } = require('../scripts/fix_boundaries');
 const { solveAnubisHash, parseAnubisChallenge } = require('../scripts/ingest/lib/anubis');
+const { classifyEpubHeading } = require('../scripts/ingest/adapters/epub11');
 const { isTranslationInProgress, parseChapterHeadingMeta } = require('../scripts/ingest/adapters/secreftls12');
 const { cleanOcrText } = require('../scripts/ingest/adapters/glucosetl95');
 const { polish, balanceCurlyQuotes } = require('../scripts/merge');
 const { notes, naturalize } = require('../scripts/naturalize');
-const { normalizeWhisperBraces, refineLiteraryTurkish } = require('../scripts/translate_llm');
+const { FIXED_CHAPTER_TR, normalizeWhisperBraces, refineLiteraryTurkish } = require('../scripts/translate_llm');
 const { buildBook } = require('../server');
 
 function testVolumeRegistry() {
@@ -175,6 +176,19 @@ function testSecreftlsPendingHandling() {
   assert.strictEqual(isTranslationInProgress('<p>Normal translated chapter text.</p>'.repeat(20)), false);
   const head = parseChapterHeadingMeta('Chapter 2 - Christmas Eve with Everyone');
   assert.strictEqual(head.label, 'Bölüm 2');
+  assert.strictEqual(parseChapterHeadingMeta('Prologue - Our First Dance Together').label, 'Önsöz');
+  assert.strictEqual(parseChapterHeadingMeta('Epilogue - Finale').label, 'Sonsöz');
+  assert.strictEqual(parseChapterHeadingMeta('Afterword').label, 'Yazarın Notu');
+
+  assert.strictEqual(classifyEpubHeading('Prologue: A United Front', '', 'p1.xhtml').label, 'Önsöz');
+  assert.strictEqual(classifyEpubHeading('Epilogue: A Joint Battle', '', 'p2.xhtml').label, 'Sonsöz');
+  assert.strictEqual(classifyEpubHeading("Author's Afterword", '', 'p3.xhtml').label, 'Yazarın Notu');
+  assert.strictEqual(classifyEpubHeading('Afterword', '', 'p4.xhtml').label, 'Yazarın Notu');
+  assert.strictEqual(classifyEpubHeading('Side Story: Cold Heart', '', 'p5.xhtml').label, 'Yan Hikâye');
+
+  assert.strictEqual(FIXED_CHAPTER_TR.Prologue, 'Önsöz');
+  assert.strictEqual(FIXED_CHAPTER_TR.Epilogue, 'Sonsöz');
+  assert.strictEqual(FIXED_CHAPTER_TR.Afterword, 'Yazarın Notu');
 
   const v12Chapters = JSON.parse(fs.readFileSync(VOLUMES['12'].titlesFile, 'utf8'));
   const ch2 = v12Chapters.chapters.find((c) => /Bölüm 2/.test(c.label));
@@ -231,12 +245,39 @@ function testVols5To7StructuralAndTocInvariants() {
   assert.deepStrictEqual(v7Final['5'], [], 'Vol 7 leaked fan-translation credits page 5 must be empty');
   assert.strictEqual(v6Final['233'][0], '◇', 'Vol 6 page 233 must start with scene divider ◇');
 
-  for (const k of ['5', '6', '7']) {
+  for (const k of ['5', '6', '7', '8', '9', '9.5', '10', '11', '12']) {
     const ch = JSON.parse(fs.readFileSync(VOLUMES[k].titlesFile, 'utf8'));
+    assert.strictEqual(
+      Object.keys(ch.titles).length,
+      ch.chapters.length,
+      `Vol ${k} titles{} key count must match chapters[] length`
+    );
     for (const item of ch.chapters) {
       assert.ok(!/^(?:Prolog|Epilog|Afterword)$/i.test(item.label), `Vol ${k} TOC label must use Önsöz/Sonsöz/Yazarın Notu: ${item.label}`);
       assert.ok(!/&[a-z]+;/i.test(item.enTitle || ''), `Vol ${k} enTitle must not contain raw HTML entities: ${item.enTitle}`);
+      assert.strictEqual(
+        ch.titles[String(item.startPage)],
+        item.title,
+        `Vol ${k} titles["${item.startPage}"] must match chapters[].title`
+      );
     }
+  }
+
+  const v4Ch = JSON.parse(fs.readFileSync(VOLUMES['4'].titlesFile, 'utf8'));
+  const v45Ch = JSON.parse(fs.readFileSync(VOLUMES['4.5'].titlesFile, 'utf8'));
+  const v5Ch = JSON.parse(fs.readFileSync(VOLUMES['5'].titlesFile, 'utf8'));
+  const v7Ch = JSON.parse(fs.readFileSync(VOLUMES['7'].titlesFile, 'utf8'));
+  const v10Ch = JSON.parse(fs.readFileSync(VOLUMES['10'].titlesFile, 'utf8'));
+  assert.strictEqual(v4Ch['Chapter 2'], 'Otakular Gerçekten Sinir Bozucu');
+  assert.strictEqual(v45Ch['Chapter 3'], 'Ruh Hâli ve İştah');
+  assert.strictEqual(v45Ch['Chapter 4'], 'Abi Kompleksi ve Kız Kardeş Kompleksi');
+  assert.strictEqual(v45Ch['Chapter 9'], 'Merhametli ve Kibirli');
+  assert.strictEqual(v5Ch.titles['31'], 'Rüya Olması Gerçek Olduğu Anlamına Gelmez…');
+  assert.strictEqual(v5Ch.titles['100'], 'Rusça Cilve ya da Kısaca Açığa Çıkan Aşk');
+  assert.strictEqual(v7Ch.titles['242'], 'Süvari Yarışı');
+  assert.strictEqual(v10Ch.titles['172'], 'Meryem Ana, Hizmetçi ve Slit-Paisen');
+
+  for (const k of ['5', '6', '7']) {
     const tr = JSON.parse(fs.readFileSync(VOLUMES[k].finalFile, 'utf8'));
     const allParas = Object.values(tr).flat();
     assert.ok(allParas.some((p) => p.startsWith('ÇN: ')), `Vol ${k} must contain standalone ÇN: footnotes`);

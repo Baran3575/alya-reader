@@ -25,7 +25,7 @@ function classifyEpubHeading(rawHeading, docTitle, href) {
     return { skipText: true, isFrontArt: false };
   }
   if (/^Author['’]?s\s+Afterword$/i.test(full)) {
-    return { skipText: false, isNewSection: true, label: 'Sonsöz', enTitle: 'Afterword' };
+    return { skipText: false, isNewSection: true, label: 'Yazarın Notu', enTitle: 'Afterword' };
   }
   if (/cover|kuchie|illust|frontispiece/i.test(lowerHref)) {
     return { skipText: true, isFrontArt: true };
@@ -38,12 +38,15 @@ function classifyEpubHeading(rawHeading, docTitle, href) {
     const rawLabel = m[1].trim();
     const sub = (m[2] || '').trim();
     let label = rawLabel;
-    if (/^Prologue$/i.test(rawLabel)) label = 'Prolog';
-    else if (/^Epilogue$/i.test(rawLabel)) label = 'Epilog';
-    else if (/^Afterword$/i.test(rawLabel)) label = 'Sonsöz';
+    if (/^Prologue$/i.test(rawLabel)) label = 'Önsöz';
+    else if (/^Epilogue$/i.test(rawLabel)) label = 'Sonsöz';
+    else if (/^Afterword$/i.test(rawLabel)) label = 'Yazarın Notu';
     else if (/^Interlude$/i.test(rawLabel)) label = 'Ara Bölüm';
     else if (/^Chapter\s+(\d+)$/i.test(rawLabel)) label = 'Bölüm ' + rawLabel.match(/\d+/)[0];
-    else if (/Short\s+Story/i.test(rawLabel)) {
+    else if (/^Side\s+Story/i.test(rawLabel)) {
+      const n = rawLabel.match(/\d+/);
+      label = n ? `Yan Hikâye ${n[0]}` : 'Yan Hikâye';
+    } else if (/Short\s+Story/i.test(rawLabel)) {
       const n = rawLabel.match(/\d+/);
       label = n ? `Kısa Hikâye ${n[0]}` : 'Ek Hikâye';
     }
@@ -201,5 +204,6 @@ async function ingestEpub11(volCfg, opts = {}) {
 module.exports = {
   V11_FOLDER_ID,
   V11_EPUB_FILE_ID,
+  classifyEpubHeading,
   ingestEpub11,
 };

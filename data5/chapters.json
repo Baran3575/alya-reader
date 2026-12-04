@@ -3,10 +3,10 @@
     "1": "İllüstrasyonlar",
     "5": "Karşılaşma",
     "16": "Kavuşma ve Veda",
-    "31": "Rüya Olması Gerçek Olmadığı Anlamına Gelmez…",
-    "53": "Perde Arkasında Ne Yapacaktı?",
+    "31": "Rüya Olması Gerçek Olduğu Anlamına Gelmez…",
+    "53": "Bir Yandan Ne Yapacaktı?",
     "77": "Bir Erkeğin Yüz Kızarmasını Kim Neylesin?",
-    "100": "Rus Deresi ya da Kısaca Açığa Çıkan Aşk",
+    "100": "Rusça Cilve ya da Kısaca Açığa Çıkan Aşk",
     "122": "Bunda Gerçekten Suçum Olmadığını Düşünüyorum",
     "147": "Özür Dilerim, Suçluyum",
     "171": "Erkeklerin Yüzü İşte Bu Yüzden Kızarır…",
@@ -37,13 +37,13 @@
     },
     {
       "label": "Bölüm 2",
-      "title": "Rüya Olması Gerçek Olmadığı Anlamına Gelmez…",
+      "title": "Rüya Olması Gerçek Olduğu Anlamına Gelmez…",
       "enTitle": "Just Because It’s A Dream Doesn’t Mean It’s Real…",
       "startPage": 31
     },
     {
       "label": "Bölüm 3",
-      "title": "Perde Arkasında Ne Yapacaktı?",
+      "title": "Bir Yandan Ne Yapacaktı?",
       "enTitle": "What Was He Going To Do On The Side?",
       "startPage": 53
     },
@@ -55,7 +55,7 @@
     },
     {
       "label": "Bölüm 5",
-      "title": "Rus Deresi ya da Kısaca Açığa Çıkan Aşk",
+      "title": "Rusça Cilve ya da Kısaca Açığa Çıkan Aşk",
       "enTitle": "Russian Dere, or Exposed Love For Short",
       "startPage": 100
     },
