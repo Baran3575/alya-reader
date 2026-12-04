@@ -273,7 +273,11 @@ function testVols5To7StructuralAndTocInvariants() {
   assert.strictEqual(v45Ch['Chapter 4'], 'Abi Kompleksi ve Kız Kardeş Kompleksi');
   assert.strictEqual(v45Ch['Chapter 9'], 'Merhametli ve Kibirli');
   assert.strictEqual(v5Ch.titles['31'], 'Rüya Olması Gerçek Olduğu Anlamına Gelmez…');
-  assert.strictEqual(v5Ch.titles['100'], 'Rusça Cilve ya da Kısaca Açığa Çıkan Aşk');
+  assert.strictEqual(v5Ch.titles['100'], 'Rus Dere ya da Kısaca Açığa Çıkan Aşk');
+  assert.strictEqual(
+    v5Ch.chapters.find((c) => c.startPage === 100).title,
+    'Rus Dere ya da Kısaca Açığa Çıkan Aşk'
+  );
   assert.strictEqual(v7Ch.titles['242'], 'Süvari Yarışı');
   assert.strictEqual(v10Ch.titles['172'], 'Meryem Ana, Hizmetçi ve Slit-Paisen');
 

@@ -316,17 +316,17 @@ function testChaptersJsonQualityGate() {
     assert(resV10.out.includes('chapters.json İngilizce/argo kalıntısı'), 'Must reject Normie/Donna/Ore-sama slang');
     fs.writeFileSync(v10ChaptersPath, origV10);
 
-    // 3. Valid series loanwords (Otaku, Otakular, Senpai, Sensei, Yuri, Onii-chan, Slit-Paisen) must pass
+    // 3. Valid series loanwords (Otaku, Otakular, Dere, Senpai, Sensei, Yuri, Onii-chan, Slit-Paisen, Animate) must pass
     const tmpChapters = path.join(ROOT, 'data10', '.tmp_loanword_chapters.json');
     try {
       const validLoanwords = {
         titles: {
-          '1': 'Otakular, Bir Otaku’nun Senpai ve Sensei ile Yuri ve Onii-chan Hikâyesi: Slit-Paisen',
+          '1': 'Otakular, Bir Otaku’nun Senpai ve Sensei ile Yuri ve Onii-chan Hikâyesi: Rus Dere, Animate ve Slit-Paisen',
         },
         chapters: [
           {
             label: 'Ek Hikâye',
-            title: 'Otakular, Bir Otaku’nun Senpai ve Sensei ile Yuri ve Onii-chan Hikâyesi: Slit-Paisen',
+            title: 'Otakular, Bir Otaku’nun Senpai ve Sensei ile Yuri ve Onii-chan Hikâyesi: Rus Dere, Animate ve Slit-Paisen',
             enTitle: 'Valid Loanwords Test',
             startPage: 1,
           },
@@ -335,6 +335,18 @@ function testChaptersJsonQualityGate() {
       fs.writeFileSync(tmpChapters, JSON.stringify(validLoanwords, null, 2));
       const checkLoan = validateChaptersFile(tmpChapters, '10');
       assert.strictEqual(checkLoan.ok, true, `Valid loanwords must be exempted, got: ${JSON.stringify(checkLoan.fails)}`);
+
+      for (const badDere of ['Rusça Cilve ya da Kısaca Açığa Çıkan Aşk', 'Rus Deresi ya da Kısaca Açığa Çıkan Aşk']) {
+        validLoanwords.titles['1'] = badDere;
+        validLoanwords.chapters[0].title = badDere;
+        fs.writeFileSync(tmpChapters, JSON.stringify(validLoanwords, null, 2));
+        const checkBadDere = validateChaptersFile(tmpChapters, '10');
+        assert.strictEqual(checkBadDere.ok, false, `Mistranslated Dere ("${badDere}") must fail QC`);
+        assert(
+          checkBadDere.fails.some((f) => f.label === 'chapters.json sözlük/terminoloji ihlali'),
+          `Must flag "${badDere}" as glossary/terminology violation`
+        );
+      }
     } finally {
       if (fs.existsSync(tmpChapters)) fs.unlinkSync(tmpChapters);
     }

@@ -27,7 +27,7 @@
 | Bölüm 2 — Rüya Olması Gerçek Olduğu Anlamına Gelmez… | 31–52 | 100.0 | 100 | 0 | 3695 | 0 |
 | Bölüm 3 — Bir Yandan Ne Yapacaktı? | 53–76 | 100.0 | 100 | 0 | 4227 | 0 |
 | Bölüm 4 — Bir Erkeğin Yüz Kızarmasını Kim Neylesin? | 77–99 | 99.4 | 94 | 0 | 3876 | 0 |
-| Bölüm 5 — Rusça Cilve ya da Kısaca Açığa Çıkan Aşk | 100–121 | 99.7 | 94 | 0 | 3696 | 0 |
+| Bölüm 5 — Rus Dere ya da Kısaca Açığa Çıkan Aşk | 100–121 | 99.7 | 94 | 0 | 3696 | 0 |
 | Bölüm 6 — Bunda Gerçekten Suçum Olmadığını Düşünüyorum | 122–146 | 100.0 | 100 | 0 | 4454 | 0 |
 | Bölüm 7 — Özür Dilerim, Suçluyum | 147–170 | 99.5 | 94 | 0 | 4039 | 0 |
 | Bölüm 8 — Erkeklerin Yüzü İşte Bu Yüzden Kızarır… | 171–186 | 100.0 | 100 | 0 | 2808 | 0 |

@@ -311,7 +311,7 @@ function buildLlmMessages(texts, prevContext, glossary) {
   const system = [
     'Sen Japon light novel serisi "Alya Bazen Duygularını Rusça Saklar" (Roshidere) için uzman bir edebî Türkçe çevirmensin.',
     CHARACTER_VOICE_GUIDE,
-    `Terim ve İsim Kuralları: İsimleri hep şu kanonik biçimde koru: Masachika, Alisa, Alya, Yuki, Masha, Ayano, Chisaki, Touya, Sayaka, Nonoa, Suou, Kujou, Kimishima, Sarashina, Seirei Akademisi (${glossaryLines}).`,
+    `Terim ve İsim Kuralları: İsimleri hep şu kanonik biçimde koru: Masachika, Alisa, Alya, Yuki, Masha, Ayano, Chisaki, Touya, Sayaka, Nonoa, Suou, Kujou, Kimishima, Sarashina, Seirei Akademisi (${glossaryLines}). "Dere", "Tsundere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen" gibi anime/light novel özel terimlerini "Cilve" vb. Türkçe karşılıklara çevirme; özgün hâliyle koru (ör. "Rus Dere").`,
     'Rusça Fısıltı Kuralı: Süslü parantez içindeki {...} ifadeler Alya veya Masha’nın Rusça fısıltılarıdır; süslü parantezleri {...} AYNEN koru ve içindeki cümleyi samimi, doğal bir fısıltı Türkçesiyle çevir.',
     'Biçim Kuralları:',
     '1. Çevirmen notu ((ÇN: ...), (TN: ...)) ASLA ekleme; varsa sil.',

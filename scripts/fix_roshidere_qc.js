@@ -23,7 +23,7 @@ const CHAPTER_FIXES = {
   '5': {
     '31': { title: 'Rüya Olması Gerçek Olduğu Anlamına Gelmez…' },
     '53': { title: 'Bir Yandan Ne Yapacaktı?' },
-    '100': { title: 'Rusça Cilve ya da Kısaca Açığa Çıkan Aşk' },
+    '100': { title: 'Rus Dere ya da Kısaca Açığa Çıkan Aşk' },
   },
   '7': {
     '7': { label: 'Önsöz', title: 'Bu…' },

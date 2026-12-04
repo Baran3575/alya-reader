@@ -29,13 +29,13 @@ const CANONICAL_CHAPTER_LABEL_RE =
 const LEGACY_CHAPTER_KEY_RE = /^(?:Prologue|Epilogue|Afterword|Interlude|Chapter \d+)$/;
 const HTML_ENTITY_RE = /&(?:#\d+|#x[0-9a-f]+|[a-z0-9]+);/i;
 const TITLE_EXEMPT_LOANWORDS_RE =
-  /(?<![\p{L}-])(?:Otaku(?:\p{L}|’\p{L}+)*|Senpai|Sensei|Yuri|Onii-chan|Slit-Paisen(?:’\p{L}+)?|Animate)(?![\p{L}-])/gui;
+  /(?<![\p{L}-])(?:Otaku(?:\p{L}|’\p{L}+)*|Dere(?:’\p{L}+)?|Senpai|Sensei|Yuri|Onii-chan|Slit-Paisen(?:’\p{L}+)?|Animate)(?![\p{L}-])/gui;
 const TITLE_EN_RESIDUE_RE =
   /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which)(?!\p{L})/gui;
 const TITLE_EN_SLANG_RE =
   /(?<![\p{L}-])(?:amirite|n-whoa|welp|kii+nda|li’l|lil’|ain’t|gonna|wanna|gotta|yardım\s+edemedi\s+ama|Sağ\s*[?!]|brocon|siscon|ore-sama|normie|donna|cowlick|rom-com|imposter|bulldoze\p{L}*|threesome|crossdressing|mastermind|prologue|epilogue|afterword|interlude|chapter|short\s+story|side\s+story)(?![\p{L}-])/gui;
 const TITLE_TERMINOLOGY_RE =
-  /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))(?!\p{L})/gui;
+  /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|Rus\s+Deresi|Rusça\s+Cilve|sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))(?!\p{L})/gui;
 
 const VOLUMES = Object.fromEntries(
   VOLUME_KEYS.map((k) => [
