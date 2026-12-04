@@ -1,7 +1,7 @@
 {
   "titles": {
     "1": "İllüstrasyonlar",
-    "7": "Bu Duygu…",
+    "7": "Bu…",
     "14": "Yeniden Buluşma",
     "42": "Böyle Bir Ön Belirtiye İhtiyacımız Yoktu",
     "69": "Bir Dakika, Tepemdeki Saç Tutamım mı Dikildi?",
@@ -11,8 +11,8 @@
     "185": "Yuvarlanan Dev Bir Top Muhtemelen Kazaya Yol Açar",
     "210": "Gerçekten Büyüdün, Değil mi?",
     "226": "Karşılaşma",
-    "242": "Atlı Süvari Yarışı",
-    "259": "Bu Duygu…",
+    "242": "Süvari Yarışı",
+    "259": "Bu…",
     "269": "Sadece Çocukluk Arkadaşı Olduğu Günlerden",
     "274": "Yazarın Notu"
   },
@@ -25,7 +25,7 @@
     },
     {
       "label": "Önsöz",
-      "title": "Bu Duygu…",
+      "title": "Bu…",
       "enTitle": "This Is",
       "startPage": 7
     },
@@ -85,13 +85,13 @@
     },
     {
       "label": "Bölüm 10",
-      "title": "Atlı Süvari Yarışı",
+      "title": "Süvari Yarışı",
       "enTitle": "The Horseback Competition",
       "startPage": 242
     },
     {
       "label": "Sonsöz",
-      "title": "Bu Duygu…",
+      "title": "Bu…",
       "enTitle": "This Is",
       "startPage": 259
     },

@@ -1,19 +1,19 @@
 {
   "titles": {
     "1": "İllüstrasyonlar",
-    "9": "Buna rağmen Yuki hâlâ bir çocuktu",
-    "13": "Ve Her Şey Uyluk Oldu",
-    "33": "Ve Böylece Çocuk ile Annesinin Gözleri Buluştu",
-    "53": "Ve Hepsi Hiçbir Şeye Dönüştü",
+    "9": "Yine de Yuki Hâlâ Bir Çocuktu",
+    "13": "Ve Her Şey Üst Bacak Oldu",
+    "33": "Ve Böylece Çocuk ile Annesi Göz Göze Geldi",
+    "53": "Ve Her Şey Hiçe Dönüştü",
     "71": "Ve Masachika Bir Karar Verdi",
-    "89": "Ve Sonra Kanun Gerçek Oldu",
-    "118": "Ve Alisa Güvenle Taşındı",
-    "149": "Ve suçlu ortaya çıktı",
+    "89": "Ve Sonra Rol Gerçeğe Dönüştü",
+    "118": "Ve Alisa Sağ Salim İlerledi",
+    "149": "Ve Suçlu Ortaya Çıktı",
     "177": "Ve Böylece Tohumlar Ekildi",
-    "196": "Ve böylece ikisi karşı karşıya geldi",
+    "196": "Ve Böylece İkisi Karşı Karşıya Geldi",
     "221": "Böylece Kendim Oldum",
     "228": "Soğuk Bir Adamın Kalbi",
-    "246": "Sonsöz"
+    "246": "Yazarın Notu"
   },
   "chapters": [
     {
@@ -30,19 +30,19 @@
     },
     {
       "label": "Bölüm 1",
-      "title": "Ve Her Şey Uyluk Oldu",
+      "title": "Ve Her Şey Üst Bacak Oldu",
       "enTitle": "And Everything Became Thighs",
       "startPage": 13
     },
     {
       "label": "Bölüm 2",
-      "title": "Ve Böylece Çocuk ile Annesinin Gözleri Buluştu",
+      "title": "Ve Böylece Çocuk ile Annesi Göz Göze Geldi",
       "enTitle": "And So The Child And His Mother’s Eyes Met",
       "startPage": 33
     },
     {
       "label": "Bölüm 3",
-      "title": "Ve Hepsi Hiçbir Şeye Dönüştü",
+      "title": "Ve Her Şey Hiçe Dönüştü",
       "enTitle": "And It All Became Nothing",
       "startPage": 53
     },

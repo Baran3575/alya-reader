@@ -2,21 +2,21 @@
   "titles": {
     "1": "İllüstrasyonlar",
     "8": "Peki, Hadi Kedi Kafeye Gidelim",
-    "31": "Tamam hadi havuza gidelim",
-    "79": "Yeterli Değilse Kendimi Daha Sarılabilir Hale Getireceğim",
-    "87": "Animasyon Mağazası Memuru Normie Otaku Olmanın Hayalini Kuruyor",
-    "96": "Alya’nın İlk Kelime Sahtekarlığı Oyunu",
-    "101": "Bir Adamın Rüyası",
+    "31": "Peki, Hadi Havuza Gidelim",
+    "79": "Yeterli Değilse Kendimi Daha Sarılabilir Hâle Getireceğim",
+    "87": "Animate Mağazası Çalışanı Sosyal Bir Otaku Olmanın Hayalini Kuruyor",
+    "96": "Alya’nın İlk Kelime Casusu Oyunu",
+    "101": "Bir Erkeğin Hayali",
     "109": "Hizmetçi Her Şeyi Gördü",
-    "117": "Donna Yarışmayı Buldozerle Geçiyor",
+    "117": "Patron Yarışmayı Ezip Geçiyor",
     "123": "Tavşan Paniği!",
-    "133": "Dostça (?) Uyumluluk Okuma Üçlü",
-    "141": "Sensei~, Başkan ve Başkan Yardımcısı Her Fırsatta Rom-Com’daymış gibi Davranmaya Devam Ediyorlar~!",
+    "133": "Dostça (?) Üçlü Uyumluluk Falı",
+    "141": "Sensei~, Başkan ve Başkan Yardımcısı Her Fırsatta Romantik Komedideymiş Gibi Davranmaya Devam Ediyorlar~!",
     "147": "Burası Vücut Geliştirme Kulübü mü, Yoksa Başka Bir Şey mi?",
-    "154": "Not: Masachika Değerlendirme Hakkında İyi Değildir",
-    "160": "Görünüşe göre Yuki-chan ve Ayano-chan Çocuksu Masumiyetlerine Dönmüşler",
+    "154": "Not: Masachika Değer Biçmede Pek İyi Değil",
+    "160": "Görünüşe Göre Yuki-chan ve Ayano-chan Çocuksu Masumiyetlerine Dönmüşler",
     "166": "Sensei~, Başkan ve Başkan Yardımcısı Yaralı Birinin Önünde Bile Romantik Komedideymiş Gibi Davranmaya Devam Ediyorlar~!",
-    "173": "Kulüp Faaliyetleri Kabile Amaçlı Değildir"
+    "173": "Kulüp Faaliyetleri Kabile Ayini Olmamalı"
   },
   "chapters": [
     {
@@ -45,19 +45,19 @@
     },
     {
       "label": "Kısa Hikâye 4",
-      "title": "Animate Mağazası Çalışanı Normie Otaku Olmanın Hayalini Kuruyor",
+      "title": "Animate Mağazası Çalışanı Sosyal Bir Otaku Olmanın Hayalini Kuruyor",
       "enTitle": "Animate Store Clerk Dreams of Being a Normie Otaku",
       "startPage": 87
     },
     {
       "label": "Kısa Hikâye 5",
-      "title": "Alya’nın İlk Kelime Sahtekârlığı Oyunu",
+      "title": "Alya’nın İlk Kelime Casusu Oyunu",
       "enTitle": "Alya's First Word Imposter Game",
       "startPage": 96
     },
     {
       "label": "Kısa Hikâye 6",
-      "title": "Bir Adamın Rüyası",
+      "title": "Bir Erkeğin Hayali",
       "enTitle": "A Man's Dream",
       "startPage": 101
     },
@@ -69,7 +69,7 @@
     },
     {
       "label": "Kısa Hikâye 8",
-      "title": "Donna Yarışmayı Ezip Geçiyor",
+      "title": "Patron Yarışmayı Ezip Geçiyor",
       "enTitle": "The Donna Bulldozes Through the Competition",
       "startPage": 117
     },
@@ -99,7 +99,7 @@
     },
     {
       "label": "Kısa Hikâye 13",
-      "title": "Not: Masachika Değerlendirmede İyi Değildir",
+      "title": "Not: Masachika Değer Biçmede Pek İyi Değil",
       "enTitle": "Note: Masachika Ain't Good at Appraisals",
       "startPage": 154
     },
@@ -117,7 +117,7 @@
     },
     {
       "label": "Kısa Hikâye 16",
-      "title": "Kulüp Faaliyetleri Kabile Amaçlı Değildir",
+      "title": "Kulüp Faaliyetleri Kabile Ayini Olmamalı",
       "enTitle": "Club Activities Aren't Meant to Be Tribal",
       "startPage": 173
     }

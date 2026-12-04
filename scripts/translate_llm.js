@@ -311,7 +311,7 @@ function buildLlmMessages(texts, prevContext, glossary) {
   const system = [
     'Sen Japon light novel serisi "Alya Bazen Duygularını Rusça Saklar" (Roshidere) için uzman bir edebî Türkçe çevirmensin.',
     CHARACTER_VOICE_GUIDE,
-    `Terim ve İsim Kuralları: İsimleri hep şu kanonik biçimde koru: Masachika, Alisa, Alya, Yuki, Masha, Ayano, Chisaki, Touya, Sayaka, Nonoa, Suou, Kujou, Kimishima, Sarashina, Seirei Akademisi (${glossaryLines}).`,
+    `Terim ve İsim Kuralları: İsimleri hep şu kanonik biçimde koru: Masachika, Alisa, Alya, Yuki, Masha, Ayano, Chisaki, Touya, Sayaka, Nonoa, Suou, Kujou, Kimishima, Sarashina, Seirei Akademisi (${glossaryLines}). "Dere", "Tsundere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen" gibi anime/light novel özel terimlerini "Cilve" vb. Türkçe karşılıklara çevirme; özgün hâliyle koru (ör. "Rus Dere").`,
     'Rusça Fısıltı Kuralı: Süslü parantez içindeki {...} ifadeler Alya veya Masha’nın Rusça fısıltılarıdır; süslü parantezleri {...} AYNEN koru ve içindeki cümleyi samimi, doğal bir fısıltı Türkçesiyle çevir.',
     'Biçim Kuralları:',
     '1. Çevirmen notu ((ÇN: ...), (TN: ...)) ASLA ekleme; varsa sil.',
@@ -526,19 +526,21 @@ async function translateChunk(texts, prevContext, glossary, volSlug, { force = f
   return refined;
 }
 
+const FIXED_CHAPTER_TR = {
+  Illustrations: 'İllüstrasyonlar',
+  İllüstrasyonlar: 'İllüstrasyonlar',
+  Prologue: 'Önsöz',
+  Epilogue: 'Sonsöz',
+  Afterword: 'Yazarın Notu',
+  Interlude: 'Ara Bölüm',
+};
+
 async function translateChaptersJson(volCfg, glossary) {
   if (!fs.existsSync(volCfg.titlesFile)) return;
   const meta = JSON.parse(fs.readFileSync(volCfg.titlesFile, 'utf8'));
   if (!Array.isArray(meta.chapters) || !meta.chapters.length) return;
 
-  const FIXED_TR = {
-    Illustrations: 'İllüstrasyonlar',
-    İllüstrasyonlar: 'İllüstrasyonlar',
-    Prologue: 'Prolog',
-    Epilogue: 'Epilog',
-    Afterword: 'Sonsöz',
-    Interlude: 'Ara Bölüm',
-  };
+  const FIXED_TR = FIXED_CHAPTER_TR;
 
   const toTranslate = [];
   const indices = [];
@@ -716,8 +718,10 @@ if (require.main === module) {
 
 module.exports = {
   CHARACTER_VOICE_GUIDE,
+  FIXED_CHAPTER_TR,
   extractSourceParagraphs,
   normalizeWhisperBraces,
   refineLiteraryTurkish,
+  translateChaptersJson,
   translateVolume,
 };

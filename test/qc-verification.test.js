@@ -189,6 +189,175 @@ function testSchemaValidation() {
   }
 }
 
+function testCleanHeadingParserFixes() {
+  console.log('Testing cleanHeading Unicode boundary, canonical labels, quote preservation, and short openings...');
+  const { cleanHeading } = require(path.join(ROOT, 'public', 'app.js'));
+  assert.strictEqual(typeof cleanHeading, 'function', 'cleanHeading must be exported from public/app.js');
+
+  // 1. Unicode (?![\p{L}]) boundary after Turkish 'ç' in Başlangıç (vs inflected Başlangıçta)
+  assert.deepStrictEqual(
+    cleanHeading(['Başlangıç: Kapak ve görseller'], { label: 'Başlangıç', title: 'Kapak ve görseller' }),
+    [],
+    'Standalone Başlangıç heading with colon after ç must be stripped'
+  );
+  assert.deepStrictEqual(
+    cleanHeading(['Başlangıçta her şey sessizdi.'], { label: 'Başlangıç', title: 'her şey sessizdi.' }),
+    ['Başlangıçta her şey sessizdi.'],
+    'Inflected word Başlangıçta must not be misidentified as Başlangıç heading'
+  );
+
+  // 2. Canonical labels: Ek Hikâye, Yan Hikâye, Yazarın Notu, İllüstrasyonlar
+  assert.deepStrictEqual(
+    cleanHeading(['Ek Hikâye: Slit-Paisen’in Doğduğu Gün Kısa bir açılış.'], {
+      label: 'Ek Hikâye',
+      title: 'Slit-Paisen’in Doğduğu Gün',
+    }),
+    ['Kısa bir açılış.'],
+    'Ek Hikâye heading prefix must be stripped while preserving short opening'
+  );
+  assert.deepStrictEqual(
+    cleanHeading(['Yan Hikâye — Soğuk Bir Adamın Kalbi Kar yağıyordu.'], {
+      label: 'Yan Hikâye',
+      title: 'Soğuk Bir Adamın Kalbi',
+    }),
+    ['Kar yağıyordu.'],
+    'Yan Hikâye heading prefix must be stripped'
+  );
+  assert.deepStrictEqual(
+    cleanHeading(['Yazarın Notu: Merhaba okurlar!'], { label: 'Yazarın Notu', title: 'Yazarın Notu' }),
+    ['Merhaba okurlar!'],
+    'Yazarın Notu heading with label === title must strip prefix and keep remainder'
+  );
+  assert.deepStrictEqual(
+    cleanHeading(['İllüstrasyonlar'], { label: 'İllüstrasyonlar', title: 'İllüstrasyonlar' }),
+    [],
+    'Standalone İllüstrasyonlar heading paragraph must be shifted'
+  );
+
+  // 3. No unconditional quote slicing at opening curly quote “
+  assert.deepStrictEqual(
+    cleanHeading(['Bölüm 1: Farklı Metin “Alıntı burada” devam ediyor.'], {
+      label: 'Bölüm 1',
+      title: 'Gerçek Başlık',
+    }),
+    ['Bölüm 1: Farklı Metin “Alıntı burada” devam ediyor.'],
+    'Must not unconditionally slice to opening curly quote when ch.title does not match'
+  );
+  assert.deepStrictEqual(
+    cleanHeading(['Önsöz: “Bu…” Kısa açılış cümlesi.'], { label: 'Önsöz', title: 'Bu…' }),
+    ['Kısa açılış cümlesi.'],
+    'Quoted heading title must be stripped cleanly without slicing into the title quote'
+  );
+  assert.deepStrictEqual(
+    cleanHeading(['Bölüm 6: Perde Arkasındaki Patronlar Sahneye Çıkıyor “Bunun zamanı değil!”'], {
+      label: 'Bölüm 6',
+      title: 'Perde Arkasındaki Patronlar Sahneye Çıkıyor',
+    }),
+    ['“Bunun zamanı değil!”'],
+    'Dialogue opening curly quote immediately after stripped title must remain intact'
+  );
+
+  // 4. Case-insensitive toLocaleLowerCase('tr') matching (İ/i, I/ı) and <= 40 char short narrative openings
+  assert.deepStrictEqual(
+    cleanHeading(['Bölüm 4: İFŞA Ding-dong-dang-dong!'], { label: 'Bölüm 4', title: 'İfşa' }),
+    ['Ding-dong-dang-dong!'],
+    'Turkish İ/i case-insensitive title match must keep 20-char opening'
+  );
+  assert.deepStrictEqual(
+    cleanHeading(['Bölüm 2: IŞIK VE GÖLGE Kısa 19 kr açılış!!'], { label: 'Bölüm 2', title: 'Işık ve Gölge' }),
+    ['Kısa 19 kr açılış!!'],
+    'Turkish I/ı case-insensitive title match must keep 19-char opening'
+  );
+  assert.deepStrictEqual(
+    cleanHeading(['Bölüm 4: İfşa'], { label: 'Bölüm 4', title: 'İfşa' }),
+    [],
+    'Empty remainder after stripping heading must shift standalone heading paragraph'
+  );
+
+  console.log('  ✓ All 4 cleanHeading parser fixes verified');
+}
+
+function testChaptersJsonQualityGate() {
+  console.log('Testing chapters.json schema, canonical label, parity, quote, entity, glossary, and slang gates...');
+  const { validateChaptersFile } = require(path.join(ROOT, 'scripts', 'qc', 'cli.js'));
+  const v4ChaptersPath = path.join(ROOT, 'data', 'chapters.json');
+  const v10ChaptersPath = path.join(ROOT, 'data10', 'chapters.json');
+  const origV4 = fs.readFileSync(v4ChaptersPath, 'utf8');
+  const origV10 = fs.readFileSync(v10ChaptersPath, 'utf8');
+
+  try {
+    // 1. Legacy flat-map straight quote + slang + glossary violations
+    const badV4 = JSON.parse(origV4);
+    badV4['Chapter 2'] = "Otaku'lar ve Brocon Öğrenci Meclisi";
+    fs.writeFileSync(v4ChaptersPath, JSON.stringify(badV4, null, 2));
+    const resV4 = runCLI(['--volume', '4', '--strict'], false);
+    assert.strictEqual(resV4.code, 1, 'Straight quote / slang / glossary violation in Vol 4 chapters.json must fail CLI');
+    assert(resV4.out.includes('chapters.json düz tırnak'), 'Must report straight quote in chapters.json');
+    assert(resV4.out.includes('chapters.json sözlük/terminoloji ihlali'), 'Must report glossary violation in chapters.json');
+    assert(resV4.out.includes('chapters.json İngilizce/argo kalıntısı'), 'Must report slang in chapters.json');
+    fs.writeFileSync(v4ChaptersPath, origV4);
+
+    // 2. Structured chapters.json: non-canonical label, titles{} parity mismatch, HTML entity, Yarık-paisen, Normie/Donna/Ore-sama
+    const badV10 = JSON.parse(origV10);
+    badV10.chapters[1].label = 'Prolog';
+    badV10.titles['17'] = 'Eski Uyumsuz Başlık';
+    badV10.chapters[2].title = 'Ayano &rsquo; Normie Donna Ore-sama';
+    badV10.titles['38'] = badV10.chapters[2].title;
+    badV10.chapters[8].title = 'Meryem Ana, Hizmetçi ve Yarık-paisen';
+    badV10.titles['172'] = badV10.chapters[8].title;
+    fs.writeFileSync(v10ChaptersPath, JSON.stringify(badV10, null, 2));
+
+    const resV10 = runCLI(['--volume', '10', '--strict'], false);
+    assert.strictEqual(resV10.code, 1, 'Defective structured chapters.json must fail CLI');
+    assert(resV10.out.includes('chapters.json kanonik olmayan etiket'), 'Must reject non-canonical Prolog label');
+    assert(resV10.out.includes('chapters.json titles/chapters uyumsuzluğu'), 'Must reject titles/chapters mismatch');
+    assert(resV10.out.includes('chapters.json HTML entity kalıntısı'), 'Must reject HTML entities in chapters.json');
+    assert(resV10.out.includes('chapters.json sözlük/terminoloji ihlali'), 'Must reject Yarık-paisen glossary violation');
+    assert(resV10.out.includes('chapters.json İngilizce/argo kalıntısı'), 'Must reject Normie/Donna/Ore-sama slang');
+    fs.writeFileSync(v10ChaptersPath, origV10);
+
+    // 3. Valid series loanwords (Otaku, Otakular, Dere, Senpai, Sensei, Yuri, Onii-chan, Slit-Paisen, Animate) must pass
+    const tmpChapters = path.join(ROOT, 'data10', '.tmp_loanword_chapters.json');
+    try {
+      const validLoanwords = {
+        titles: {
+          '1': 'Otakular, Bir Otaku’nun Senpai ve Sensei ile Yuri ve Onii-chan Hikâyesi: Rus Dere, Animate ve Slit-Paisen',
+        },
+        chapters: [
+          {
+            label: 'Ek Hikâye',
+            title: 'Otakular, Bir Otaku’nun Senpai ve Sensei ile Yuri ve Onii-chan Hikâyesi: Rus Dere, Animate ve Slit-Paisen',
+            enTitle: 'Valid Loanwords Test',
+            startPage: 1,
+          },
+        ],
+      };
+      fs.writeFileSync(tmpChapters, JSON.stringify(validLoanwords, null, 2));
+      const checkLoan = validateChaptersFile(tmpChapters, '10');
+      assert.strictEqual(checkLoan.ok, true, `Valid loanwords must be exempted, got: ${JSON.stringify(checkLoan.fails)}`);
+
+      for (const badDere of ['Rusça Cilve ya da Kısaca Açığa Çıkan Aşk', 'Rus Deresi ya da Kısaca Açığa Çıkan Aşk']) {
+        validLoanwords.titles['1'] = badDere;
+        validLoanwords.chapters[0].title = badDere;
+        fs.writeFileSync(tmpChapters, JSON.stringify(validLoanwords, null, 2));
+        const checkBadDere = validateChaptersFile(tmpChapters, '10');
+        assert.strictEqual(checkBadDere.ok, false, `Mistranslated Dere ("${badDere}") must fail QC`);
+        assert(
+          checkBadDere.fails.some((f) => f.label === 'chapters.json sözlük/terminoloji ihlali'),
+          `Must flag "${badDere}" as glossary/terminology violation`
+        );
+      }
+    } finally {
+      if (fs.existsSync(tmpChapters)) fs.unlinkSync(tmpChapters);
+    }
+
+    console.log('  ✓ chapters.json schema, canonical labels, parity, typography, glossary, and loanword exemptions verified');
+  } finally {
+    fs.writeFileSync(v4ChaptersPath, origV4);
+    fs.writeFileSync(v10ChaptersPath, origV10);
+  }
+}
+
 function createMockDocument() {
   function makeNode(nodeType, tagName, text) {
     const node = {
@@ -479,6 +648,8 @@ function runAll() {
   testPatchValidationAndRegression();
   testScoreRegressionGate();
   testSchemaValidation();
+  testCleanHeadingParserFixes();
+  testChaptersJsonQualityGate();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 

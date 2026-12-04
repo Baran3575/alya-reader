@@ -22,6 +22,20 @@ const { validatePatches } = require('../patch');
 const { ROOT, VOLUME_KEYS, VOLUMES: REGISTRY } = require('../lib/volumes');
 
 const BASELINE_FILE = path.join(ROOT, 'data', 'qc_baseline.json');
+const GLOSSARY_FILE = path.join(ROOT, 'data', 'glossary.json');
+
+const CANONICAL_CHAPTER_LABEL_RE =
+  /^(?:İllüstrasyonlar|Önsöz|Sonsöz|Yazarın Notu|Ara Bölüm|Ek Hikâye|Yan Hikâye(?:\s+\d+)?|Bölüm \d+|Kısa Hikâye(?:\s+\d+)?)$/u;
+const LEGACY_CHAPTER_KEY_RE = /^(?:Prologue|Epilogue|Afterword|Interlude|Chapter \d+)$/;
+const HTML_ENTITY_RE = /&(?:#\d+|#x[0-9a-f]+|[a-z0-9]+);/i;
+const TITLE_EXEMPT_LOANWORDS_RE =
+  /(?<![\p{L}-])(?:Otaku(?:\p{L}|’\p{L}+)*|Dere(?:’\p{L}+)?|Senpai|Sensei|Yuri|Onii-chan|Slit-Paisen(?:’\p{L}+)?|Animate)(?![\p{L}-])/gui;
+const TITLE_EN_RESIDUE_RE =
+  /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which)(?!\p{L})/gui;
+const TITLE_EN_SLANG_RE =
+  /(?<![\p{L}-])(?:amirite|n-whoa|welp|kii+nda|li’l|lil’|ain’t|gonna|wanna|gotta|yardım\s+edemedi\s+ama|Sağ\s*[?!]|brocon|siscon|ore-sama|normie|donna|cowlick|rom-com|imposter|bulldoze\p{L}*|threesome|crossdressing|mastermind|prologue|epilogue|afterword|interlude|chapter|short\s+story|side\s+story)(?![\p{L}-])/gui;
+const TITLE_TERMINOLOGY_RE =
+  /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|Rus\s+Deresi|Rusça\s+Cilve|sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))(?!\p{L})/gui;
 
 const VOLUMES = Object.fromEntries(
   VOLUME_KEYS.map((k) => [
@@ -124,6 +138,193 @@ function validateSchema(filePath) {
   }
 
   return { ok: errors.length === 0, errors, data };
+}
+
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function buildGlossaryForbiddenRules() {
+  if (!fs.existsSync(GLOSSARY_FILE)) return [];
+  const raw = JSON.parse(fs.readFileSync(GLOSSARY_FILE, 'utf8'));
+  const rules = [];
+  for (const [from, to] of Object.entries(raw)) {
+    if (!from || from === to) continue;
+    rules.push({
+      from,
+      to,
+      re: new RegExp(`(?<!\\p{L})${escapeRegExp(from)}(?!\\p{L})`, 'iu'),
+    });
+  }
+  return rules;
+}
+
+function validateChaptersFile(titlesFile, vol) {
+  const fails = [];
+  if (!titlesFile || !fs.existsSync(titlesFile)) {
+    fails.push({ label: 'chapters.json dosya yok', value: titlesFile || String(vol) });
+    return { ok: false, fails };
+  }
+
+  let rawData;
+  try {
+    rawData = JSON.parse(fs.readFileSync(titlesFile, 'utf8'));
+  } catch (e) {
+    fails.push({ label: 'chapters.json şema hatası', value: `JSON ayrıştırma hatası: ${e.message}` });
+    return { ok: false, fails };
+  }
+
+  if (typeof rawData !== 'object' || rawData === null || Array.isArray(rawData)) {
+    fails.push({ label: 'chapters.json şema hatası', value: 'Kök öğe JSON nesnesi olmalıdır.' });
+    return { ok: false, fails };
+  }
+
+  const schemaErrors = [];
+  const labelErrors = [];
+  const parityErrors = [];
+  const straightQuoteErrors = [];
+  const htmlEntityErrors = [];
+  const glossaryErrors = [];
+  const slangErrors = [];
+
+  const glossaryRules = buildGlossaryForbiddenRules();
+  const isLegacyFlat = vol === '4' || vol === '4.5';
+
+  function inspectTurkishHeadingText(ctx, text) {
+    if (/["']/.test(text)) {
+      straightQuoteErrors.push(`${ctx}: "${text}"`);
+    }
+    if (HTML_ENTITY_RE.test(text)) {
+      htmlEntityErrors.push(`${ctx}: "${text}"`);
+    }
+    if (TITLE_TERMINOLOGY_RE.test(text)) {
+      TITLE_TERMINOLOGY_RE.lastIndex = 0;
+      glossaryErrors.push(`${ctx}: "${text}"`);
+    } else {
+      for (const rule of glossaryRules) {
+        if (rule.re.test(text)) {
+          glossaryErrors.push(`${ctx}: "${rule.from}" -> "${rule.to}" ("${text}")`);
+          break;
+        }
+      }
+    }
+    const stripped = text.replace(TITLE_EXEMPT_LOANWORDS_RE, ' ');
+    const resMatch = stripped.match(TITLE_EN_RESIDUE_RE) || [];
+    const slangMatch = stripped.match(TITLE_EN_SLANG_RE) || [];
+    const badWords = [...resMatch, ...slangMatch];
+    if (badWords.length > 0) {
+      slangErrors.push(`${ctx}: [${badWords.join(', ')}] ("${text}")`);
+    }
+  }
+
+  if (isLegacyFlat) {
+    const entries = Object.entries(rawData);
+    if (entries.length === 0) {
+      schemaErrors.push('chapters.json boş olamaz.');
+    }
+    for (const [key, val] of entries) {
+      if (!LEGACY_CHAPTER_KEY_RE.test(key)) {
+        schemaErrors.push(`Geçersiz bölüm anahtarı: "${key}"`);
+      }
+      if (typeof val !== 'string' || !val.trim()) {
+        schemaErrors.push(`"${key}" başlığı boş olmayan dize olmalıdır.`);
+        continue;
+      }
+      inspectTurkishHeadingText(key, val);
+    }
+  } else {
+    if (typeof rawData.titles !== 'object' || rawData.titles === null || Array.isArray(rawData.titles)) {
+      schemaErrors.push('chapters.json içinde "titles" nesnesi bulunmalıdır.');
+    }
+    if (!Array.isArray(rawData.chapters) || rawData.chapters.length === 0) {
+      schemaErrors.push('chapters.json içinde boş olmayan "chapters" dizisi bulunmalıdır.');
+    }
+
+    if (schemaErrors.length === 0) {
+      const seenPages = new Set();
+      rawData.chapters.forEach((ch, idx) => {
+        const tag = `chapters[${idx}]`;
+        if (typeof ch !== 'object' || ch === null || Array.isArray(ch)) {
+          schemaErrors.push(`${tag} nesne olmalıdır.`);
+          return;
+        }
+        if (!Number.isInteger(ch.startPage) || ch.startPage < 1) {
+          schemaErrors.push(`${tag}.startPage pozitif tam sayı olmalıdır.`);
+        } else {
+          const pKey = String(ch.startPage);
+          if (seenPages.has(pKey)) {
+            schemaErrors.push(`Yinelenen startPage: ${pKey}`);
+          }
+          seenPages.add(pKey);
+        }
+        if (typeof ch.label !== 'string' || !ch.label.trim()) {
+          schemaErrors.push(`${tag}.label boş olmayan dize olmalıdır.`);
+        } else {
+          if (!CANONICAL_CHAPTER_LABEL_RE.test(ch.label)) {
+            labelErrors.push(`s.${ch.startPage}: "${ch.label}"`);
+          }
+          if (HTML_ENTITY_RE.test(ch.label)) {
+            htmlEntityErrors.push(`s.${ch.startPage} label: "${ch.label}"`);
+          }
+        }
+        if (typeof ch.title !== 'string' || !ch.title.trim()) {
+          schemaErrors.push(`${tag}.title boş olmayan dize olmalıdır.`);
+        } else {
+          inspectTurkishHeadingText(`s.${ch.startPage}`, ch.title);
+        }
+        if (typeof ch.enTitle !== 'string' || !ch.enTitle.trim()) {
+          schemaErrors.push(`${tag}.enTitle boş olmayan dize olmalıdır.`);
+        } else if (HTML_ENTITY_RE.test(ch.enTitle)) {
+          htmlEntityErrors.push(`s.${ch.startPage} enTitle: "${ch.enTitle}"`);
+        }
+        if (ch.pending !== undefined && typeof ch.pending !== 'boolean') {
+          schemaErrors.push(`${tag}.pending boolean olmalıdır.`);
+        }
+        if (ch.statusNote !== undefined && typeof ch.statusNote !== 'string') {
+          schemaErrors.push(`${tag}.statusNote dize olmalıdır.`);
+        }
+
+        if (Number.isInteger(ch.startPage) && typeof ch.title === 'string') {
+          const pKey = String(ch.startPage);
+          if (!Object.prototype.hasOwnProperty.call(rawData.titles, pKey)) {
+            parityErrors.push(`titles["${pKey}"] eksik (chapters[].title="${ch.title}")`);
+          } else if (rawData.titles[pKey] !== ch.title) {
+            parityErrors.push(`s.${pKey}: titles="${rawData.titles[pKey]}" !== chapters="${ch.title}"`);
+          }
+        }
+      });
+
+      for (const tKey of Object.keys(rawData.titles)) {
+        if (!seenPages.has(tKey)) {
+          parityErrors.push(`titles["${tKey}"] için eşleşen chapters[] kaydı yok`);
+        }
+      }
+    }
+  }
+
+  if (schemaErrors.length > 0) {
+    fails.push({ label: 'chapters.json şema hatası', value: schemaErrors.length, details: schemaErrors });
+  }
+  if (labelErrors.length > 0) {
+    fails.push({ label: 'chapters.json kanonik olmayan etiket', value: labelErrors.length, details: labelErrors });
+  }
+  if (parityErrors.length > 0) {
+    fails.push({ label: 'chapters.json titles/chapters uyumsuzluğu', value: parityErrors.length, details: parityErrors });
+  }
+  if (straightQuoteErrors.length > 0) {
+    fails.push({ label: 'chapters.json düz tırnak', value: straightQuoteErrors.length, details: straightQuoteErrors });
+  }
+  if (htmlEntityErrors.length > 0) {
+    fails.push({ label: 'chapters.json HTML entity kalıntısı', value: htmlEntityErrors.length, details: htmlEntityErrors });
+  }
+  if (glossaryErrors.length > 0) {
+    fails.push({ label: 'chapters.json sözlük/terminoloji ihlali', value: glossaryErrors.length, details: glossaryErrors });
+  }
+  if (slangErrors.length > 0) {
+    fails.push({ label: 'chapters.json İngilizce/argo kalıntısı', value: slangErrors.length, details: slangErrors });
+  }
+
+  return { ok: fails.length === 0, fails };
 }
 
 function findUnclosedQuotes(data, vol) {
@@ -301,6 +502,12 @@ function main() {
     const base = baseline[vol] || {};
 
     const hardFails = [];
+
+    // 1b. chapters.json Şema, Kanonik Etiket, titles{} Eşliği ve Terminoloji Kapısı
+    const chaptersRes = validateChaptersFile(REGISTRY[vol] && REGISTRY[vol].titlesFile, vol);
+    if (!chaptersRes.ok) {
+      hardFails.push(...chaptersRes.fails);
+    }
 
     // 2. Sıfır Tolerans Doğrulama Kontrolleri
     for (const row of verifyData.rows) {
@@ -533,6 +740,7 @@ module.exports = {
   KNOWN_NESTED_QUOTES,
   KNOWN_REGISTER_EXCEPTIONS,
   validateSchema,
+  validateChaptersFile,
   findUnclosedQuotes,
   findNestedQuotes,
   findRegisterViolations,

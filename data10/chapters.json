@@ -1,15 +1,15 @@
 {
   "titles": {
     "1": "İllüstrasyonlar",
-    "12": "Küçük Kardeş Modu, Etkinleştir",
+    "12": "Küçük Kız Kardeş Modu, Etkinleştir",
     "17": "Ezici Sevimliliğimin Karşısında Titreyin!",
-    "38": "Ayano Havaya Karışıyor",
-    "52": "Biz sadece yatakta sarılıyoruz ve aşktan bahsediyoruz; Bununla ilgili bir sorun mu var?",
-    "71": "Alisa’nın Beynini Defalarca Yok Etmek",
+    "38": "Ayano Ortama Karışıyor",
+    "52": "Sadece Yatakta Sarılıp Aşktan Konuşuyoruz; Bir Sorun mu Var?",
+    "71": "Alisa’nın Aklını Defalarca Başından Almak",
     "104": "Sır Paylaşım Oturumu Başlıyor",
-    "129": "Patronlar Perde Arkasından Ortaya Çıkıyor",
-    "150": "Kötü öğretir",
-    "172": "Meryem Ana, Hizmetçi ve Yarık",
+    "129": "Perde Arkasındaki Patronlar Sahneye Çıkıyor",
+    "150": "Kötülük Ders Veriyor",
+    "172": "Meryem Ana, Hizmetçi ve Slit-Paisen",
     "199": "Perde Yükseliyor",
     "218": "Kraliçe",
     "234": "İhanet"
@@ -35,7 +35,7 @@
     },
     {
       "label": "Bölüm 2",
-      "title": "Ayano Havaya Karışıyor",
+      "title": "Ayano Ortama Karışıyor",
       "enTitle": "Ayano Blends Into the Air",
       "startPage": 38
     },
@@ -47,7 +47,7 @@
     },
     {
       "label": "Bölüm 4",
-      "title": "Alisa’nın Beynini Defalarca Yok Etmek",
+      "title": "Alisa’nın Aklını Defalarca Başından Almak",
       "enTitle": "Destroying Alisa’s Brain Time and Time Again",
       "startPage": 71
     },
@@ -59,19 +59,19 @@
     },
     {
       "label": "Bölüm 6",
-      "title": "Patronlar Perde Arkasından Ortaya Çıkıyor",
+      "title": "Perde Arkasındaki Patronlar Sahneye Çıkıyor",
       "enTitle": "The Bosses Emerge from Behind the Scenes",
       "startPage": 129
     },
     {
       "label": "Bölüm 7",
-      "title": "Kötülük Öğretir",
+      "title": "Kötülük Ders Veriyor",
       "enTitle": "Evil Teaches",
       "startPage": 150
     },
     {
       "label": "Bölüm 8",
-      "title": "Meryem Ana, Hizmetçi ve Yırtmaç",
+      "title": "Meryem Ana, Hizmetçi ve Slit-Paisen",
       "enTitle": "The Virgin Mary, the Maid, and the Slit",
       "startPage": 172
     },
