@@ -2,6 +2,7 @@
 // node scripts/qc/ledger.js
 const fs = require('fs');
 const path = require('path');
+const { chaptersOf } = require('./chapters.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const BOOKS = {
@@ -64,9 +65,7 @@ for (const [vol, rel] of Object.entries(BOOKS)) {
   const p = path.join(ROOT, rel);
   if (!fs.existsSync(p)) continue;
   const book = JSON.parse(fs.readFileSync(p, 'utf8'));
-  const metaPath = path.join(ROOT, `public/books/v${vol}.json`);
-  const meta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : {};
-  const chapters = meta.chapters || [];
+  const chapters = chaptersOf(vol);
   const pages = Object.keys(book).map(Number).sort((a, b) => a - b);
 
   const buckets = new Map();

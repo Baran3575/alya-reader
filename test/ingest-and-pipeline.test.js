@@ -1150,11 +1150,14 @@ async function testStatefulSourceExtractionNeighborAlignmentAndQuotePreservation
   });
   assert.ok(mergeV5Out.includes('birleştirme adımı atlandı'), 'merge.js --volume 5 must exit cleanly when bilingual.json is absent');
 
-  const fixQualDry = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'fix_quality.js'), '--dry'], {
+  assert.ok(!fs.existsSync(path.join(ROOT, 'data', 'quality')), 'data/quality/ shadow override directory must remain retired');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'scripts', 'fix_quality.js')), 'scripts/fix_quality.js must remain retired');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'scripts', 'apply_tn_notes.js')), 'scripts/apply_tn_notes.js must remain retired');
+  const notesCheckOut = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'insert_notes.js'), '--check'], {
     cwd: ROOT,
     encoding: 'utf8',
   });
-  assert.ok(fixQualDry.includes('Toplam (deneme): 0'), 'data/quality/v*.json must have 0 pending override diffs');
+  assert.ok(notesCheckOut.includes('eksiksiz'), 'scripts/insert_notes.js --check must confirm all ÇN footnotes are intact');
 
   const rawBi4 = fs.readFileSync(VOLUMES['4'].bilingualFile, 'utf8');
   const rawBi45 = fs.readFileSync(VOLUMES['4.5'].bilingualFile, 'utf8');
@@ -1265,7 +1268,7 @@ async function testStatefulSourceExtractionNeighborAlignmentAndQuotePreservation
   console.log('   ✓ Stateful source extraction, neighbor cross-page alignment, single-quote preservation, and persistence sync verified');
 }
 
-function testCacheInvalidationMirrorsAndSiteDeduplication() {
+async function testCacheInvalidationMirrorsAndSiteDeduplication() {
   console.log('12. Testing bundle/SW cache invalidation, 24 Original mode mirrors, server mtime reload, and dist deduplication...');
   const vm = require('vm');
   const zlib = require('zlib');
@@ -1273,7 +1276,15 @@ function testCacheInvalidationMirrorsAndSiteDeduplication() {
   const bundleScript = path.join(ROOT, 'scripts', 'build_bundle.js');
   const siteScript = path.join(ROOT, 'scripts', 'build_site.js');
   const bundleOut = path.join(ROOT, 'public', 'bundle.js');
+  const bundleArtOut = path.join(ROOT, 'public', 'bundle-art.js');
   const swOut = path.join(ROOT, 'public', 'sw.js');
+  const booksDir = path.join(ROOT, 'public', 'books');
+  const hadBooksDir = fs.existsSync(booksDir);
+  const trackedSnapshots = [bundleOut, bundleArtOut, swOut].map((fp) => ({
+    fp,
+    bytes: fs.readFileSync(fp),
+    stat: fs.statSync(fp),
+  }));
   const sourcesJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'sources.json'), 'utf8'));
 
   const readBundleHash = () => {
@@ -1289,6 +1300,7 @@ function testCacheInvalidationMirrorsAndSiteDeduplication() {
     return m[1];
   };
 
+  try {
   // Ensure baseline bundle and SW stamp are up to date
   execFileSync(process.execPath, [bundleScript], { cwd: ROOT, encoding: 'utf8' });
   const baseHash = readBundleHash();
@@ -1429,7 +1441,7 @@ function testCacheInvalidationMirrorsAndSiteDeduplication() {
     return settled;
   };
 
-  return (async () => {
+  return await (async () => {
     let activateDone;
     listeners.activate({
       waitUntil(p) {
@@ -1481,6 +1493,17 @@ function testCacheInvalidationMirrorsAndSiteDeduplication() {
 
     console.log('   ✓ Bundle/SW cache invalidation, 24 Original mode mirrors, server mtime reload, and dist deduplication verified');
   })();
+  } finally {
+    if (!hadBooksDir) {
+      fs.rmSync(booksDir, { recursive: true, force: true });
+    }
+    for (const snap of trackedSnapshots) {
+      fs.writeFileSync(snap.fp, snap.bytes);
+      try {
+        fs.utimesSync(snap.fp, snap.stat.atime, snap.stat.mtime);
+      } catch {}
+    }
+  }
 }
 
 async function run() {

@@ -23,9 +23,16 @@ const args = process.argv.slice(2);
 const only = args.includes('--vol') ? args[args.indexOf('--vol') + 1] : null;
 const md = args.includes('--md');
 const pageArg = args.includes('--page') ? Number(args[args.indexOf('--page') + 1]) : null;
-const chArg = args.includes('--bolum') ? args[args.indexOf('--bolum') + 1] : args.includes('--chapter') ? args[args.indexOf('--chapter') + 1] : null;
-const { range } = require('./chapters.js');
+const hasChFlag = args.includes('--bolum') || args.includes('--chapter');
+const chIdx = args.includes('--bolum') ? args.indexOf('--bolum') : args.indexOf('--chapter');
+const chArg = hasChFlag ? (args[chIdx + 1] && !args[chIdx + 1].startsWith('--') ? args[chIdx + 1] : '') : null;
+const { chaptersOf, range } = require('./chapters.js');
 const EX = args.includes('--examples') ? Number(args[args.indexOf('--examples') + 1]) : 2;
+
+if (only && !BOOKS[only]) {
+  console.error(`✗ Bilinmeyen cilt: ${only}`);
+  process.exit(1);
+}
 
 const NAMES = [
   'Alya', 'Alisa', 'Masachika', 'Yuki', 'Ayano', 'Maria', 'Sayaka', 'Nonoa',
@@ -147,11 +154,15 @@ for (const vol of Object.keys(BOOKS)) {
   if (!fs.existsSync(bookPath)) continue;
   const book = JSON.parse(fs.readFileSync(bookPath, 'utf8'));
 
-  let chapters = null;
-  const chPath = path.join(ROOT, 'public', 'books', `v${vol}.json`);
-  if (fs.existsSync(chPath)) chapters = JSON.parse(fs.readFileSync(chPath, 'utf8')).chapters || null;
+  let chapters = chaptersOf(vol);
   if (!chapters || !chapters.length) {
-    chapters = [{ title: '(tek bölüm)', page: 1 }];
+    chapters = [{ title: '(tek bölüm)', page: 1, from: 1 }];
+  }
+
+  const cr = hasChFlag ? range(vol, chArg) : null;
+  if (hasChFlag && !cr) {
+    console.error(`✗ Bölüm bulunamadı (Cilt ${vol}): "${chArg}"`);
+    process.exit(1);
   }
 
   const pages = Object.keys(book).map(Number).sort((a, b) => a - b);
@@ -162,14 +173,11 @@ for (const vol of Object.keys(BOOKS)) {
   const chRows = [];
   for (let ci = 0; ci < chapters.length; ci++) {
     const ch = chapters[ci];
-    const from = (Number(ch.page) || 1) - 1;
-    const to = ci + 1 < chapters.length ? Number(chapters[ci + 1].page) - 1 : maxPage;
+    const from = (Number(ch.from ?? ch.page) || 1) - 1;
+    const to = ci + 1 < chapters.length ? Number(chapters[ci + 1].from ?? chapters[ci + 1].page) - 1 : Math.max(Number(ch.to) || 0, maxPage);
+    if (cr && from + 1 !== cr.chapter.from) continue;
     const chPages = pages.filter((p) => p > from && p <= to);
     if (!chPages.length) continue;
-    if (chArg) {
-      const r = range(vol, chArg);
-      if (!r || from + 1 !== r.chapter.from) continue;
-    }
 
     const stats = new Map(); // kural -> {n, ex:[]}
     let totalWords = 0;

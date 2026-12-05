@@ -11,10 +11,11 @@ node server.js          # http://localhost:3000 (sıfır harici npm bağımlıl�
 PORT=4000 node server.js
 ```
 
-Statik GitHub Pages paketini derlemek için:
+Statik okuyucu paketlerini derlemek için (açık derleme adımı; `npm test` hiçbir takip edilen dosyayı değiştirmez):
 
 ```bash
-npm run build:site      # dist/ altında statik site (.nojekyll + bundle.js + pages* + books/*.json)
+npm run build:bundle    # yerel statik paket: public/bundle.js + public/bundle-art.js + gitignore'daki public/books/*.json
+npm run build:site      # dist/ altında GitHub Pages statik sitesi (.nojekyll + bundle.js + pages* + books/*.json)
 ```
 
 ## Modüler İçe Aktarma ve Edebî Çeviri Hattı
@@ -46,20 +47,25 @@ node scripts/qc/cli.js --volume <4..12> --strict --check-regression
 
 ## Sürekli Doğrulama ve Kalite Kapısı (QC)
 
-Pull request ve push işlemlerinde `.github/workflows/qc-matrix.yml` 11 cildin tamamını paralel matris içinde doğrular (`ortalama puan <= 0.20`, düz tırnak `0`, çevirmen notu `0`, İngilizce kalıntı `0`, kapanmamış tırnak `0`, sayısal sayfa anahtarları `^\d+$`). Ana dala (`main`/`master`) yapılan push işlemlerinde `.github/workflows/deploy-pages.yml` statik okuyucuyu GitHub Pages’e yayınlar.
+11 cildin tamamında tek kanonik Türkçe metin kaynağı **`data*/paragraphs_final.json`** dosyalarıdır (gölge `data/quality/` katmanı kaldırılmıştır; çevirmen dipnotları `scripts/tn_notes.json` kaynağından `node scripts/insert_notes.js` ile eklenir ve `--check` bayrağıyla doğrulanır). Tüm son işleme ve yama betikleri doğrudan kanonik `data*/paragraphs_final.json` dosyalarını günceller.
+
+`npm test` tamamen **salt okunur (read-only)** çalışır: `public/books/` üretilmemiş temiz klonlarda dahi hiçbir dosyayı değiştirmeden birim, boru hattı, sadakat, argo, büyük harf, `ÇN:` dipnot ve regresyon kapılarını çalıştırır. Pull request ve push işlemlerinde `.github/workflows/qc-matrix.yml` ve `.github/workflows/qc.yml` 11 `data*/source.json` dosyasını salt okunur kilitleyerek (`chmod 444` + `git diff --exit-code`) tüm test ve sıkı kalite kapılarını (`ortalama puan <= 0.20`, düz tırnak `0`, İngilizce `TN:` `0`, İngilizce kalıntı `0`, kapanmamış tırnak `0`, sayısal sayfa anahtarları `^\d+$`) zorunlu kılar. Ana dala (`main`/`master`) yapılan push işlemlerinde `.github/workflows/deploy-pages.yml` aynı kapıları geçtikten sonra statik okuyucuyu GitHub Pages’e yayınlar.
 
 ```bash
-npm test                                               # tüm birim/entegrasyon testleri + sadakat kapısı + 11 cilt sıkı QC
+npm test                                               # salt okunur: tüm test paketleri + sadakat + argo/caps/ÇN + 11 cilt sıkı QC
+npm run test:suite                                     # birim ve boru hattı doğrulama paketleri (public/books/ gerekmez)
 node scripts/qc/cli.js --strict --check-regression     # tüm ciltler için sıkı kalite ve regresyon kontrolü
+node scripts/insert_notes.js --check                   # scripts/tn_notes.json dipnotlarının eksiksiz olduğunu doğrular
 npm run fidelity                                       # metne sadakat raporu (cilt ortalamaları + en kötü sayfalar)
 npm run deep                                           # bölüm bazlı derin denetim (kelime seçimi, gramer, noktalama, ani düşüş)
 npm run fix:style -- --dry                             # yazım/noktalama onarımı (deneme), --vol 4 ile tek cilt
 npm run clean                                          # nesnel kusur taraması -> docs/clean-list.md (0 olmalı)
-npm run argo            # argo/sertlik sadakati: kaynak küfür çeviride yumuşatılmış mı
+node scripts/qc/argo.js --check                        # argo/sertlik sadakati: kaynak küfür çeviride yumuşatılmış mı
 npm run fix:dialog                                     # sayfa sonunda yarım kalan replikleri birleştirir
 npm run fix:quotes                                     # iç içe alıntı açılışlarını onarır
 npm run fidelity -- --vol 4 --top 12 --md              # tek cilt, en kötü 12 sayfa, docs/fidelity.md üret
 node scripts/patch.js --dry-run                        # el yaması şema ve regresyon doğrulaması
+npm run build:bundle                                   # düzenlemelerden sonra statik public/books/ ve bundle.js paketini yeniler
 ```
 
 ### Metne Sadakat (`scripts/qc/fidelity.js`)

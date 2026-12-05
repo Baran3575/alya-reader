@@ -14,7 +14,14 @@ const args = process.argv.slice(2);
 const only = args.includes('--vol') ? args[args.indexOf('--vol') + 1] : null;
 const md = args.includes('--md');
 const { range } = require('./chapters.js');
-const chArg = args.includes('--bolum') ? args[args.indexOf('--bolum') + 1] : args.includes('--chapter') ? args[args.indexOf('--chapter') + 1] : null;
+const hasChFlag = args.includes('--bolum') || args.includes('--chapter');
+const chIdx = args.includes('--bolum') ? args.indexOf('--bolum') : args.indexOf('--chapter');
+const chArg = hasChFlag ? (args[chIdx + 1] && !args[chIdx + 1].startsWith('--') ? args[chIdx + 1] : '') : null;
+
+if (only && !PAIRS[only]) {
+  console.error(`✗ Bilinmeyen cilt: ${only}`);
+  process.exit(1);
+}
 
 function pageText(arr) {
   return arr.filter((t) => !String(t).startsWith('ÇN:')).join('\n');
@@ -46,7 +53,11 @@ for (const vol of Object.keys(PAIRS)) {
   const pages = Object.keys(book).map(Number).sort((a, b) => a - b);
   const seen = new Map();
 
-  const cr = chArg ? range(vol, chArg) : null;
+  const cr = hasChFlag ? range(vol, chArg) : null;
+  if (hasChFlag && !cr) {
+    console.error(`✗ Bölüm bulunamadı (Cilt ${vol}): "${chArg}"`);
+    process.exit(1);
+  }
   for (const p of pages) {
     if (cr && (p < cr.from || p > cr.to)) continue;
     const arr = book[String(p)];
@@ -88,6 +99,7 @@ for (const vol of Object.keys(PAIRS)) {
   const fid = analyze(vol);
   if (fid) {
     for (const row of fid.rows) {
+      if (cr && (row.page < cr.from || row.page > cr.to)) continue;
       if (row.score < 70) defects.push({ p: row.page, i: -1, kind: `sadakat ${row.score}`, text: (row.notes || []).join(' ') });
       if (row.ratio && row.ratio < 0.5) defects.push({ p: row.page, i: -1, kind: `kısa sayfa x${row.ratio.toFixed(2)}`, text: '' });
     }

@@ -1270,37 +1270,12 @@ function detectPageAlignmentIssues(enRawText, trParas, neighborCtx = {}) {
 }
 
 /**
- * data/quality/v*.json el düzeltmelerini ve (varsa) bilingual.json dosyasını
- * güncellenen finalData sayfalarıyla eşzamanlı tutar.
+ * (Varsa) bilingual.json dosyasını güncellenen finalData sayfalarıyla eşzamanlı tutar.
  */
 function syncVolumePersistence(volCfg, finalData, touchedPageKeys = null) {
   if (!volCfg || !finalData) return { syncedQualityPages: 0, syncedBilingualPages: 0 };
   const touchedSet = touchedPageKeys ? new Set([...touchedPageKeys].map(String)) : null;
-  let syncedQualityPages = 0;
   let syncedBilingualPages = 0;
-
-  const qualityOverrideFile = path.join(ROOT, 'data', 'quality', `v${volCfg.key}.json`);
-  if (fs.existsSync(qualityOverrideFile)) {
-    const qualityOverrides = JSON.parse(fs.readFileSync(qualityOverrideFile, 'utf8'));
-    let qDirty = false;
-    for (const qKey of Object.keys(qualityOverrides)) {
-      if (!Object.prototype.hasOwnProperty.call(finalData, qKey)) {
-        delete qualityOverrides[qKey];
-        qDirty = true;
-        syncedQualityPages++;
-        continue;
-      }
-      if (touchedSet && !touchedSet.has(qKey)) continue;
-      if (JSON.stringify(qualityOverrides[qKey]) !== JSON.stringify(finalData[qKey])) {
-        qualityOverrides[qKey] = [...finalData[qKey]];
-        qDirty = true;
-        syncedQualityPages++;
-      }
-    }
-    if (qDirty) {
-      fs.writeFileSync(qualityOverrideFile, JSON.stringify(qualityOverrides, null, 2) + '\n');
-    }
-  }
 
   if (volCfg.bilingualFile && fs.existsSync(volCfg.bilingualFile)) {
     const bilingualRaw = fs.readFileSync(volCfg.bilingualFile, 'utf8');
@@ -1339,13 +1314,13 @@ function syncVolumePersistence(volCfg, finalData, touchedPageKeys = null) {
     }
   }
 
-  return { syncedQualityPages, syncedBilingualPages };
+  return { syncedQualityPages: 0, syncedBilingualPages };
 }
 
 /**
  * Yalnızca eksik veya kesik kaynak segmentlerini translateChunk ile çevirip hizalı konuma yerleştirir;
  * komşu sayfaları kontrol ederek sayfa geçişlerinde mükerrer cümle eklenmesini önler;
- * sağlam edebî paragrafları, bağımsız ÇN: notlarını, data/quality/ ve bilingual.json dosyalarını korur/eşler.
+ * sağlam edebî paragrafları, bağımsız ÇN: notlarını ve bilingual.json dosyalarını korur/eşler.
  */
 async function backfillVolume(volKey, opts = {}) {
   const volCfg = resolveVolume(volKey);
@@ -1359,10 +1334,6 @@ async function backfillVolume(volKey, opts = {}) {
   const finalData = JSON.parse(fs.readFileSync(volCfg.finalFile, 'utf8'));
   const srcByPage = new Map(sourcePages.map((sp, idx) => [String(sp.page || idx + 1), sp]));
 
-  const qualityOverrideFile = path.join(ROOT, 'data', 'quality', `v${volCfg.key}.json`);
-  const qualityOverrides = fs.existsSync(qualityOverrideFile)
-    ? JSON.parse(fs.readFileSync(qualityOverrideFile, 'utf8'))
-    : null;
   const { KNOWN_PAGE_SPLIT_QUOTES } = require('./qc/cli');
   const knownSplit = (KNOWN_PAGE_SPLIT_QUOTES && KNOWN_PAGE_SPLIT_QUOTES[volCfg.key]) || new Set();
 
@@ -1397,13 +1368,6 @@ async function backfillVolume(volKey, opts = {}) {
 
     if (!diag.omitted.length && !diag.truncatedEnding) continue;
 
-    const isOverridden = Boolean(
-      qualityOverrides && Object.prototype.hasOwnProperty.call(qualityOverrides, pageKey)
-    );
-    if (isOverridden && !opts.includeOverriddenDefects) {
-      report.skippedManualOverrides++;
-      continue;
-    }
     if (hasKnownSplitIndex && diag.omitted.length > 0 && !opts.allowSplitIndexShift) {
       continue;
     }
@@ -1428,15 +1392,11 @@ async function backfillVolume(volKey, opts = {}) {
       const nextParasAll = Array.isArray(finalData[nextPageKey]) ? [...finalData[nextPageKey]] : [];
       const nextStory = extractStoryParagraphsOnly(nextParasAll);
       const nextCn = nextParasAll.filter((t) => /^\s*ÇN\s*:/u.test(String(t || '')));
-      const nextIsOverridden = Boolean(
-        qualityOverrides && Object.prototype.hasOwnProperty.call(qualityOverrides, nextPageKey)
-      );
       const nextHasSplitQuote = [...knownSplit].some((k) => k.startsWith(`${nextPageKey}.`));
       const spansIntoNext =
         nextEnHead &&
         nextStory.length > 0 &&
         isEnSentenceSplitAcrossBoundary(lastEn, nextEnHead) &&
-        (!nextIsOverridden || opts.includeOverriddenDefects) &&
         !nextHasSplitQuote;
 
       const prevCtx = storyParas.slice(Math.max(0, storyParas.length - 3), storyParas.length - 1);
