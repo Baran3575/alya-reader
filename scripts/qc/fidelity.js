@@ -268,7 +268,10 @@ function analyze(vol) {
         const curEnParas = extractCleanSourceParagraphs(enRaw);
         const prevEnParas = extractCleanSourceParagraphs(prevEnRaw);
         const prevEnTail = prevEnParas.length ? prevEnParas[prevEnParas.length - 1] : '';
-        if (curEnParas.length > 1 && isCoveredByPrevStoryTail(curEnParas[0], prevStoryTail, prevEnTail, curStoryHead)) {
+        if (
+          curEnParas.length > 1 &&
+          isCoveredByPrevStoryTail(curEnParas[0], prevStoryTail, prevEnTail, curStoryHead, curEnParas[1] || '')
+        ) {
           effectiveEnRaw = curEnParas.slice(1).join('\n\n');
         }
       }

@@ -52,18 +52,10 @@ const VOLUMES = Object.fromEntries(
   ])
 );
 
-// Sayfa bölünmesinden kaynaklanan bilinen tek sayıda tırnak içeren paragraflar (yalnızca salt okunur Cilt 4 / 4.5)
+// Sayfa bölünmesinden kaynaklanan bilinen tek sayıda tırnak içeren paragraflar (tüm eski sayfa bölünmeleri kapatıldı)
 const KNOWN_PAGE_SPLIT_QUOTES = {
-  '4': new Set([
-    '31.1', '36.0', '54.13', '55.14', '115.14', '156.5', '172.9',
-    '173.4', '175.14', '190.13', '196.13', '197.7', '217.8', '233.6', '234.6',
-    '235.1', '254.14',
-  ]),
-  '4.5': new Set([
-    '12.2', '25.7', '32.5', '33.2', '47.3', '50.3', '67.4', '122.0',
-    '127.2', '133.0', '159.4', '173.1', '175.4', '197.4', '237.4', '237.5',
-    '239.5', '283.2', '317.3', '317.4', '323.0', '323.1', '337.4', '337.5',
-  ]),
+  '4': new Set(),
+  '4.5': new Set(),
 };
 
 // Salt okunur Cilt 4.5 içindeki bilinen iç içe çift tırnak istisnası

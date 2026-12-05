@@ -964,12 +964,111 @@ async function testStatefulSourceExtractionNeighborAlignmentAndQuotePreservation
   });
   assert.ok(fixQualDry.includes('Toplam (deneme): 0'), 'data/quality/v*.json must have 0 pending override diffs');
 
-  const bi4 = JSON.parse(fs.readFileSync(VOLUMES['4'].bilingualFile, 'utf8'));
-  const bi45 = JSON.parse(fs.readFileSync(VOLUMES['4.5'].bilingualFile, 'utf8'));
+  const rawBi4 = fs.readFileSync(VOLUMES['4'].bilingualFile, 'utf8');
+  const rawBi45 = fs.readFileSync(VOLUMES['4.5'].bilingualFile, 'utf8');
+  assert.ok(!rawBi4.includes('\n'), 'data/bilingual.json must preserve single-line compact JSON formatting');
+  assert.ok(!rawBi45.includes('\n'), 'data45/bilingual.json must preserve single-line compact JSON formatting');
+
+  const bi4 = JSON.parse(rawBi4);
+  const bi45 = JSON.parse(rawBi45);
   assert.strictEqual(Object.keys(bi4).length, Object.keys(v4Final).length, 'data/bilingual.json page count must match Vol 4');
   assert.strictEqual(Object.keys(bi45).length, Object.keys(v45Final).length, 'data45/bilingual.json page count must match Vol 4.5');
+  assert.ok(!Object.prototype.hasOwnProperty.call(bi4, '3'), 'Deleted watermark page 3 must be absent from data/bilingual.json');
+  assert.ok(!Object.prototype.hasOwnProperty.call(bi45, '7'), 'Deleted credit page 7 must be absent from data45/bilingual.json');
+  assert.ok(!Object.prototype.hasOwnProperty.call(bi45, '347'), 'Deleted fan note page 347 must be absent from data45/bilingual.json');
   assert.deepStrictEqual(bi4['278'].map((x) => x.d), v4Final['278'], 'data/bilingual.json p.278 must match repaired paragraphs');
   assert.deepStrictEqual(bi45['107'].map((x) => x.d), v45Final['107'], 'data45/bilingual.json p.107 must match repaired paragraphs');
+
+  let distinct4 = 0;
+  for (const arr of Object.values(bi4)) for (const item of arr) if (item.g !== item.d) distinct4++;
+  let distinct45 = 0;
+  for (const arr of Object.values(bi45)) for (const item of arr) if (item.g !== item.d) distinct45++;
+  assert.ok(distinct4 >= 2000, `Expected untouched Vol 4 pages to preserve >= 2000 distinct {g, d} pairs, got ${distinct4}`);
+  assert.ok(distinct45 >= 2000, `Expected untouched Vol 4.5 pages to preserve >= 2000 distinct {g, d} pairs, got ${distinct45}`);
+
+  // Unit test syncVolumePersistence compact formatting & omitted touchedPageKeys preservation
+  const os = require('os');
+  const tmpSyncDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alya-bi-sync-'));
+  try {
+    const tmpBiPath = path.join(tmpSyncDir, 'bilingual.json');
+    const initialBi = {
+      '1': [{ g: 'Google çevirisi 1', d: 'DeepL çevirisi 1' }],
+      '2': [{ g: 'Google eski', d: 'DeepL eski' }],
+      '3': [{ g: 'Silinecek', d: 'Silinecek' }],
+    };
+    fs.writeFileSync(tmpBiPath, JSON.stringify(initialBi));
+    syncVolumePersistence(
+      { key: '999', bilingualFile: tmpBiPath },
+      {
+        '1': ['Cilalanmış metin 1'],
+        '2': ['Bölünmüş A', 'Bölünmüş B'],
+        '4': ['Yeni sayfa'],
+      }
+    );
+    const syncedRaw = fs.readFileSync(tmpBiPath, 'utf8');
+    assert.ok(!syncedRaw.includes('\n'), 'syncVolumePersistence must preserve compact single-line bilingual formatting');
+    const syncedObj = JSON.parse(syncedRaw);
+    assert.deepStrictEqual(
+      syncedObj['1'],
+      [{ g: 'Google çevirisi 1', d: 'DeepL çevirisi 1' }],
+      'Untouched page with matching paragraph count must keep distinct {g, d} when touchedPageKeys is omitted'
+    );
+    assert.deepStrictEqual(syncedObj['2'], [
+      { g: 'Bölünmüş A', d: 'Bölünmüş A' },
+      { g: 'Bölünmüş B', d: 'Bölünmüş B' },
+    ]);
+    assert.ok(!Object.prototype.hasOwnProperty.call(syncedObj, '3'), 'Removed page must be deleted from bilingual.json');
+    assert.deepStrictEqual(syncedObj['4'], [{ g: 'Yeni sayfa', d: 'Yeni sayfa' }]);
+  } finally {
+    fs.rmSync(tmpSyncDir, { recursive: true, force: true });
+  }
+
+  // 6) Verify Vol 4 p.221[0], Vol 4.5 p.126[0], and all repaired boundary pages have zero false [0@0] omissions
+  const p220En = v4Src.find((x) => x.page === 220).text;
+  const p221En = v4Src.find((x) => x.page === 221).text;
+  const p221Issues = detectPageAlignmentIssues(p221En, v4Final['221'], {
+    prevTrParas: v4Final['220'],
+    nextTrParas: v4Final['222'],
+    prevEnRawText: p220En,
+    nextEnRawText: v4Src.find((x) => x.page === 222).text,
+  });
+  assert.strictEqual(p221Issues.omitted.length, 0, 'Vol 4 p.221[0] shifted monologue boundary must not be flagged as omitted');
+
+  const p125En = v45Src.find((x) => x.page === 125).text;
+  const p126En = v45Src.find((x) => x.page === 126).text;
+  const p126Issues = detectPageAlignmentIssues(p126En, v45Final['126'], {
+    prevTrParas: v45Final['125'],
+    nextTrParas: v45Final['127'],
+    prevEnRawText: p125En,
+    nextEnRawText: v45Src.find((x) => x.page === 127).text,
+  });
+  assert.strictEqual(p126Issues.omitted.length, 0, 'Vol 4.5 p.126[0] covered by p.125[-1] must not be flagged as omitted');
+
+  const dryV4All = await backfillVolume('4', { dryRun: true, includeOverriddenDefects: true });
+  const dryV45All = await backfillVolume('4.5', { dryRun: true, includeOverriddenDefects: true });
+  assert.ok(!dryV4All.repairedPages.some((r) => r.page === 221), 'backfillVolume Vol 4 must not flag page 221');
+  assert.ok(!dryV45All.repairedPages.some((r) => r.page === 126), 'backfillVolume Vol 4.5 must not flag page 126');
+
+  for (const [vk, srcArr, finObj, rep] of [
+    ['4', v4Src, v4Final, dryV4All],
+    ['4.5', v45Src, v45Final, dryV45All],
+  ]) {
+    const byP = new Map(srcArr.map((s) => [String(s.page), s]));
+    for (const item of rep.repairedPages) {
+      const pk = String(item.page);
+      const d = detectPageAlignmentIssues(byP.get(pk).text, finObj[pk], {
+        prevTrParas: finObj[String(item.page - 1)] || [],
+        nextTrParas: finObj[String(item.page + 1)] || [],
+        prevEnRawText: (byP.get(String(item.page - 1)) && byP.get(String(item.page - 1)).text) || '',
+        nextEnRawText: (byP.get(String(item.page + 1)) && byP.get(String(item.page + 1)).text) || '',
+      });
+      assert.strictEqual(
+        d.omitted.some((o) => o.enIndex === 0 && o.insertAtTrIndex === 0),
+        false,
+        `Vol ${vk} p.${pk} must not produce false [0@0] boundary omission`
+      );
+    }
+  }
 
   console.log('   ✓ Stateful source extraction, neighbor cross-page alignment, single-quote preservation, and persistence sync verified');
 }
