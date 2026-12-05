@@ -1,6 +1,6 @@
 // Çevrimdışı önbellek: kabuk dosyaları + sayfa görselleri (tüm ciltler 4–12) + kitap verisi.
 // Sunucu kapalıyken veya GitHub Pages üzerinde çevrimdışı okuma sağlar.
-const VERSION = 'alya-v27';
+const VERSION = 'alya-b7ac3c2242cf';
 const SHELL = ['./', './index.html', './style.css', './app.js', './bundle.js', './bundle-art.js'];
 
 self.addEventListener('install', (e) => {
@@ -24,13 +24,10 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // görseller ve kitap verisi (Cilt 4–12 /pages*/ ve /books/*.json dahil): önce önbellek, sonra ağ
+  // görseller ve sürüm damgalı cilt parçaları (Cilt 4–12 /pages*/ ve /books/v*.json): önce önbellek, sonra ağ
   const cacheFirst =
     /\/pages\d*\//.test(url.pathname) ||
-    /\/books\/v?[0-9.]+\.json$/.test(url.pathname) ||
-    url.pathname.endsWith('/api/book') ||
-    url.pathname.endsWith('/bundle.js') ||
-    url.pathname.endsWith('/bundle-art.js');
+    /\/books\/v?[0-9.]+\.json$/.test(url.pathname);
 
   if (cacheFirst) {
     e.respondWith(
@@ -51,7 +48,7 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // kabuk: önce ağ, düşerse önbellek
+  // kabuk, paket manifestleri ve API: önce ağ, düşerse önbellek
   e.respondWith(
     fetch(req)
       .then((res) => {
@@ -61,6 +58,10 @@ self.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html'))),
+      .catch(() =>
+        caches
+          .match(req)
+          .then((hit) => hit || (req.mode === 'navigate' ? caches.match('./index.html') : Response.error())),
+      ),
   );
 });

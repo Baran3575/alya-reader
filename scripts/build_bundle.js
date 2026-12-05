@@ -11,6 +11,7 @@ const { ROOT, VOLUME_KEYS, VOLUMES } = require('./lib/volumes');
 
 const OUT = path.join(ROOT, 'public', 'bundle.js');
 const ART_OUT = path.join(ROOT, 'public', 'bundle-art.js');
+const SW_OUT = path.join(ROOT, 'public', 'sw.js');
 const BOOKS_DIR = path.join(ROOT, 'public', 'books');
 
 function loadExistingArtBundle() {
@@ -90,6 +91,7 @@ for (const k of VOLUME_KEYS) {
     titlesFile: cfg.titlesFile,
     flip: cfg.flip,
     source: cfg.source,
+    sources: cfg.sources,
   });
 
   // Statik barındırma (GitHub Pages alt dizini dahil) için var olan görsel yollarını göreli yap
@@ -122,6 +124,10 @@ fs.mkdirSync(BOOKS_DIR, { recursive: true });
 const manifestVols = {};
 for (const [k, book] of Object.entries(vols)) {
   fs.writeFileSync(path.join(BOOKS_DIR, 'v' + k + '.json'), JSON.stringify(book));
+  const legacyBookFile = path.join(BOOKS_DIR, k + '.json');
+  if (fs.existsSync(legacyBookFile)) {
+    fs.unlinkSync(legacyBookFile);
+  }
   const artFile = path.join(BOOKS_DIR, 'art-' + k + '.json');
   if (art[k] && Object.keys(art[k]).length) {
     fs.writeFileSync(artFile, JSON.stringify(art[k]));
@@ -136,19 +142,23 @@ for (const [k, book] of Object.entries(vols)) {
   };
 }
 
-// Sürüm damgası: manifest + tarama haritaları + kaynak listesi.
-// Böylece yeni sayfa taraması eklendiğinde tarayıcı önbelleği (localStorage) kendiliğinden düşer.
-const dataSig = ['4', '4.5', '5', '6', '7', '8', '9', '9.5', '10', '11', '12']
-  .map((k) => {
-    const dir = k === '4' ? 'data' : 'data' + k.replace('.', '');
-    const f = path.join(ROOT, dir, 'scan_map.json');
-    return fs.existsSync(f) ? k + ':' + fs.readFileSync(f, 'utf8').length : '';
-  })
-  .join('|');
+// Sürüm damgası: manifest + çeviri/kaynak/bölüm/tarama içerik özetleri + kaynak aynaları + görseller.
+// Böylece çeviri metni, bölüm başlıkları, tarama haritası veya kaynak listesi değiştiğinde
+// tarayıcı (localStorage) ve Service Worker önbelleği kendiliğinden yenilenir.
+const DATA_HASH_FILES = ['paragraphs_final.json', 'source.json', 'chapters.json', 'scan_map.json'];
+const dataSig = VOLUME_KEYS.map((k) => {
+  const dir = path.join(ROOT, VOLUMES[k].dataDir);
+  const digests = DATA_HASH_FILES.map((name) => {
+    const f = path.join(dir, name);
+    if (!fs.existsSync(f)) return name + ':-';
+    return name + ':' + crypto.createHash('sha1').update(fs.readFileSync(f)).digest('hex');
+  }).join(',');
+  return k + ':' + digests;
+}).join('|');
 // Görsel içerik imzası: bir illüstrasyon dosyası değiştiğinde (aynı ad, yeni çizim)
 // istemci önbelleği kendiliğinden düşsün. Yalnızca gövde illüstrasyonları (scan/ hariç).
 const imgSigParts = [];
-for (const k of ['4', '4.5', '5', '6', '7', '8', '9', '9.5', '10', '11', '12']) {
+for (const k of VOLUME_KEYS) {
   const dir = path.join(ROOT, VOLUMES[k].imgDir);
   if (!fs.existsSync(dir)) continue;
   for (const f of fs.readdirSync(dir).sort()) {
@@ -159,13 +169,14 @@ for (const k of ['4', '4.5', '5', '6', '7', '8', '9', '9.5', '10', '11', '12']) 
   }
 }
 const imgSig = imgSigParts.join('|');
-const srcSig = fs.existsSync(path.join(ROOT, 'data', 'sources.json'))
-  ? fs.readFileSync(path.join(ROOT, 'data', 'sources.json'), 'utf8')
+const sourcesPath = path.join(ROOT, 'data', 'sources.json');
+const srcSig = fs.existsSync(sourcesPath)
+  ? crypto.createHash('sha1').update(fs.readFileSync(sourcesPath)).digest('hex')
   : '';
 const raw = JSON.stringify({ vols: manifestVols });
 const hash = crypto
   .createHash('sha1')
-  .update(raw + dataSig + srcSig + imgSig)
+  .update(raw + '|' + dataSig + '|' + srcSig + '|' + imgSig)
   .digest('hex')
   .slice(0, 12);
 
@@ -176,6 +187,14 @@ const body =
   'window.ALYA_BUNDLE_VERSION=' + JSON.stringify(hash) + ';\n';
 
 fs.writeFileSync(OUT, body);
+
+if (fs.existsSync(SW_OUT)) {
+  const swCode = fs.readFileSync(SW_OUT, 'utf8');
+  const nextSwCode = swCode.replace(/^const VERSION\s*=\s*['"][^'"]*['"];/m, `const VERSION = 'alya-${hash}';`);
+  if (nextSwCode !== swCode) {
+    fs.writeFileSync(SW_OUT, nextSwCode);
+  }
+}
 
 const hasRawV4Dirs =
   fs.existsSync(path.join(ROOT, VOLUMES['4'].imgDir)) || fs.existsSync(path.join(ROOT, VOLUMES['4.5'].imgDir));

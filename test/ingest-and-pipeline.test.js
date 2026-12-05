@@ -41,6 +41,7 @@ const {
 const { score: scoreQuality, sentenceLengthPenalty, evaluateData } = require('../scripts/qc/quality');
 const {
   buildBook,
+  getBook,
   stripBalancedTranslatorNotes,
   isRuntimeOcrGarbleParagraph,
   isWatermarkPage,
@@ -1264,6 +1265,224 @@ async function testStatefulSourceExtractionNeighborAlignmentAndQuotePreservation
   console.log('   ✓ Stateful source extraction, neighbor cross-page alignment, single-quote preservation, and persistence sync verified');
 }
 
+function testCacheInvalidationMirrorsAndSiteDeduplication() {
+  console.log('12. Testing bundle/SW cache invalidation, 24 Original mode mirrors, server mtime reload, and dist deduplication...');
+  const vm = require('vm');
+  const zlib = require('zlib');
+
+  const bundleScript = path.join(ROOT, 'scripts', 'build_bundle.js');
+  const siteScript = path.join(ROOT, 'scripts', 'build_site.js');
+  const bundleOut = path.join(ROOT, 'public', 'bundle.js');
+  const swOut = path.join(ROOT, 'public', 'sw.js');
+  const sourcesJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'sources.json'), 'utf8'));
+
+  const readBundleHash = () => {
+    const raw = fs.readFileSync(bundleOut, 'utf8');
+    const m = raw.match(/window\.ALYA_BUNDLE_VERSION="([0-9a-f]{12})";/);
+    assert.ok(m, 'public/bundle.js must define 12-hex window.ALYA_BUNDLE_VERSION');
+    return m[1];
+  };
+  const readSwVersion = () => {
+    const raw = fs.readFileSync(swOut, 'utf8');
+    const m = raw.match(/^const VERSION = '([^']+)';/m);
+    assert.ok(m, 'public/sw.js must define VERSION constant');
+    return m[1];
+  };
+
+  // Ensure baseline bundle and SW stamp are up to date
+  execFileSync(process.execPath, [bundleScript], { cwd: ROOT, encoding: 'utf8' });
+  const baseHash = readBundleHash();
+  assert.strictEqual(readSwVersion(), `alya-${baseHash}`, 'public/sw.js VERSION must match ALYA_BUNDLE_VERSION');
+
+  // 1) Verify all 11 public/books/v<vol>.json chunks preserve all 24 Original mode mirrors
+  let totalMirrors = 0;
+  for (const k of VOLUME_KEYS) {
+    const expectedSources = sourcesJson[k] || [];
+    const vBookPath = path.join(ROOT, 'public', 'books', `v${k}.json`);
+    assert.ok(fs.existsSync(vBookPath), `Missing public/books/v${k}.json`);
+    assert.ok(!fs.existsSync(path.join(ROOT, 'public', 'books', `${k}.json`)), `Unexpected unprefixed public/books/${k}.json`);
+    const vBook = JSON.parse(fs.readFileSync(vBookPath, 'utf8'));
+    assert.deepStrictEqual(vBook.sources, expectedSources, `public/books/v${k}.json must preserve sources from data/sources.json`);
+    totalMirrors += vBook.sources.length;
+  }
+  assert.strictEqual(totalMirrors, 24, `Expected all 24 Original mode mirrors across 11 volumes, got ${totalMirrors}`);
+
+  // 2) Verify paragraph edits invalidate ALYA_BUNDLE_VERSION, stamp public/sw.js, and trigger server getBook() reload
+  const v5FinalPath = VOLUMES['5'].finalFile;
+  const origV5Raw = fs.readFileSync(v5FinalPath, 'utf8');
+  const origV5Stat = fs.statSync(v5FinalPath);
+  const initialEntry = getBook('5');
+  assert.strictEqual(getBook('5'), initialEntry, 'getBook() must memoize volume when file timestamps are unchanged');
+  assert.ok(typeof initialEntry.mtimeMs === 'number' && initialEntry.mtimeMs > 0, 'BOOKS entry must record latest mtimeMs');
+
+  const marker = ' [Önbellek doğrulama testi]';
+  try {
+    const editedV5 = JSON.parse(origV5Raw);
+    editedV5['16'][0] = editedV5['16'][0] + marker;
+    fs.writeFileSync(v5FinalPath, JSON.stringify(editedV5, null, 2) + '\n');
+    const bumpedMtime = new Date(Math.max(Date.now() + 2000, initialEntry.mtimeMs + 2000));
+    fs.utimesSync(v5FinalPath, origV5Stat.atime, bumpedMtime);
+
+    const reloadedEntry = getBook('5');
+    assert.notStrictEqual(reloadedEntry, initialEntry, 'getBook() must rebuild packBook when volume file timestamp changes');
+    assert.ok(reloadedEntry.mtimeMs > initialEntry.mtimeMs, 'Rebuilt BOOKS entry must advance mtimeMs');
+    const p16Tr = reloadedEntry.book.pages.find((p) => p.n === 16).tr;
+    assert.ok(p16Tr[0].endsWith(marker), 'getBook().book must reflect edited paragraph');
+    assert.ok(reloadedEntry.json.toString('utf8').includes(marker), 'getBook().json buffer must reflect edited paragraph');
+    assert.ok(zlib.gunzipSync(reloadedEntry.gzip).toString('utf8').includes(marker), 'getBook().gzip buffer must reflect edited paragraph');
+
+    execFileSync(process.execPath, [bundleScript], { cwd: ROOT, encoding: 'utf8' });
+    const editedHash = readBundleHash();
+    assert.notStrictEqual(editedHash, baseHash, 'Paragraph edit must change ALYA_BUNDLE_VERSION');
+    assert.strictEqual(readSwVersion(), `alya-${editedHash}`, 'Paragraph edit must update public/sw.js VERSION');
+  } finally {
+    fs.writeFileSync(v5FinalPath, origV5Raw);
+    fs.utimesSync(v5FinalPath, origV5Stat.atime, origV5Stat.mtime);
+    execFileSync(process.execPath, [bundleScript], { cwd: ROOT, encoding: 'utf8' });
+  }
+
+  assert.strictEqual(readBundleHash(), baseHash, 'Restoring paragraphs_final.json must restore baseline ALYA_BUNDLE_VERSION');
+  assert.strictEqual(readSwVersion(), `alya-${baseHash}`, 'Restoring paragraphs_final.json must restore baseline public/sw.js VERSION');
+  const restoredEntry = getBook('5');
+  assert.ok(
+    !restoredEntry.book.pages.find((p) => p.n === 16).tr[0].includes(marker),
+    'getBook() must reload restored paragraphs_final.json when timestamp returns to original'
+  );
+
+  // 3) Verify Service Worker fetch strategy (network-first manifests/API, offline fallback, navigation-only index.html, cache eviction)
+  const listeners = {};
+  const cacheBuckets = new Map([
+    ['alya-v27', new Map()],
+    [
+      `alya-${baseHash}`,
+      new Map([
+        ['https://example.test/bundle.js', { ok: true, status: 200, body: 'stale-bundle', clone() { return { ...this }; } }],
+        ['https://example.test/books/v5.json?v=' + baseHash, { ok: true, status: 200, body: '{"vol":"5"}', clone() { return { ...this }; } }],
+        ['https://example.test/index.html', { ok: true, status: 200, body: '<!DOCTYPE html>', clone() { return { ...this }; } }],
+      ]),
+    ],
+  ]);
+  let networkOnline = true;
+  const mockCaches = {
+    async open(name) {
+      if (!cacheBuckets.has(name)) cacheBuckets.set(name, new Map());
+      const bucket = cacheBuckets.get(name);
+      return {
+        async addAll() {},
+        async put(req, res) {
+          bucket.set(typeof req === 'string' ? req : req.url, res);
+        },
+      };
+    },
+    async keys() {
+      return [...cacheBuckets.keys()];
+    },
+    async delete(name) {
+      return cacheBuckets.delete(name);
+    },
+    async match(req) {
+      const rawUrl = typeof req === 'string' ? new URL(req, 'https://example.test/').href : req.url;
+      for (const bucket of cacheBuckets.values()) {
+        if (bucket.has(rawUrl)) return bucket.get(rawUrl);
+      }
+      return undefined;
+    },
+  };
+  const swContext = {
+    URL,
+    Response: {
+      error() {
+        return { ok: false, status: 0, type: 'error' };
+      },
+    },
+    caches: mockCaches,
+    fetch: async (req) => {
+      if (!networkOnline) throw new Error('offline');
+      return {
+        ok: true,
+        status: 200,
+        body: 'fresh:' + req.url,
+        clone() {
+          return { ...this };
+        },
+      };
+    },
+    self: {
+      location: { origin: 'https://example.test' },
+      skipWaiting: () => Promise.resolve(),
+      clients: { claim: () => Promise.resolve() },
+      addEventListener(type, fn) {
+        listeners[type] = fn;
+      },
+    },
+  };
+  vm.runInNewContext(fs.readFileSync(swOut, 'utf8'), swContext);
+
+  const dispatchSwFetch = async (urlPath, mode = 'cors') => {
+    let settled;
+    listeners.fetch({
+      request: { method: 'GET', url: 'https://example.test' + urlPath, mode },
+      respondWith(p) {
+        settled = p;
+      },
+    });
+    return settled;
+  };
+
+  return (async () => {
+    let activateDone;
+    listeners.activate({
+      waitUntil(p) {
+        activateDone = p;
+      },
+    });
+    await activateDone;
+    assert.ok(!cacheBuckets.has('alya-v27'), 'SW activate must delete outdated alya-v27 cache');
+    assert.ok(cacheBuckets.has(`alya-${baseHash}`), 'SW activate must retain active version cache');
+
+    // Online: /bundle.js, /bundle-art.js, and /api/book fetch fresh network responses first
+    const onlineBundle = await dispatchSwFetch('/bundle.js', 'no-cors');
+    assert.strictEqual(onlineBundle.body, 'fresh:https://example.test/bundle.js', 'Online /bundle.js must be network-first');
+    const onlineArtBundle = await dispatchSwFetch('/bundle-art.js', 'no-cors');
+    assert.strictEqual(onlineArtBundle.body, 'fresh:https://example.test/bundle-art.js', 'Online /bundle-art.js must be network-first');
+    const onlineApiBook = await dispatchSwFetch('/api/book?v=5', 'cors');
+    assert.strictEqual(onlineApiBook.body, 'fresh:https://example.test/api/book?v=5', 'Online /api/book must be network-first');
+
+    // Offline: cached /bundle.js and /books/v5.json succeed; navigation falls back to index.html; uncached API errors cleanly
+    networkOnline = false;
+    const offlineBundle = await dispatchSwFetch('/bundle.js', 'no-cors');
+    assert.strictEqual(offlineBundle.body, 'fresh:https://example.test/bundle.js', 'Offline /bundle.js must serve cached manifest');
+    const offlineBook = await dispatchSwFetch('/books/v5.json?v=' + baseHash, 'cors');
+    assert.strictEqual(offlineBook.body, '{"vol":"5"}', 'Offline /books/v5.json must serve cached book chunk');
+    const offlineNav = await dispatchSwFetch('/?vol=6&page=12', 'navigate');
+    assert.strictEqual(offlineNav.body, '<!DOCTYPE html>', 'Offline navigation request must fall back to ./index.html');
+    const offlineUncachedApi = await dispatchSwFetch('/api/book?v=99', 'cors');
+    assert.strictEqual(offlineUncachedApi.ok, false, 'Offline uncached non-navigation request must not return ./index.html');
+    assert.strictEqual(offlineUncachedApi.type, 'error');
+
+    // 4) Verify scripts/build_site.js deduplicates dist/books/ and preserves all 24 mirrors
+    const distDir = path.join(ROOT, 'dist');
+    try {
+      execFileSync(process.execPath, [siteScript], { cwd: ROOT, encoding: 'utf8' });
+      let distMirrors = 0;
+      for (const k of VOLUME_KEYS) {
+        const distPrefixed = path.join(distDir, 'books', `v${k}.json`);
+        const distUnprefixed = path.join(distDir, 'books', `${k}.json`);
+        assert.ok(fs.existsSync(distPrefixed), `dist/books/v${k}.json must exist`);
+        assert.ok(!fs.existsSync(distUnprefixed), `Duplicate dist/books/${k}.json must not be emitted`);
+        const distBook = JSON.parse(fs.readFileSync(distPrefixed, 'utf8'));
+        assert.deepStrictEqual(distBook.sources, sourcesJson[k], `dist/books/v${k}.json must preserve sources`);
+        distMirrors += distBook.sources.length;
+      }
+      assert.strictEqual(distMirrors, 24, 'dist/books/v*.json must preserve all 24 mirrors');
+    } finally {
+      fs.rmSync(distDir, { recursive: true, force: true });
+    }
+
+    console.log('   ✓ Bundle/SW cache invalidation, 24 Original mode mirrors, server mtime reload, and dist deduplication verified');
+  })();
+}
+
 async function run() {
   console.log('=== Starting Ingestion, Translation & Multi-Volume Pipeline Tests ===\n');
   testVolumeRegistry();
@@ -1278,6 +1497,7 @@ async function run() {
   await testLlmLiteraryEditorAndExpandedQcScoring();
   await testOcrWatermarkServerAndAlignmentBackfill();
   await testStatefulSourceExtractionNeighborAlignmentAndQuotePreservation();
+  await testCacheInvalidationMirrorsAndSiteDeduplication();
   console.log('\n=== All Ingestion & Pipeline Tests Passed! ===');
 }
 
