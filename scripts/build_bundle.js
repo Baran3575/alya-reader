@@ -8,6 +8,7 @@ const vm = require('vm');
 const { execFileSync } = require('child_process');
 const { buildBook } = require('../server.js');
 const { ROOT, VOLUME_KEYS, VOLUMES } = require('./lib/volumes');
+const { loadArtSeed } = require('./lib/art_seed');
 
 const OUT = path.join(ROOT, 'public', 'bundle.js');
 const ART_OUT = path.join(ROOT, 'public', 'bundle-art.js');
@@ -15,12 +16,22 @@ const SW_OUT = path.join(ROOT, 'public', 'sw.js');
 const BOOKS_DIR = path.join(ROOT, 'public', 'books');
 
 function loadExistingArtBundle() {
-  const result = { data: {}, index: null };
+  const seeded = loadArtSeed();
+  const result = {
+    data: {
+      ...(seeded['4'] ? { '4': { ...seeded['4'] } } : {}),
+      ...(seeded['4.5'] ? { '4.5': { ...seeded['4.5'] } } : {}),
+    },
+    index: null,
+  };
   for (const k of ['4', '4.5']) {
     const chunkFile = path.join(BOOKS_DIR, `art-${k}.json`);
     if (fs.existsSync(chunkFile)) {
       try {
-        result.data[k] = JSON.parse(fs.readFileSync(chunkFile, 'utf8'));
+        const parsed = JSON.parse(fs.readFileSync(chunkFile, 'utf8'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          result.data[k] = { ...(result.data[k] || {}), ...parsed };
+        }
       } catch {}
     }
   }
@@ -33,16 +44,21 @@ function loadExistingArtBundle() {
       if (sandbox.window.ALYA_ART_INDEX) result.index = sandbox.window.ALYA_ART_INDEX;
       if (sandbox.window.ALYA_ART) {
         for (const k of ['4', '4.5']) {
-          if (!result.data[k] && sandbox.window.ALYA_ART[k]) {
-            result.data[k] = sandbox.window.ALYA_ART[k];
+          if (sandbox.window.ALYA_ART[k] && typeof sandbox.window.ALYA_ART[k] === 'object') {
+            result.data[k] = { ...(result.data[k] || {}), ...sandbox.window.ALYA_ART[k] };
           }
         }
       }
     } catch {}
   }
 
-  // Temiz klonlarda gitignore altındaki public/pages/ ve public/books/art-*.json yoksa git geçmişinden gömülü veriyi kurtar
-  if (!result.data['4'] || !Object.keys(result.data['4']).length) {
+  // Yedek: çekirdek dosya da bulunamazsa tam git klonlarında geçmişten kurtar
+  if (
+    !result.data['4'] ||
+    !Object.keys(result.data['4']).length ||
+    !result.data['4.5'] ||
+    !Object.keys(result.data['4.5']).length
+  ) {
     try {
       const revs = execFileSync('git', ['log', '--format=%H', '--', 'public/bundle-art.js'], {
         cwd: ROOT,
@@ -85,6 +101,7 @@ for (const k of VOLUME_KEYS) {
   if (!fs.existsSync(cfg.sourceFile) || !fs.existsSync(cfg.finalFile)) continue;
 
   const book = buildBook({
+    key: cfg.key,
     dataDir: cfg.dataDir,
     imgPrefix: cfg.imgPrefix,
     volume: cfg.label,
@@ -94,15 +111,7 @@ for (const k of VOLUME_KEYS) {
     sources: cfg.sources,
   });
 
-  // Statik barındırma (GitHub Pages alt dizini dahil) için var olan görsel yollarını göreli yap
-  for (const p of book.pages) {
-    if (p.img || k === '4' || k === '4.5') {
-      p.img = cfg.relImgPrefix + String(p.n).padStart(3, '0') + '.webp';
-    }
-  }
-  vols[k] = book;
-
-  // Cilt 4 ve 4.5 için ham görsel klasörü gitignore'da olduğundan mevcut gömülü data URI'leri koru
+  // Cilt 4 ve 4.5 için ham görsel klasörü gitignore'da olduğundan gömülü data URI çekirdeğini koru
   if (k === '4' || k === '4.5') {
     art[k] = { ...(existingArt[k] || {}) };
     const diskDir = path.join(ROOT, cfg.imgDir);
@@ -117,6 +126,22 @@ for (const k of VOLUME_KEYS) {
       }
     }
   }
+
+  // Statik barındırma (GitHub Pages alt dizini dahil) için yalnızca gerçek varlığı olan yolları göreli yap
+  for (const p of book.pages) {
+    const pad = String(p.n).padStart(3, '0');
+    const hasEmbedded = Boolean(art[k] && art[k][pad]);
+    if (p.img || hasEmbedded) {
+      p.img = cfg.relImgPrefix + pad + '.webp';
+      p.hasImg = true;
+    } else {
+      p.img = null;
+    }
+    if (p.scan) {
+      p.scan = String(p.scan).replace(/^\/+/, '');
+    }
+  }
+  vols[k] = book;
 }
 
 // cilt başına ayrı JSON parçaları (ilk yükleme hafif olsun)
@@ -160,12 +185,20 @@ const dataSig = VOLUME_KEYS.map((k) => {
 const imgSigParts = [];
 for (const k of VOLUME_KEYS) {
   const dir = path.join(ROOT, VOLUMES[k].imgDir);
-  if (!fs.existsSync(dir)) continue;
-  for (const f of fs.readdirSync(dir).sort()) {
-    if (!f.endsWith('.webp')) continue;
-    const fp = path.join(dir, f);
-    if (!fs.statSync(fp).isFile()) continue;
-    imgSigParts.push(k + '/' + f + ':' + crypto.createHash('sha1').update(fs.readFileSync(fp)).digest('hex').slice(0, 10));
+  if (fs.existsSync(dir)) {
+    for (const f of fs.readdirSync(dir).sort()) {
+      if (!f.endsWith('.webp')) continue;
+      const fp = path.join(dir, f);
+      if (!fs.statSync(fp).isFile()) continue;
+      imgSigParts.push(k + '/' + f + ':' + crypto.createHash('sha1').update(fs.readFileSync(fp)).digest('hex').slice(0, 10));
+    }
+  }
+  if (art[k]) {
+    for (const pad of Object.keys(art[k]).sort()) {
+      imgSigParts.push(
+        k + '/art-' + pad + ':' + crypto.createHash('sha1').update(String(art[k][pad])).digest('hex').slice(0, 10)
+      );
+    }
   }
 }
 const imgSig = imgSigParts.join('|');
@@ -196,12 +229,7 @@ if (fs.existsSync(SW_OUT)) {
   }
 }
 
-const hasRawV4Dirs =
-  fs.existsSync(path.join(ROOT, VOLUMES['4'].imgDir)) || fs.existsSync(path.join(ROOT, VOLUMES['4.5'].imgDir));
-const artIndex =
-  !hasRawV4Dirs && existingArtBundle.index
-    ? existingArtBundle.index
-    : Object.fromEntries(Object.entries(art).map(([k, v]) => [k, Object.keys(v).length]));
+const artIndex = Object.fromEntries(Object.entries(art).map(([k, v]) => [k, Object.keys(v).length]));
 
 const artBody =
   '/* otomatik üretildi: scripts/build_bundle.js — illüstrasyon görselleri cilt başına public/books/art-<cilt>.json içinde */\n' +

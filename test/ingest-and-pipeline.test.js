@@ -39,7 +39,10 @@ const {
   editChunkViaLlm,
 } = require('../scripts/translate_llm');
 const { score: scoreQuality, sentenceLengthPenalty, evaluateData } = require('../scripts/qc/quality');
+const { MIN_VOLUME_ILLUSTRATIONS, validateVolumeIllustrations } = require('../scripts/qc/cli');
+const { ART_SEED_PATH, getSeedArtPack, decodeWebpDataUri, isValidWebpBuffer } = require('../scripts/lib/art_seed');
 const {
+  server: appServer,
   buildBook,
   getBook,
   stripBalancedTranslatorNotes,
@@ -245,6 +248,7 @@ function testAllVolumesCanonicalArtifactsAndServer() {
     assert.ok(typeof src[0].page === 'number' && typeof src[0].img === 'string' && typeof src[0].text === 'string');
 
     const book = buildBook({
+      key: cfg.key,
       dataDir: cfg.dataDir,
       imgPrefix: cfg.imgPrefix,
       volume: cfg.label,
@@ -253,16 +257,55 @@ function testAllVolumesCanonicalArtifactsAndServer() {
     assert.strictEqual(book.total, src.length, `Book page count mismatch for Vol ${k}`);
     assert.ok(book.chapters.length >= 4, `Expected chapters in Vol ${k}`);
 
-    if (k !== '4' && k !== '4.5') {
-      const artPages = book.pages.filter((p) => p.art);
-      assert.ok(artPages.length >= 5, `Expected clean WebP illustrations for Vol ${k}, got ${artPages.length}`);
+    const artPages = book.pages.filter((p) => p.art);
+    const minArt = MIN_VOLUME_ILLUSTRATIONS[k] || 12;
+    assert.ok(
+      artPages.length >= minArt,
+      `Expected >= ${minArt} illustrations for Vol ${k}, got ${artPages.length}`
+    );
+
+    // Non-art pages must not carry dangling p.img paths
+    for (const p of book.pages) {
+      if (!p.art) {
+        assert.strictEqual(p.img, null, `Vol ${k} non-art page p.${p.n} must keep img=null, got ${p.img}`);
+      }
+    }
+
+    if (k === '4' || k === '4.5') {
+      const seedPack = getSeedArtPack(k);
+      assert.ok(seedPack, `Missing embedded seed pack for Vol ${k}`);
+      for (const p of artPages) {
+        const pad = String(p.n).padStart(3, '0');
+        assert.ok(seedPack[pad], `Missing embedded art entry for Vol ${k} p.${p.n} (${pad})`);
+        assert.ok(decodeWebpDataUri(seedPack[pad]), `Invalid embedded WebP data URI for Vol ${k} p.${p.n}`);
+        assert.strictEqual(p.img, `${cfg.imgPrefix}${pad}.webp`, `Vol ${k} art page p.${p.n} must expose ${cfg.imgPrefix}${pad}.webp`);
+      }
+    } else {
       for (const p of artPages) {
         const diskFile = path.join(ROOT, 'public', p.img.replace(/^\/+/, ''));
         assert.ok(fs.existsSync(diskFile), `Missing WebP illustration file on disk: ${diskFile}`);
+        assert.ok(isValidWebpBuffer(fs.readFileSync(diskFile)), `Invalid WebP header on disk: ${diskFile}`);
       }
     }
+
+    const qcIllus = validateVolumeIllustrations(k);
+    assert.strictEqual(qcIllus.ok, true, `QC illustration gate failed for Vol ${k}: ${JSON.stringify(qcIllus.fails)}`);
   }
-  console.log('   ✓ All 11 volumes verified across source.json, chapters.json, WebP assets, and server.js');
+
+  // Non-image / filtered watermark pages in Vol 4 and Vol 4.5 must never be misflagged as art=true
+  const b4 = buildBook(VOLUMES['4']);
+  const b45 = buildBook(VOLUMES['4.5']);
+  for (const nonArtPage of [1, 2, 3, 12]) {
+    const pg = b4.pages.find((p) => p.n === nonArtPage);
+    assert.strictEqual(pg.art, false, `Vol 4 non-image page p.${nonArtPage} must have art=false`);
+    assert.strictEqual(pg.img, null, `Vol 4 non-image page p.${nonArtPage} must have img=null`);
+  }
+  for (const nonArtPage of [1, 2, 3, 7, 347]) {
+    const pg = b45.pages.find((p) => p.n === nonArtPage);
+    assert.strictEqual(pg.art, false, `Vol 4.5 non-image/watermark page p.${nonArtPage} must have art=false`);
+    assert.strictEqual(pg.img, null, `Vol 4.5 non-image/watermark page p.${nonArtPage} must have img=null`);
+  }
+  console.log('   ✓ All 11 volumes verified across source.json, chapters.json, seed/WebP assets, QC gate, and server.js');
 }
 
 function testVols5To7StructuralAndTocInvariants() {
@@ -1459,13 +1502,28 @@ async function testCacheInvalidationMirrorsAndSiteDeduplication() {
     assert.strictEqual(onlineArtBundle.body, 'fresh:https://example.test/bundle-art.js', 'Online /bundle-art.js must be network-first');
     const onlineApiBook = await dispatchSwFetch('/api/book?v=5', 'cors');
     assert.strictEqual(onlineApiBook.body, 'fresh:https://example.test/api/book?v=5', 'Online /api/book must be network-first');
+    const onlineArtPack = await dispatchSwFetch('/books/art-4.json?v=' + baseHash, 'cors');
+    assert.strictEqual(
+      onlineArtPack.body,
+      'fresh:https://example.test/books/art-4.json?v=' + baseHash,
+      'Online /books/art-4.json must fetch and populate cacheFirst'
+    );
 
-    // Offline: cached /bundle.js and /books/v5.json succeed; navigation falls back to index.html; uncached API errors cleanly
+    // Offline: cached /bundle.js, /books/v5.json, and /books/art-4.json succeed; navigation falls back to index.html; uncached API/art errors cleanly
     networkOnline = false;
     const offlineBundle = await dispatchSwFetch('/bundle.js', 'no-cors');
     assert.strictEqual(offlineBundle.body, 'fresh:https://example.test/bundle.js', 'Offline /bundle.js must serve cached manifest');
     const offlineBook = await dispatchSwFetch('/books/v5.json?v=' + baseHash, 'cors');
     assert.strictEqual(offlineBook.body, '{"vol":"5"}', 'Offline /books/v5.json must serve cached book chunk');
+    const offlineArtPack = await dispatchSwFetch('/books/art-4.json?v=' + baseHash, 'cors');
+    assert.strictEqual(
+      offlineArtPack.body,
+      'fresh:https://example.test/books/art-4.json?v=' + baseHash,
+      'Offline /books/art-4.json must serve cached art pack'
+    );
+    const offlineUncachedArt = await dispatchSwFetch('/books/art-4.5.json?v=' + baseHash, 'cors');
+    assert.strictEqual(offlineUncachedArt.ok, false, 'Offline uncached art pack must return Response.error(), never undefined');
+    assert.strictEqual(offlineUncachedArt.type, 'error');
     const offlineNav = await dispatchSwFetch('/?vol=6&page=12', 'navigate');
     assert.strictEqual(offlineNav.body, '<!DOCTYPE html>', 'Offline navigation request must fall back to ./index.html');
     const offlineUncachedApi = await dispatchSwFetch('/api/book?v=99', 'cors');
@@ -1506,6 +1564,176 @@ async function testCacheInvalidationMirrorsAndSiteDeduplication() {
   }
 }
 
+async function testShallowCloneIllustrationsServerFallbackAndBuildGate() {
+  console.log('13. Testing shallow-clone (depth=1) illustration recovery, server seed endpoints, and build_site/QC negative gates...');
+  const http = require('http');
+  const os = require('os');
+  const { spawnSync } = require('child_process');
+
+  // 1) Live server.js fallback endpoints when public/books/ does NOT exist on disk
+  const booksDir = path.join(ROOT, 'public', 'books');
+  const stashedBooksDir = fs.existsSync(booksDir)
+    ? path.join(os.tmpdir(), `alya-books-stash-${process.pid}-${Date.now()}`)
+    : null;
+  if (stashedBooksDir) {
+    fs.renameSync(booksDir, stashedBooksDir);
+  }
+
+  try {
+    await new Promise((resolve, reject) => {
+      appServer.listen(0, '127.0.0.1', async () => {
+        try {
+          const port = appServer.address().port;
+          const fetchRaw = (urlPath) =>
+            new Promise((res, rej) => {
+              http
+                .get({ host: '127.0.0.1', port, path: urlPath, headers: { 'Accept-Encoding': 'identity' } }, (resp) => {
+                  const chunks = [];
+                  resp.on('data', (c) => chunks.push(c));
+                  resp.on('end', () => res({ status: resp.statusCode, headers: resp.headers, body: Buffer.concat(chunks) }));
+                })
+                .on('error', rej);
+            });
+
+          const art4Res = await fetchRaw('/books/art-4.json');
+          assert.strictEqual(art4Res.status, 200, 'GET /books/art-4.json must succeed via seed fallback');
+          const art4Json = JSON.parse(art4Res.body.toString('utf8'));
+          assert.strictEqual(Object.keys(art4Json).length, 16, 'GET /books/art-4.json must return all 16 Vol 4 illustrations');
+
+          const art45Res = await fetchRaw('/books/art-4.5.json');
+          assert.strictEqual(art45Res.status, 200, 'GET /books/art-4.5.json must succeed via seed fallback');
+          const art45Json = JSON.parse(art45Res.body.toString('utf8'));
+          assert.strictEqual(Object.keys(art45Json).length, 15, 'GET /books/art-4.5.json must return all 15 Vol 4.5 illustrations');
+
+          const webp4Res = await fetchRaw('/pages/004.webp');
+          assert.strictEqual(webp4Res.status, 200, 'GET /pages/004.webp must decode WebP from seed');
+          assert.ok(isValidWebpBuffer(webp4Res.body), 'GET /pages/004.webp must return valid RIFF/WEBP bytes');
+
+          const webp45Res = await fetchRaw('/pages45/004.webp');
+          assert.strictEqual(webp45Res.status, 200, 'GET /pages45/004.webp must decode WebP from seed');
+          assert.ok(isValidWebpBuffer(webp45Res.body), 'GET /pages45/004.webp must return valid RIFF/WEBP bytes');
+
+          const missingWebpRes = await fetchRaw('/pages/012.webp');
+          assert.strictEqual(missingWebpRes.status, 404, 'Non-art page /pages/012.webp must return 404');
+
+          const api4Res = await fetchRaw('/api/book?v=4');
+          assert.strictEqual(api4Res.status, 200);
+          const api4Book = JSON.parse(api4Res.body.toString('utf8'));
+          assert.strictEqual(api4Book.pages.filter((p) => p.art).length, 16, '/api/book?v=4 must expose 16 art pages');
+
+          resolve();
+        } catch (err) {
+          reject(err);
+        } finally {
+          appServer.close();
+        }
+      });
+    });
+  } finally {
+    if (stashedBooksDir && fs.existsSync(stashedBooksDir)) {
+      fs.renameSync(stashedBooksDir, booksDir);
+    }
+  }
+
+  // 2) Negative QC gate tests (missing seed / missing WebP directory)
+  const missingSeedRes = validateVolumeIllustrations('4', { seedPath: path.join(ROOT, 'scripts', 'lib', 'nonexistent_seed.json.gz') });
+  assert.strictEqual(missingSeedRes.ok, false, 'validateVolumeIllustrations must fail when art_seed_v4_45.json.gz is missing');
+  const missingPubRes = validateVolumeIllustrations('5', { pubDir: path.join(os.tmpdir(), 'alya-empty-pub-' + process.pid) });
+  assert.strictEqual(missingPubRes.ok, false, 'validateVolumeIllustrations must fail when public/pages5/*.webp files are missing');
+
+  // 3) True shallow git clone (depth=1, matching GitHub Actions actions/checkout@v4) + negative build_site gate
+  const tmpShallowParent = fs.mkdtempSync(path.join(os.tmpdir(), 'alya-shallow-ci-'));
+  const shallowRepo = path.join(tmpShallowParent, 'repo');
+  try {
+    execFileSync('git', ['clone', '--depth=1', `file://${ROOT}`, shallowRepo], { stdio: 'pipe' });
+    // Overlay working-tree code into the depth=1 clone so uncommitted changes are tested under depth=1 git history
+    for (const rel of [
+      'server.js',
+      'scripts/build_bundle.js',
+      'scripts/build_site.js',
+      'scripts/lib/art_seed.js',
+      'scripts/qc/cli.js',
+      'public/index.html',
+      'public/app.js',
+      'public/sw.js',
+    ]) {
+      const dst = path.join(shallowRepo, rel);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, rel), dst);
+    }
+
+    const commitCount = execFileSync('git', ['rev-list', '--count', 'HEAD'], {
+      cwd: shallowRepo,
+      encoding: 'utf8',
+    }).trim();
+    assert.strictEqual(commitCount, '1', 'Shallow clone must have exactly 1 commit in git history');
+
+    const siteOut = execFileSync(process.execPath, [path.join(shallowRepo, 'scripts', 'build_site.js')], {
+      cwd: shallowRepo,
+      encoding: 'utf8',
+    });
+    assert.ok(siteOut.includes('illüstrasyon (gömülü Cilt 4/4.5): 31 görsel'), 'Shallow build must embed all 31 Vol 4/4.5 illustrations');
+
+    const distDir = path.join(shallowRepo, 'dist');
+    const distHtml = fs.readFileSync(path.join(distDir, 'index.html'), 'utf8');
+    assert.ok(distHtml.includes('<script src="bundle-art.js"></script>'), 'dist/index.html must load bundle-art.js');
+
+    const distArtBundle = fs.readFileSync(path.join(distDir, 'bundle-art.js'), 'utf8');
+    assert.ok(
+      distArtBundle.includes('window.ALYA_ART_INDEX={"4":16,"4.5":15};'),
+      `dist/bundle-art.js must record {"4":16,"4.5":15}, got: ${distArtBundle.trim()}`
+    );
+
+    const distArt4 = JSON.parse(fs.readFileSync(path.join(distDir, 'books', 'art-4.json'), 'utf8'));
+    const distArt45 = JSON.parse(fs.readFileSync(path.join(distDir, 'books', 'art-4.5.json'), 'utf8'));
+    assert.strictEqual(Object.keys(distArt4).length, 16, 'dist/books/art-4.json must contain 16 illustrations');
+    assert.strictEqual(Object.keys(distArt45).length, 15, 'dist/books/art-4.5.json must contain 15 illustrations');
+
+    // Every Vol 4 & 4.5 illustration must also exist as a decoded .webp file in dist/pages*/ for direct URL access
+    for (const pad of Object.keys(distArt4)) {
+      const fp = path.join(distDir, 'pages', `${pad}.webp`);
+      assert.ok(fs.existsSync(fp) && isValidWebpBuffer(fs.readFileSync(fp)), `dist/pages/${pad}.webp must be a valid WebP`);
+    }
+    for (const pad of Object.keys(distArt45)) {
+      const fp = path.join(distDir, 'pages45', `${pad}.webp`);
+      assert.ok(fs.existsSync(fp) && isValidWebpBuffer(fs.readFileSync(fp)), `dist/pages45/${pad}.webp must be a valid WebP`);
+    }
+
+    // All 11 static v*.json books must have relative p.img and p.scan paths (subpath-safe for /alya-reader/) and zero missing files
+    for (const k of VOLUME_KEYS) {
+      const vBook = JSON.parse(fs.readFileSync(path.join(distDir, 'books', `v${k}.json`), 'utf8'));
+      const artPages = vBook.pages.filter((p) => p.art);
+      assert.ok(artPages.length >= (MIN_VOLUME_ILLUSTRATIONS[k] || 12), `dist v${k}.json missing art pages`);
+      for (const p of vBook.pages) {
+        if (p.img) {
+          assert.ok(!p.img.startsWith('/'), `dist v${k}.json p.${p.n} img must be relative for GitHub Pages subpath: ${p.img}`);
+          assert.ok(fs.existsSync(path.join(distDir, p.img)), `dist v${k}.json p.${p.n} img missing in dist: ${p.img}`);
+        }
+        if (p.scan) {
+          assert.ok(!p.scan.startsWith('/'), `dist v${k}.json p.${p.n} scan must be relative for GitHub Pages subpath: ${p.scan}`);
+          assert.ok(fs.existsSync(path.join(distDir, p.scan)), `dist v${k}.json p.${p.n} scan missing in dist: ${p.scan}`);
+        }
+      }
+    }
+
+    // Negative gate: deleting public/books/art-4.json must cause build_site.js --skip-bundle to fail with exit code 1
+    fs.unlinkSync(path.join(shallowRepo, 'public', 'books', 'art-4.json'));
+    const brokenBuild = spawnSync(process.execPath, [path.join(shallowRepo, 'scripts', 'build_site.js'), '--skip-bundle'], {
+      cwd: shallowRepo,
+      encoding: 'utf8',
+    });
+    assert.strictEqual(brokenBuild.status, 1, 'build_site.js must fail with exit code 1 when Vol 4 art pack is missing');
+    assert.ok(
+      (brokenBuild.stderr || '').includes('art-4.json'),
+      `build_site.js stderr must identify missing art-4.json, got: ${brokenBuild.stderr}`
+    );
+  } finally {
+    fs.rmSync(tmpShallowParent, { recursive: true, force: true });
+  }
+
+  console.log('   ✓ Shallow-clone (depth=1) illustration recovery, server seed endpoints, relative scan URLs, and negative build/QC gates verified');
+}
+
 async function run() {
   console.log('=== Starting Ingestion, Translation & Multi-Volume Pipeline Tests ===\n');
   testVolumeRegistry();
@@ -1521,6 +1749,7 @@ async function run() {
   await testOcrWatermarkServerAndAlignmentBackfill();
   await testStatefulSourceExtractionNeighborAlignmentAndQuotePreservation();
   await testCacheInvalidationMirrorsAndSiteDeduplication();
+  await testShallowCloneIllustrationsServerFallbackAndBuildGate();
   console.log('\n=== All Ingestion & Pipeline Tests Passed! ===');
 }
 

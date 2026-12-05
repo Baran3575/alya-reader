@@ -24,6 +24,22 @@ const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph } = require('./en_ads');
 const { evaluateData, score } = require('./quality');
 const { validatePatches } = require('../patch');
 const { ROOT, VOLUME_KEYS, VOLUMES: REGISTRY } = require('../lib/volumes');
+const { ART_SEED_PATH, getSeedArtPack, decodeWebpDataUri, isValidWebpBuffer } = require('../lib/art_seed');
+const { buildBook } = require('../../server');
+
+const MIN_VOLUME_ILLUSTRATIONS = {
+  '4': 16,
+  '4.5': 15,
+  '5': 15,
+  '6': 17,
+  '7': 16,
+  '8': 18,
+  '9': 17,
+  '9.5': 12,
+  '10': 18,
+  '11': 17,
+  '12': 28,
+};
 
 const BASELINE_FILE = path.join(ROOT, 'data', 'qc_baseline.json');
 const GLOSSARY_FILE = path.join(ROOT, 'data', 'glossary.json');
@@ -328,6 +344,108 @@ function validateChaptersFile(titlesFile, vol) {
   return { ok: fails.length === 0, fails };
 }
 
+function validateVolumeIllustrations(vol, options = {}) {
+  const fails = [];
+  const cfg = REGISTRY[vol];
+  if (!cfg) {
+    fails.push({ label: 'illüstrasyon denetimi bilinmeyen cilt', value: String(vol) });
+    return { ok: false, fails };
+  }
+
+  const pubDir = options.pubDir ? path.resolve(options.pubDir) : path.join(ROOT, 'public');
+  const seedPath = options.seedPath ? path.resolve(options.seedPath) : ART_SEED_PATH;
+  const book =
+    options.book ||
+    buildBook({
+      key: cfg.key,
+      dataDir: cfg.dataDir,
+      imgPrefix: cfg.imgPrefix,
+      volume: cfg.label,
+      titlesFile: cfg.titlesFile,
+      flip: cfg.flip,
+      source: cfg.source,
+      sources: cfg.sources,
+    });
+
+  const minExpected = MIN_VOLUME_ILLUSTRATIONS[vol] || 8;
+  const artPages = book.pages.filter((p) => p.art);
+  if (artPages.length < minExpected) {
+    fails.push({
+      label: 'eksik illüstrasyon sayfası sayısı',
+      value: artPages.length,
+      baseline: minExpected,
+      details: [`beklenen >= ${minExpected}, bulunan ${artPages.length}`],
+    });
+  }
+
+  const missingAssets = [];
+  const danglingImgs = [];
+  const missingScans = [];
+  const isSeedVol = vol === '4' || vol === '4.5';
+  const seedPack = isSeedVol ? getSeedArtPack(vol, seedPath) : null;
+
+  if (isSeedVol && !seedPack) {
+    missingAssets.push(`art_seed_v4_45.json.gz içinde Cilt ${vol} paketi eksik`);
+  }
+
+  for (const p of book.pages) {
+    const pad = String(p.n).padStart(3, '0');
+    if (p.art) {
+      if (isSeedVol) {
+        const uri = seedPack && seedPack[pad];
+        const diskFile = p.img ? path.join(pubDir, String(p.img).replace(/^\/+/, '')) : null;
+        const hasValidSeed = Boolean(uri && decodeWebpDataUri(uri));
+        const hasValidDisk = Boolean(diskFile && fs.existsSync(diskFile) && isValidWebpBuffer(fs.readFileSync(diskFile)));
+        if (!hasValidSeed && !hasValidDisk) {
+          missingAssets.push(`s.${p.n} (${pad}.webp)`);
+        }
+      } else {
+        const diskFile = p.img ? path.join(pubDir, String(p.img).replace(/^\/+/, '')) : null;
+        if (!diskFile || !fs.existsSync(diskFile) || !isValidWebpBuffer(fs.readFileSync(diskFile))) {
+          missingAssets.push(`s.${p.n} (${p.img || 'img=null'})`);
+        }
+      }
+    } else if (p.img) {
+      const diskFile = path.join(pubDir, String(p.img).replace(/^\/+/, ''));
+      const hasSeed = isSeedVol && Boolean(seedPack && seedPack[pad]);
+      if (!hasSeed && !fs.existsSync(diskFile)) {
+        danglingImgs.push(`s.${p.n}: ${p.img}`);
+      }
+    }
+
+    if (p.scan) {
+      const scanFile = path.join(pubDir, String(p.scan).replace(/^\/+/, ''));
+      if (!fs.existsSync(scanFile)) {
+        missingScans.push(`s.${p.n}: ${p.scan}`);
+      }
+    }
+  }
+
+  if (missingAssets.length > 0) {
+    fails.push({
+      label: 'eksik veya bozuk illüstrasyon varlığı',
+      value: missingAssets.length,
+      details: missingAssets,
+    });
+  }
+  if (danglingImgs.length > 0) {
+    fails.push({
+      label: 'karşılıksız görsel yolu (img)',
+      value: danglingImgs.length,
+      details: danglingImgs,
+    });
+  }
+  if (missingScans.length > 0) {
+    fails.push({
+      label: 'eksik sayfa taraması (scan)',
+      value: missingScans.length,
+      details: missingScans,
+    });
+  }
+
+  return { ok: fails.length === 0, fails, artCount: artPages.length };
+}
+
 function findUnclosedQuotes(data, vol) {
   const known = KNOWN_PAGE_SPLIT_QUOTES[vol] || new Set();
   const unclosed = [];
@@ -531,6 +649,12 @@ function main() {
     const chaptersRes = validateChaptersFile(REGISTRY[vol] && REGISTRY[vol].titlesFile, vol);
     if (!chaptersRes.ok) {
       hardFails.push(...chaptersRes.fails);
+    }
+
+    // 1c. İllüstrasyon ve Görsel Varlık Bütünlüğü Kapısı (Cilt 4 – 12)
+    const illusRes = validateVolumeIllustrations(vol);
+    if (!illusRes.ok) {
+      hardFails.push(...illusRes.fails);
     }
 
     // 2. Sıfır Tolerans Doğrulama Kontrolleri
@@ -773,11 +897,13 @@ if (require.main === module) {
 
 module.exports = {
   VOLUMES,
+  MIN_VOLUME_ILLUSTRATIONS,
   KNOWN_PAGE_SPLIT_QUOTES,
   KNOWN_NESTED_QUOTES,
   KNOWN_REGISTER_EXCEPTIONS,
   validateSchema,
   validateChaptersFile,
+  validateVolumeIllustrations,
   findUnclosedQuotes,
   findNestedQuotes,
   findRegisterViolations,

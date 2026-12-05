@@ -1,6 +1,6 @@
 // Çevrimdışı önbellek: kabuk dosyaları + sayfa görselleri (tüm ciltler 4–12) + kitap verisi.
 // Sunucu kapalıyken veya GitHub Pages üzerinde çevrimdışı okuma sağlar.
-const VERSION = 'alya-b7ac3c2242cf';
+const VERSION = 'alya-ba6b02528c58';
 const SHELL = ['./', './index.html', './style.css', './app.js', './bundle.js', './bundle-art.js'];
 
 self.addEventListener('install', (e) => {
@@ -24,10 +24,10 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // görseller ve sürüm damgalı cilt parçaları (Cilt 4–12 /pages*/ ve /books/v*.json): önce önbellek, sonra ağ
+  // görseller ve sürüm damgalı cilt/illüstrasyon parçaları (Cilt 4–12 /pages*/, /books/v*.json, /books/art-*.json): önce önbellek, sonra ağ
   const cacheFirst =
     /\/pages\d*\//.test(url.pathname) ||
-    /\/books\/v?[0-9.]+\.json$/.test(url.pathname);
+    /\/books\/(?:v?[0-9.]+|art-[0-9.]+)\.json$/.test(url.pathname);
 
   if (cacheFirst) {
     e.respondWith(
@@ -42,7 +42,7 @@ self.addEventListener('fetch', (e) => {
               }
               return res;
             })
-            .catch(() => hit),
+            .catch(() => hit || Response.error()),
       ),
     );
     return;

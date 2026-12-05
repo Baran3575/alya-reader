@@ -150,12 +150,12 @@
 
   /* ---------------- cilt ---------------- */
   function switchVolume(v) {
-    if (v === state.vol) return;
+    if (v === state.vol) return Promise.resolve();
     LS.set('page:' + state.vol, state.page);
     state.vol = v;
     LS.set('vol', v);
     state.page = LS.get('page:' + v, 1);
-    load().catch((err) => {
+    return load().catch((err) => {
       reader.innerHTML = '<p class="empty-note">Cilt ' + v + ' yüklenemedi: ' + err.message + '</p>';
     });
   }
@@ -277,8 +277,7 @@
         (range ? '<span class="lib-meta">' + range + '</span>' : '');
       main.addEventListener('click', () => {
         if (volumeKey !== String(state.vol)) {
-          switchVolume(volumeKey);
-          setTimeout(() => goChapter(i), 60);
+          switchVolume(volumeKey).then(() => goChapter(i));
         } else {
           goChapter(i);
         }
@@ -415,8 +414,9 @@
   function ensureArt(v) {
     window.ALYA_ART = window.ALYA_ART || {};
     if (window.ALYA_ART[v] && Object.keys(window.ALYA_ART[v]).length) return Promise.resolve();
+    if (window.ALYA_ART_INDEX && !window.ALYA_ART_INDEX[v]) return Promise.resolve();
     if (artLoading.has(v)) return artLoading.get(v);
-    const p = fetch('books/art-' + encodeURIComponent(v) + '.json')
+    const p = fetch(withVer('books/art-' + encodeURIComponent(v) + '.json'))
       .then((r) => (r.ok ? r.json() : null))
       .then((pack) => {
         if (pack) window.ALYA_ART[v] = pack;
@@ -824,8 +824,9 @@
       sec.appendChild(createPendingNotice(ch));
     } else if (p) {
       const hasImg = p.art || hasEmbeddedArt(p) || hasScanImg(p);
-      if (hasImg) {
-        sec.appendChild(figureFor(p, false));
+      const fig = hasImg ? figureFor(p, false) : null;
+      if (fig) {
+        sec.appendChild(fig);
       } else if (bookSources().some((src) => src.embed)) {
         sec.appendChild(sourceView(p, n, n));
       } else if ((p.en || []).some((t) => String(t).trim().length > 0)) {
@@ -1121,6 +1122,7 @@
   function switchMode(mode) {
     if (state.mode === mode) return;
     state.mode = mode;
+    LS.set('mode', mode);
     syncModeButtons();
     render();
     const readerEl = $('reader');
