@@ -16,6 +16,7 @@ const {
   findEnSlangMatches,
   hasUnbalancedDelim,
   hasNestedDoubleQuotes,
+  hasBrokenSingleQuotes,
   hasSamaSenMismatch,
   hasSenSizCollision,
 } = require('./verify');
@@ -81,6 +82,8 @@ const ZERO_TOLERANCE = [
   '"?." kalıbı',
   'bitişik/imla hatası',
   'düz tırnak',
+  'ters / dengesiz tek tırnak',
+  'dengesiz parantez',
   'dengesiz süslü parantez',
   'dengesiz köşeli parantez',
   'Japonca köşe tırnağı',
@@ -548,6 +551,13 @@ function main() {
           details = findEnglishResidueDetails(data);
         } else if (row[2].includes('çevirmen notu')) {
           details = findTranslatorNotesDetails(data);
+        } else if (row[2].includes('ters / dengesiz tek tırnak')) {
+          details = findPredicateDetails(data, hasBrokenSingleQuotes);
+        } else if (row[2].includes('dengesiz parantez')) {
+          details = findPredicateDetails(
+            data,
+            (t) => (t.match(/\(/g) || []).length !== (t.match(/\)/g) || []).length
+          );
         } else if (row[2].includes('dengesiz süslü parantez')) {
           details = findUnbalancedDelimDetails(data, '{', '}');
         } else if (row[2].includes('dengesiz köşeli parantez')) {

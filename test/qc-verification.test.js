@@ -715,6 +715,54 @@ function testZeroToleranceWatermarksFootnotesGarbleAndStretchedSlang() {
   }
 }
 
+function testUnbalancedParensAndBrokenSingleQuotesGates() {
+  console.log('Testing zero-tolerance balanced parentheses and inverted/unbalanced single-quote gates...');
+  const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
+  const orig = fs.readFileSync(v5Path, 'utf8');
+  try {
+    // 1. Unbalanced parentheses must fail --strict CLI
+    for (const badParen of [
+      '(Şu ilerideki köşe de saklambaç oynarken hep saklandığım yerdi…',
+      '…Ah, şu kaydırak da her seferinde birlikte kaydığımız kaydıraktı…)',
+    ]) {
+      const d = JSON.parse(orig);
+      d['16'][0] = badParen;
+      fs.writeFileSync(v5Path, JSON.stringify(d));
+      const res = runCLI(['--volume', '5', '--strict'], false);
+      assert.strictEqual(res.code, 1, `Unbalanced parenthesis must fail CLI: ${badParen}`);
+      assert(res.out.includes('dengesiz parantez'), 'Diagnostics must report dengesiz parantez');
+    }
+
+    // 2. Inverted / unbalanced single quotes must fail --strict CLI
+    for (const badSingle of [
+      '“Ne? Çünkü ayrılmadan önce Riho, ‘Ben bile…‘ dedi.”',
+      '“Hayır, ‘N’fu~‘yu bırakalım mı?’…Ya da daha doğrusu tehlikelidir.”',
+      '“Bu,’Yedi Gizem’ olmak için daha uygun değil mi?”',
+      '“Belki de hepsini uyutmalıydım,’ diye mırıldandı.”',
+      '“Şimdi bahsettiniz, ‘Katılma amacınızın saf olup olmadığı hakkında.”',
+    ]) {
+      const d = JSON.parse(orig);
+      d['16'][0] = badSingle;
+      fs.writeFileSync(v5Path, JSON.stringify(d));
+      const res = runCLI(['--volume', '5', '--strict'], false);
+      assert.strictEqual(res.code, 1, `Broken single quote must fail CLI: ${badSingle}`);
+      assert(res.out.includes('ters / dengesiz tek tırnak'), 'Diagnostics must report ters / dengesiz tek tırnak');
+    }
+
+    // 3. Valid paired single quotes with internal apostrophes, decades, and contractions must pass
+    const dValid = JSON.parse(orig);
+    dValid['16'][0] =
+      '“Hayır, ‘N’fu~’yu bırakalım mı? ‘Hadi Yuki-san’ı görelim…’ ve ’90’larda ol’ Elena-senpai’yi ‘Dahi’ Yusho-san’a sorduk.”';
+    fs.writeFileSync(v5Path, JSON.stringify(dValid));
+    const resValid = runCLI(['--volume', '5', '--strict'], true);
+    assert(resValid.out.includes('✓ Tüm eşikler içinde'), 'Valid paired single quotes & contractions must pass');
+
+    console.log('  ✓ Balanced parentheses and single-quote zero-tolerance gates verified');
+  } finally {
+    fs.writeFileSync(v5Path, orig);
+  }
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -728,6 +776,7 @@ function runAll() {
   testIntentionalNestedQuotesAndRegisterViolations();
   testIntentionalRoshidereTerminologyAndSlangLeaks();
   testZeroToleranceWatermarksFootnotesGarbleAndStretchedSlang();
+  testUnbalancedParensAndBrokenSingleQuotesGates();
   testPatchValidationAndRegression();
   testScoreRegressionGate();
   testSchemaValidation();

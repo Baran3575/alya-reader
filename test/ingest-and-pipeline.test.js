@@ -20,7 +20,7 @@ const { solveAnubisHash, parseAnubisChallenge } = require('../scripts/ingest/lib
 const { classifyEpubHeading } = require('../scripts/ingest/adapters/epub11');
 const { isTranslationInProgress, parseChapterHeadingMeta } = require('../scripts/ingest/adapters/secreftls12');
 const { cleanOcrText } = require('../scripts/ingest/adapters/glucosetl95');
-const { polish, balanceCurlyQuotes } = require('../scripts/merge');
+const { polish, balanceCurlyQuotes, preservePairedSingleQuotes } = require('../scripts/merge');
 const { notes, naturalize } = require('../scripts/naturalize');
 const {
   CHARACTER_VOICE_GUIDE,
@@ -31,7 +31,9 @@ const {
   normalizeStretchedSlang,
   refineLiteraryTurkish,
   alignParagraphsOnPage,
+  isTruncatedEndingParagraph,
   detectPageAlignmentIssues,
+  syncVolumePersistence,
   backfillVolume,
   buildLlmEditMessages,
   editChunkViaLlm,
@@ -849,6 +851,129 @@ async function testOcrWatermarkServerAndAlignmentBackfill() {
   console.log('   ✓ OCR cleaning, >1,200-char credit detection, server filtering, paragraph alignment/backfill, and target pages verified');
 }
 
+async function testStatefulSourceExtractionNeighborAlignmentAndQuotePreservation() {
+  console.log('11. Testing stateful source extraction, neighbor cross-page alignment, single-quote preservation, and persistence sync...');
+
+  // 1) Stateful extractSourceParagraphs: mixed \n\n + \n FlipHTML5 pages, glued dividers, and open (...)/“...”/{...} across wrapped ellipsis lines
+  const mixedFlipPage = [
+    'Masachika walked slowly down the corridor\nwhile checking his phone.',
+    '',
+    '“Wait a second...\n...Are you serious right now?”\n(That corner over there was where I always hid...\n...Oh, and that slide was the one we rode together...)\n{Hold on...\n...don’t look at me.}\n◇◇◇◇ “Hah...”\n⋆⋅☆⋅⋆\nHe slumped onto the wooden bench.',
+  ].join('\n');
+  const extracted = extractSourceParagraphs(mixedFlipPage);
+  assert.deepStrictEqual(extracted, [
+    'Masachika walked slowly down the corridor while checking his phone.',
+    '“Wait a second... ...Are you serious right now?”',
+    '(That corner over there was where I always hid... ...Oh, and that slide was the one we rode together...)',
+    '{Hold on... ...don’t look at me.}',
+    '◇◇◇◇',
+    '“Hah...”',
+    '⋆⋅☆⋅⋆',
+    'He slumped onto the wooden bench.',
+  ]);
+
+  // Verify mixed \n\n + \n FlipHTML5 pages (e.g. C5:159, C7:8, C7:10) never collapse to 1 paragraph
+  for (const [vk, pno] of [['5', 159], ['7', 8], ['7', 10]]) {
+    const srcArr = JSON.parse(fs.readFileSync(VOLUMES[vk].sourceFile, 'utf8'));
+    const rawPg = srcArr.find((x) => Number(x.page) === pno);
+    const paras = extractCleanSourceParagraphs(rawPg.text);
+    assert.ok(paras.length >= 4, `Expected C${vk}:${pno} mixed-newline page to yield >= 4 paragraphs, got ${paras.length}`);
+  }
+
+  // 2) Source watermark filtering (C4:3, C4.5:7, C4.5:347 -> 0 false missing paragraphs) & ending heuristics
+  const v4Src = JSON.parse(fs.readFileSync(VOLUMES['4'].sourceFile, 'utf8'));
+  const v45Src = JSON.parse(fs.readFileSync(VOLUMES['4.5'].sourceFile, 'utf8'));
+  assert.deepStrictEqual(extractCleanSourceParagraphs(v4Src.find((x) => x.page === 3).text), [], 'C4:3 watermark must emit 0 paragraphs');
+  assert.deepStrictEqual(extractCleanSourceParagraphs(v45Src.find((x) => x.page === 7).text), [], 'C4.5:7 credit page must emit 0 paragraphs');
+  assert.deepStrictEqual(extractCleanSourceParagraphs(v45Src.find((x) => x.page === 347).text), [], 'C4.5:347 fan note must emit 0 paragraphs');
+
+  assert.strictEqual(
+    isTruncatedEndingParagraph('(Could she really have noticed it?)', '(Gerçekten fark etmiş olabilir mi?)'),
+    false,
+    'Closing parenthesis ) must be accepted as valid monologue terminal punctuation'
+  );
+  assert.strictEqual(
+    isTruncatedEndingParagraph('He just wanted to rest, that was all.', 'Sadece biraz dinlenmek istiyordu, o kadar.'),
+    false,
+    'Intact ", o kadar." ending must not be misclassified as truncated'
+  );
+
+  // 3) Neighbor-aware cross-page alignment (ignoring trailing ÇN: notes on page - 1)
+  const v4Final = JSON.parse(fs.readFileSync(VOLUMES['4'].finalFile, 'utf8'));
+  const v45Final = JSON.parse(fs.readFileSync(VOLUMES['4.5'].finalFile, 'utf8'));
+  const v11Final = JSON.parse(fs.readFileSync(VOLUMES['11'].finalFile, 'utf8'));
+
+  const p26En = v4Src.find((x) => x.page === 26).text;
+  const p27En = v4Src.find((x) => x.page === 27).text;
+  assert.ok(v4Final['26'].at(-1).startsWith('ÇN:'), 'C4:26 ends with a standalone ÇN: note');
+  const p27Issues = detectPageAlignmentIssues(p27En, v4Final['27'], {
+    prevTrParas: v4Final['26'],
+    prevEnRawText: p26En,
+  });
+  assert.strictEqual(
+    p27Issues.omitted.some((o) => o.enIndex === 0),
+    false,
+    'Neighbor-aware alignment must skip C4:26 trailing ÇN: note and recognize C4:27[0] source fragment as covered by C4:26 story tail'
+  );
+
+  // Verify C4:273 balanced parentheses, C4:278 standalone ◇◇◇◇ divider, and C11:87 "Bir hayraaan~!" dialogue order
+  assert.ok(
+    v4Final['273'].some(
+      (p) => p.includes('(Şu ilerideki köşe de saklambaç oynarken hep saklandığım yerdi…') && p.endsWith('kaydıraktı…)')
+    ),
+    'C4:273 inner monologue parentheses must be merged and balanced'
+  );
+  const idx278 = v4Final['278'].indexOf('◇◇◇◇');
+  assert.ok(idx278 !== -1 && v4Final['278'][idx278 + 1] === '“Hah…”', 'C4:278 must separate ◇◇◇◇ and “Hah…”');
+  assert.ok(!v11Final['87'].some((p) => p.includes('yelpazeee')), 'C11:87 mistranslated yelpazeee line must be removed');
+  assert.deepStrictEqual(v11Final['87'].slice(-4), [
+    '“Bir hayraaan~!”',
+    '“Ne…?”',
+    '“Eveeeet~! Özür dilerim! Dünkü öğrenci kurulunda çok havalıydın; aşırı duygulandım~!”',
+    '“Te-teşekkür… ederim?”',
+  ]);
+
+  // 4) Context-aware single-quote preservation in merge.js
+  assert.strictEqual(
+    preservePairedSingleQuotes("“Hayır, ‘N’fu~‘yu bırakalım mı?”"),
+    '“Hayır, ‘N’fu~’yu bırakalım mı?”'
+  );
+  assert.strictEqual(
+    preservePairedSingleQuotes("“Uhhh, doğru… ‘Hadi Yuki-san'ı görelim. Pişmanlıklarına bir son ver’ gibi bir şey dedim.”"),
+    '“Uhhh, doğru… ‘Hadi Yuki-san’ı görelim. Pişmanlıklarına bir son ver’ gibi bir şey dedim.”'
+  );
+  assert.strictEqual(
+    preservePairedSingleQuotes('“Çünkü ayrılmadan önce Riho, ‘Ben bile…‘ dedi ve ‘özür dile~‘ diye ekledi.”'),
+    '“Çünkü ayrılmadan önce Riho, ‘Ben bile…’ dedi ve ‘özür dile~’ diye ekledi.”'
+  );
+  assert.strictEqual(
+    preservePairedSingleQuotes("'90'larda 'Sup, Masachika's ve ol' Elena-senpai'yi ‘Dahi’ Yusho-san'a sorduk."),
+    '’90’larda ’Sup, Masachika’s ve ol’ Elena-senpai’yi ‘Dahi’ Yusho-san’a sorduk.'
+  );
+
+  // 5) Synchronized override & bilingual persistence + merge.js clean skip on Vols 5–12
+  const mergeV5Out = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'merge.js'), '--volume', '5'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.ok(mergeV5Out.includes('birleştirme adımı atlandı'), 'merge.js --volume 5 must exit cleanly when bilingual.json is absent');
+
+  const fixQualDry = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'fix_quality.js'), '--dry'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.ok(fixQualDry.includes('Toplam (deneme): 0'), 'data/quality/v*.json must have 0 pending override diffs');
+
+  const bi4 = JSON.parse(fs.readFileSync(VOLUMES['4'].bilingualFile, 'utf8'));
+  const bi45 = JSON.parse(fs.readFileSync(VOLUMES['4.5'].bilingualFile, 'utf8'));
+  assert.strictEqual(Object.keys(bi4).length, Object.keys(v4Final).length, 'data/bilingual.json page count must match Vol 4');
+  assert.strictEqual(Object.keys(bi45).length, Object.keys(v45Final).length, 'data45/bilingual.json page count must match Vol 4.5');
+  assert.deepStrictEqual(bi4['278'].map((x) => x.d), v4Final['278'], 'data/bilingual.json p.278 must match repaired paragraphs');
+  assert.deepStrictEqual(bi45['107'].map((x) => x.d), v45Final['107'], 'data45/bilingual.json p.107 must match repaired paragraphs');
+
+  console.log('   ✓ Stateful source extraction, neighbor cross-page alignment, single-quote preservation, and persistence sync verified');
+}
+
 async function run() {
   console.log('=== Starting Ingestion, Translation & Multi-Volume Pipeline Tests ===\n');
   testVolumeRegistry();
@@ -862,6 +987,7 @@ async function run() {
   testVol5To7BodyIllustrationScanAlignment();
   await testLlmLiteraryEditorAndExpandedQcScoring();
   await testOcrWatermarkServerAndAlignmentBackfill();
+  await testStatefulSourceExtractionNeighborAlignmentAndQuotePreservation();
   console.log('\n=== All Ingestion & Pipeline Tests Passed! ===');
 }
 

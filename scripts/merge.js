@@ -45,29 +45,139 @@ function loadGlossary() {
   return DEFAULT_GLOSSARY;
 }
 
+const LEADING_CONTRACTION_RE =
+  /(^|[^\p{L}\p{N}])['\u2018\u2019\u02bc`](?=(?:cause|em|kay|til|bout|tis|twas|scuse|sup)(?![\p{L}\p{N}]))/giu;
+const LEADING_DECADE_RE =
+  /(^|[^\p{L}\p{N}])['\u2018\u2019\u02bc`](?=\d{2}(?:['\u2018\u2019\u02bc`]?\p{L}+|s(?![\p{L}\p{N}])|(?![\p{L}\p{N}])))/giu;
+const TRAILING_CONTRACTION_RE = /(?<![\p{L}\p{N}])(ol)['\u2018\u2019\u02bc`](?=\s)/giu;
+
+function isWordChar(ch) {
+  return Boolean(ch && /[\p{L}\p{N}□]/u.test(ch));
+}
+
+function canOpenSingleQuote(prevCh, nextCh) {
+  if (!nextCh || /\s/u.test(nextCh)) return false;
+  if (!prevCh) return true;
+  return /[\s\u201c"(\[{,:;…—–~-]/u.test(prevCh);
+}
+
+function findSingleQuoteClose(str, openIdx) {
+  let firstSuffixed = -1;
+  const maxEnd = Math.min(str.length, openIdx + 320);
+
+  for (let j = openIdx + 1; j < maxEnd; j++) {
+    const ch = str[j];
+    if (ch === '\n' || ch === '\u201d' || ch === '"') break;
+
+    if (ch === '\u2018') {
+      const prev = str[j - 1] || '';
+      const rest = str.slice(j + 1);
+      // Dalga, üç nokta, noktalama veya kelime sonrasındaki ters basılmış kapanış tek tırnağı (‘Ben bile…‘, ‘N’fu~‘yu)
+      if (
+        prev &&
+        !/[\s\u201c"(\[{]/u.test(prev) &&
+        /^(?:\p{L}{1,6})?(?:[\s\u201d"')\],.!?;:…—–~-]|$)/u.test(rest)
+      ) {
+        return j;
+      }
+      // Yeni bir iç alıntı başlıyorsa mevcut taramayı durdur
+      if (canOpenSingleQuote(prev, str[j + 1] || '')) break;
+      continue;
+    }
+
+    if (ch === '\u2019' || ch === "'" || ch === '\u02bc' || ch === '`') {
+      const prev = str[j - 1] || '';
+      const next = str[j + 1] || '';
+      const prevIsWord = isWordChar(prev);
+      const nextIsWord = isWordChar(next);
+
+      // Açılıştan hemen sonraki boşluksuz bozuk kesme değilse ve iki yanı da harf/rakam değilse doğrudan kapanış tırnağıdır
+      // (ör. ‘N’fu~’yu içinde N’fu atlanır, ~’yu yakalanır; ‘Hadi Yuki-san’ı görelim...’ içinde san’ı atlanır, son ’ yakalanır)
+      if (!prevIsWord || !nextIsWord) {
+        if (prev && !/\s/u.test(prev)) {
+          return j;
+        }
+        continue;
+      }
+
+      // İki yanı da harf/rakam: Türkçe çekim eki almış kapanış adayını yedekte tut (ör. ‘Özel Sihir Gösterisi’ni)
+      if (firstSuffixed === -1) {
+        const rest = str.slice(j + 1);
+        if (/^\p{L}{1,6}(?:[\s\u201d"')\],.!?;:…—–~-]|$)/u.test(rest)) {
+          // Eğer hemen devamında cümle/alıntı içi başka kelimeler ve açık kapanış varsa Candidate A zaten yakalayacaktır;
+          // yalnızca düz '...' çiftinde aynı karakter eşleşiyorsa veya ‘ ile açılmışsa yedek olarak sakla
+          if (str[openIdx] === '\u2018' || ch === str[openIdx]) {
+            firstSuffixed = j;
+          }
+        }
+      }
+    }
+  }
+
+  return firstSuffixed;
+}
+
 function preservePairedSingleQuotes(str) {
   const OPEN_TOK = '\uE000';
   const CLOSE_TOK = '\uE001';
+  const APOS_TOK = '\uE002';
+
   let s = String(str || '')
-    // Kısaltma kesmesi olarak yanlış basılmış sol tek tırnakları sağ kesmeye çevir
-    .replace(/\u2018(?=(?:cause|em|kay|til|bout|tis|twas|scuse)\b)/giu, '\u2019')
-    // Dalga/üç nokta/tire sonrasındaki yanlış sol tek tırnak kapanışlarını düzelt
-    .replace(/([…~—–-])\u2018(?=(?:\p{L}{1,6})?(?:[\s\u201d)\].,!?;:…—~-]|$))/gu, '$1\u2019')
-    // Halihazırda eşleşmiş ‘…’ iç alıntılarını (Türkçe çekim ekleriyle birlikte) koru
-    .replace(/\u2018([^\u2018\u2019\n]{1,280})\u2019/gu, `${OPEN_TOK}$1${CLOSE_TOK}`)
-    // Kelime sınırındaki düz '...' veya düzleştirilmiş ’...’ tek tırnaklı iç alıntıları kıvrık ‘…’ çiftine çevir
-    .replace(
-      /(^|[\s\u201c(\[{…—~])['\u2019](?!(?:cause|em|kay|til|bout|tis|twas|scuse)\b)([^'\u2018\u2019\n]{1,140}?)['\u2019](?=(?:\p{L}{1,6})?(?:[\s\u201d)\].,!?;:…—~-]|$))/gimu,
-      `$1${OPEN_TOK}$2${CLOSE_TOK}`
-    );
-  s = s
+    // Dönem/on yıl kısaltmaları (’90’larda, '90s) ve İngilizce kesmeler (’Sup, ’cause, ol’, Jack-o’-) sağ kesme olarak korunur
+    .replace(LEADING_DECADE_RE, `$1${APOS_TOK}`)
+    .replace(LEADING_CONTRACTION_RE, `$1${APOS_TOK}`)
+    .replace(TRAILING_CONTRACTION_RE, `$1${APOS_TOK}`)
+    .replace(/(jack-o)['\u2018\u2019\u02bc`](?=-)/giu, `$1${APOS_TOK}`);
+
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+
+    if (ch === '\u2018' || ch === "'" || ch === '\u2019') {
+      const prev = i > 0 ? s[i - 1] : '';
+      const next = i + 1 < s.length ? s[i + 1] : '';
+      const allowRightAsOpen = ch === '\u2019' && (!prev || /[\s\u201c"(\[{…—–~]/u.test(prev));
+      if ((ch === '\u2018' || ch === "'" || allowRightAsOpen) && canOpenSingleQuote(prev, next)) {
+        const closeIdx = findSingleQuoteClose(s, i);
+        if (closeIdx !== -1) {
+          out += OPEN_TOK + s.slice(i + 1, closeIdx) + CLOSE_TOK;
+          i = closeIdx;
+          continue;
+        }
+      }
+      // Yanlış basılmış "Bu,’Yedi Gizem’" veya "demek’sevimli’" açılışlarını kurtar (önceki açık ‘ kapandıktan sonra)
+      if ((ch === '\u2019' || ch === "'") && prev && next && /[\p{L}]/u.test(next)) {
+        if (/[,:;]/u.test(prev)) {
+          const closeIdx = findSingleQuoteClose(s, i);
+          if (closeIdx !== -1 && !isWordChar(s[closeIdx + 1] || '')) {
+            out += ' ' + OPEN_TOK + s.slice(i + 1, closeIdx) + CLOSE_TOK;
+            i = closeIdx;
+            continue;
+          }
+        }
+      }
+      // Yanlış basılmış "sadece’ Bu...’" açılışını kurtar
+      if ((ch === '\u2019' || ch === "'") && isWordChar(prev) && next === ' ' && /[\p{Lu}]/u.test(s[i + 2] || '')) {
+        const closeIdx = findSingleQuoteClose(s, i + 1);
+        if (closeIdx !== -1 && !isWordChar(s[closeIdx + 1] || '')) {
+          out += ' ' + OPEN_TOK + s.slice(i + 2, closeIdx) + CLOSE_TOK;
+          i = closeIdx;
+          continue;
+        }
+      }
+    }
+
+    out += ch;
+  }
+
+  return out
     .replace(/['\u2018\u02bc`]/g, '\u2019')
+    .replaceAll(APOS_TOK, '\u2019')
     .replaceAll(OPEN_TOK, '\u2018')
     .replaceAll(CLOSE_TOK, '\u2019');
-  return s;
 }
 
-function balanceCurlyQuotes(text) {
+function balanceCurlyQuotes(text, opts = {}) {
   let t = preservePairedSingleQuotes(text)
     .replace(/[\u201e\u00ab]/g, '\u201c')
     .replace(/\u00bb/g, '\u201d');
@@ -77,6 +187,9 @@ function balanceCurlyQuotes(text) {
   const closeCount = (t.match(/\u201d/g) || []).length;
 
   if (!hasStraightDouble && openCount === closeCount) {
+    return t;
+  }
+  if (!hasStraightDouble && opts.preserveSplitQuote && Math.abs(openCount - closeCount) === 1) {
     return t;
   }
 
@@ -89,13 +202,13 @@ function balanceCurlyQuotes(text) {
   });
 
   // Tek sayıda çift tırnak kaldıysa paragraf sonunda kapat
-  if (!open) {
+  if (!open && !opts.preserveSplitQuote) {
     t = t.trimEnd() + '\u201d';
   }
   return t;
 }
 
-function polish(text, glossary = loadGlossary()) {
+function polish(text, glossary = loadGlossary(), opts = {}) {
   let t = String(text || '');
 
   // 1) isim / terim tutarlılığı (kelime sınırlarıyla)
@@ -131,7 +244,7 @@ function polish(text, glossary = loadGlossary()) {
     .replace(/\s+\)/g, ')')
     .trim();
 
-  t = balanceCurlyQuotes(t);
+  t = balanceCurlyQuotes(t, opts);
   return t.trim();
 }
 
@@ -153,6 +266,15 @@ if (require.main === module) {
     process.exit(1);
   }
 
+  if (!volCfg.bilingualFile || !fs.existsSync(volCfg.bilingualFile)) {
+    console.log(
+      `Cilt ${volCfg.key} | iki dilli ara dosya yok (${volCfg.bilingualRel || 'bilingual.json'}) — birleştirme adımı atlandı.`
+    );
+    process.exit(0);
+  }
+
+  const { KNOWN_PAGE_SPLIT_QUOTES } = require('./qc/cli');
+  const knownSplit = (KNOWN_PAGE_SPLIT_QUOTES && KNOWN_PAGE_SPLIT_QUOTES[volCfg.key]) || new Set();
   const data = JSON.parse(fs.readFileSync(volCfg.bilingualFile, 'utf8'));
   const glossary = loadGlossary();
   const out = {};
@@ -161,7 +283,7 @@ if (require.main === module) {
 
   for (const [page, paras] of Object.entries(data)) {
     if (!Array.isArray(paras)) continue;
-    out[page] = paras.map((p) => {
+    out[page] = paras.map((p, idx) => {
       const d = (p && p.d) || '';
       const g = (p && p.g) || '';
       let chosen = d;
@@ -169,11 +291,25 @@ if (require.main === module) {
       else if (g && preferGoogle(d, g)) chosen = g;
       if (chosen === d && d) pickedD++;
       else if (chosen === g && g) pickedG++;
-      return polish(chosen, glossary);
+      return polish(chosen, glossary, { preserveSplitQuote: knownSplit.has(`${page}.${idx}`) });
     });
   }
 
-  fs.writeFileSync(volCfg.finalFile, JSON.stringify(out));
+  fs.writeFileSync(volCfg.finalFile, JSON.stringify(out, null, 2) + '\n');
+  const qualityOverrideFile = path.join(ROOT, 'data', 'quality', `v${volCfg.key}.json`);
+  if (fs.existsSync(qualityOverrideFile)) {
+    const qualityOverrides = JSON.parse(fs.readFileSync(qualityOverrideFile, 'utf8'));
+    let qDirty = false;
+    for (const qKey of Object.keys(qualityOverrides)) {
+      if (Object.prototype.hasOwnProperty.call(out, qKey) && JSON.stringify(qualityOverrides[qKey]) !== JSON.stringify(out[qKey])) {
+        qualityOverrides[qKey] = [...out[qKey]];
+        qDirty = true;
+      }
+    }
+    if (qDirty) {
+      fs.writeFileSync(qualityOverrideFile, JSON.stringify(qualityOverrides, null, 2) + '\n');
+    }
+  }
   const total = Object.values(out).reduce((a, b) => a + b.length, 0);
   console.log(`Cilt ${volCfg.key} | paragraf: ${total} | DeepL: ${pickedD} | Google: ${pickedG} | dosya: ${volCfg.finalRel}`);
 }

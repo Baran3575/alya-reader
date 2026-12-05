@@ -11,7 +11,7 @@ const LEAKED_FOOTNOTE_RE = /(?:^\s*\[\d+\]\s*:|\s\[\d+\]\s*:\s+\S)/u;
 function isOcrGarbleParagraph(text) {
   const ln = String(text || '').trim();
   if (!ln) return false;
-  if (ln === '⋆⋅☆⋅⋆' || ln === '◇' || ln === '* * *') return false;
+  if (/^(?:⋆⋅☆⋅⋆|◇+|\*(?:\s*\*){2,})$/u.test(ln)) return false;
   if (/^\s*ÇN\s*:/u.test(ln)) return false;
   if (/^(?:HEMERE|HMERE)\s+TIS\s+S+/i.test(ln) || /^MMLC\s+S+/i.test(ln) || /^v1\s+Ar\s+l\s+O-p/i.test(ln)) {
     return true;

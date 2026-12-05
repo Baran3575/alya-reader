@@ -11,6 +11,7 @@ const { polish, balanceCurlyQuotes, preservePairedSingleQuotes, loadGlossary } =
 const { naturalize, notes } = require('./naturalize');
 const { score } = require('./qc/quality');
 const { scorePage, trText } = require('./qc/fidelity');
+const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph } = require('./qc/en_ads');
 const { ensureDir } = require('./ingest/lib/cache');
 
 const CACHE_DIR = path.join(ROOT, '.cache', 'translate');
@@ -164,44 +165,118 @@ function refineLiteraryTurkish(rawText, glossary = {}, { preserveOddQuotes = fal
   return t;
 }
 
+const SCENE_DIVIDER_LINE_RE = /^(?:⋆⋅☆⋅⋆|◇+|\*(?:\s*\*){2,})$/u;
+
+function isSceneDividerText(text) {
+  return SCENE_DIVIDER_LINE_RE.test(String(text || '').trim());
+}
+
+function updateSegmentDelimiterState(line, state) {
+  const s = String(line || '');
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '(') state.paren++;
+    else if (ch === ')') state.paren = Math.max(0, state.paren - 1);
+    else if (ch === '{' || ch === '【') state.brace++;
+    else if (ch === '}' || ch === '】') state.brace = Math.max(0, state.brace - 1);
+    else if (ch === '\u201c') state.curlyQuote++;
+    else if (ch === '\u201d') state.curlyQuote = Math.max(0, state.curlyQuote - 1);
+    else if (ch === '"') {
+      if (state.straightQuote > 0) {
+        state.straightQuote = 0;
+      } else {
+        const prev = i > 0 ? s[i - 1] : '';
+        const next = i + 1 < s.length ? s[i + 1] : '';
+        if ((!prev || /[\s(\[{—–-]/u.test(prev)) && next && !/\s/u.test(next)) {
+          state.straightQuote = 1;
+        }
+      }
+    }
+  }
+}
+
 /**
- * server.js ile birebir uyumlu kaynak paragraf çıkarıcı:
- * source.json içindeki her sayfanın satırlarını anlamlı paragraflara ayırır.
+ * Durumlu (stateful) kaynak paragraf çıkarıcı:
+ * 1) Önce \n\n segmentlerini ayırır ve her segmentin içinde satır birleştirme kurallarını çalıştırır.
+ * 2) Tek başına duran veya satıra yapışmış ⋆⋅☆⋅⋆ / ◇+ sahne ayraçlarını ayrı girdi olarak çıkarır.
+ * 3) Açık (...), “...” / "..." ve {...} derinliğini takip ederek sarmalanmış ... / … satırlarının
+ *    iç monologları veya konuşmaları bölmesini engeller.
  */
 function extractSourceParagraphs(pageText) {
   const raw = String(pageText || '').replace(/\r/g, '').trim();
   if (!raw) return [];
 
-  // Eğer metin \n\n ile ayrılmış temiz paragraflardan oluşuyorsa (EPUB / SecreFTLs / V9.5)
-  if (raw.includes('\n\n')) {
-    return raw
-      .split(/\n{2,}/)
-      .map((p) => p.replace(/\s+/g, ' ').trim())
+  const endPunct = /[.!?"”’…)~}]$/u;
+  const blocks = [];
+  const segments = raw.split(/\n{2,}/);
+
+  for (const seg of segments) {
+    const expandedSeg = seg.replace(/(⋆⋅☆⋅⋆|◇{2,})/gu, '\n$1\n');
+    const lines = expandedSeg
+      .split('\n')
+      .map((s) => s.trim())
       .filter(Boolean);
+    if (!lines.length) continue;
+
+    let cur = [];
+    const state = { paren: 0, brace: 0, curlyQuote: 0, straightQuote: 0 };
+    const resetState = () => {
+      state.paren = 0;
+      state.brace = 0;
+      state.curlyQuote = 0;
+      state.straightQuote = 0;
+    };
+
+    for (const ln of lines) {
+      if (isSceneDividerText(ln)) {
+        if (cur.length) {
+          blocks.push(cur.join(' '));
+          cur = [];
+        }
+        resetState();
+        blocks.push(ln);
+        continue;
+      }
+
+      if (cur.length) {
+        const prev = cur[cur.length - 1];
+        const prevEnds = endPunct.test(prev);
+        const hasOpenDelim =
+          state.paren > 0 || state.brace > 0 || state.curlyQuote > 0 || state.straightQuote > 0;
+
+        if (hasOpenDelim) {
+          // Yalnızca önceki satır cümle sonu noktalamasıyla bitmişken (kapanış tırnağı unutulmuş OCR satırı gibi)
+          // yeni bir dış konuşma veya monolog başlıyorsa böl; aksi hâlde sarmalanmış ... / … satırlarını birleştir
+          const startsFreshOuterBlock =
+            /[.!?…]$/u.test(prev) &&
+            state.paren === 0 &&
+            state.brace === 0 &&
+            /^(?:[\u201c"]|(?:\(|\{)(?!\.{2,}|…))/u.test(ln);
+          if (startsFreshOuterBlock) {
+            blocks.push(cur.join(' '));
+            cur = [];
+            resetState();
+          }
+        } else {
+          const newDialogue = /^(?:["“‘'{—]|\.{2,}|…)/u.test(ln);
+          const shortPrev = prev.length < 52 && prevEnds;
+          if (prevEnds && (newDialogue || shortPrev)) {
+            blocks.push(cur.join(' '));
+            cur = [];
+            resetState();
+          }
+        }
+      }
+
+      cur.push(ln);
+      updateSegmentDelimiterState(ln, state);
+    }
+
+    if (cur.length) {
+      blocks.push(cur.join(' '));
+    }
   }
 
-  // FlipHTML5 satır bazlı akış için paragraf birleştirici
-  const lines = raw
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const blocks = [];
-  let cur = [];
-  const endPunct = /[.!?"”’…)~}]$/;
-  for (const ln of lines) {
-    if (cur.length) {
-      const prev = cur[cur.length - 1];
-      const prevEnds = endPunct.test(prev);
-      const newDialogue = /^(?:["“‘'{—]|\.{2,}|…|⋆⋅☆⋅⋆|◇)/u.test(ln);
-      const shortPrev = prev.length < 52 && prevEnds;
-      if (prevEnds && (newDialogue || shortPrev)) {
-        blocks.push(cur.join(' '));
-        cur = [];
-      }
-    }
-    cur.push(ln);
-  }
-  if (cur.length) blocks.push(cur.join(' '));
   return blocks.map((b) => b.replace(/\s+/g, ' ').trim()).filter(Boolean);
 }
 
@@ -636,31 +711,67 @@ const ALIGN_PROPER_NAMES = [
   'Kyotarou', 'Sarashina', 'Miyamae', 'Kimishima', 'Elena', 'Hikaru', 'Takeshi',
 ];
 
+const SOURCE_PAGE_WATERMARK_RE =
+  /(?:^(?:About\s+the\s+Translators|Fan\s+Translator['’]?s?\s+Note|Çevirmen\s+Hakkında|Hayran\s+Çevirmen\p{L}*\s+Notu)(?!\p{L})|TLed\s+and\s+Edited\s+by\s*:\s*NaCl|I['’]m\s+NaCl,\s+one\s+of\s+the\s+fan\s+translators|ben\s+NaCl|Translation\s*,\s*(?:EPUB|PDF)\s*:\s*NaCl|solely\s+non-profit|do\s+not\s+reupload|reprint\s+or\s+resell|ad-link\s+shorteners|other\s+series\s+we\s+fan\s+translate|fandom\s+discord|join\s+our\s+discord|victim\s+mentality\s+bullshit|emulate\s+the\s+attitude\s+and\s+personality\s+of\s+this\s+chapter|bölümün\s+anlatıcısının\s+tavrını\s+ve\s+kişiliğini\s+taklit|KADOKAWA\s+CORPORATION|All\s+rights\s+reserved)/imu;
+
+const SOURCE_LINE_WATERMARK_RE =
+  /(?:^\s*\[\d+\]\s*:|(?<!\p{L})(?:TN|T\/N|TL\s*Note)\s*:|jnovels|oceanofpdf|justlightnovels)/iu;
+
+const SOURCE_OCR_DIVIDER_RE =
+  /^(?:\{?\d*\s*)?(?:wh\s*ok|we\s*ok|wr\s*ok|wt\s*wk|wf\s*k|wT\s*k|aw\s*Sek|wae\s*ponnn|WTk|Vay\s+ponnn)(?:\s+\d+\)?)?$/iu;
+
+function isCleanableSourceGarble(text) {
+  const ln = String(text || '').trim();
+  if (!ln) return true;
+  if (isSceneDividerText(ln)) return false;
+  if (/^(?:Page\s+)?\d{1,3}$/iu.test(ln)) return true;
+  if (/^[,;:.~*\-—–_\\/|()[\]{}@£™®©0-9\s]+$/u.test(ln) && !/^(?:\.{3}|…)$/u.test(ln)) return true;
+  if (/^(?:1\s+enel™?|ies\s+ato!|cases\s*;|i\)|on\s+ee|1S|ay\s+88|88\s+ay|nM|2a|2P|I\s+y|‘\s*e\s+I\s+laws\s+S)$/iu.test(ln)) {
+    return true;
+  }
+  return isOcrGarbleParagraph(ln);
+}
+
 function extractCleanSourceParagraphs(rawPageText) {
-  const cleanedLines = String(rawPageText || '')
-    .replace(/\r/g, '')
+  const raw = String(rawPageText || '').replace(/\r/g, '').trim();
+  if (!raw) return [];
+  if (SOURCE_PAGE_WATERMARK_RE.test(raw)) return [];
+
+  const cleanedLines = raw
     .replace(/Page\s+\d+\s*Goldenagato[^\n]*/giu, '')
     .replace(/Goldenagato\s*\|\s*mp4directs\s*\.\s*com/giu, '')
     .replace(/\(\s*(?:TN|T\/N|TL\s*note|Translator['’]?s?\s*note)\s*:[\s\S]*?\)/giu, '')
+    .replace(/\s*\[\d+\]\s*:\s+[^\n]+$/gmu, '')
     .split('\n')
-    .filter((ln) => {
+    .map((ln) => {
       const s = ln.trim();
-      if (!s) return true;
-      if (/^\[\d+\]\s*:/.test(s) || /^(?:TN|T\/N|TL\s*Note)\s*:/iu.test(s)) return false;
-      if (/^(?:Page\s+)?\d{1,3}$/iu.test(s)) return false;
-      return true;
+      if (!s) return '';
+      if (SOURCE_OCR_DIVIDER_RE.test(s)) return '⋆⋅☆⋅⋆';
+      if (AD_RE.test(s) || LEAKED_FOOTNOTE_RE.test(s) || SOURCE_LINE_WATERMARK_RE.test(s)) return '';
+      if (isCleanableSourceGarble(s)) return '';
+      return ln;
     })
     .join('\n');
-  return extractSourceParagraphs(cleanedLines);
+
+  return extractSourceParagraphs(cleanedLines)
+    .map((p) => {
+      const cleanP = p.replace(/(?<!^)\[\d+\](?!\s*:)/gu, '').replace(/\s+/g, ' ').trim();
+      if (!cleanP) return '';
+      if (SOURCE_OCR_DIVIDER_RE.test(cleanP)) return '⋆⋅☆⋅⋆';
+      if (AD_RE.test(cleanP) || LEAKED_FOOTNOTE_RE.test(cleanP) || SOURCE_LINE_WATERMARK_RE.test(cleanP)) return '';
+      if (isCleanableSourceGarble(cleanP)) return '';
+      return cleanP;
+    })
+    .filter(Boolean);
 }
 
 function paragraphAnchorFeatures(text) {
   const s = String(text || '').trim();
   const quotes = (s.match(/[\u201c"]/gu) || []).length;
-  const singleQuotes = (s.match(/\u2018[^\u2018\u2019\n]{1,280}\u2019/gu) || []).length;
+  const singleQuotes = (s.match(/\u2018[^\u2018\n]{1,280}\u2019/gu) || []).length;
   const whispers = (s.match(/\{[^}]+\}|【[^】]+】/gu) || []).length;
   const ellipsisStart = /^(?:\.{2,}|…)(?!\s*[”"])/.test(s);
-  const divider = s === '⋆⋅☆⋅⋆' || s === '◇' || s === '* * *';
+  const divider = isSceneDividerText(s);
   const wordCount = s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   const names = ALIGN_PROPER_NAMES.filter((n) => new RegExp(`(?<!\\p{L})${n}`, 'u').test(s));
   const nums = [...new Set(s.match(/(?<!\p{N})\d{1,4}(?!\p{N})/gu) || [])];
@@ -705,23 +816,137 @@ function pairSimilarityScore(enFeat, trFeat) {
   return sc;
 }
 
+function extractStoryParagraphsOnly(paras) {
+  return (Array.isArray(paras) ? paras : []).filter((t) => !/^\s*ÇN\s*:/u.test(String(t || '')));
+}
+
+function hasUnbalancedOuterQuotes(text) {
+  const s = String(text || '');
+  const curly = (s.match(/[\u201c\u201d]/gu) || []).length;
+  if (curly > 0) return curly % 2 === 1;
+  const straight = (s.match(/"/gu) || []).length;
+  return straight % 2 === 1;
+}
+
+function isEnSentenceSplitAcrossBoundary(enLeft, enRight) {
+  const left = String(enLeft || '').trim();
+  const right = String(enRight || '').trim();
+  if (!right) return false;
+  if (/^[a-z,;:)\]}]/u.test(right)) return true;
+  if (hasUnbalancedOuterQuotes(right) && !/^[\u201c"]/u.test(right)) return true;
+  if (left && /,\s*[\u201d"’)]?$/u.test(left)) return true;
+  if (left && !/[.!?…”"’)}\*⋆◇]$/u.test(left)) return true;
+  if (left && hasUnbalancedOuterQuotes(left)) return true;
+  return false;
+}
+
+function isCoveredByPrevStoryTail(enHead, prevStoryTail, prevEnTail = '', curStoryHead = '') {
+  const head = String(enHead || '').trim();
+  const prevTr = String(prevStoryTail || '').trim();
+  const curTr = String(curStoryHead || '').trim();
+  if (!head || !prevTr || isSceneDividerText(head)) return false;
+
+  // Mevcut sayfanın ilk hikâye paragrafı zaten üç nokta veya küçük harfle devam parçası taşıyorsa, bu sayfada çevrilmiştir.
+  if (curTr && /^(?:\.{2,}|…|[\p{Ll}])/u.test(curTr)) return false;
+
+  const headFeat = paragraphAnchorFeatures(head);
+  const prevTrFeat = paragraphAnchorFeatures(prevTr);
+  const prevEn = String(prevEnTail || '').trim();
+  const splitAcross = isEnSentenceSplitAcrossBoundary(prevEn, head);
+  const prevEndsCleanly = /[.!?…”’)~}]$/u.test(prevTr) && !/(?:\.{2,}|…)$/u.test(prevTr);
+
+  if (splitAcross) {
+    if (!prevEndsCleanly) return false;
+    if (prevEn) {
+      const prevEnFeat = paragraphAnchorFeatures(prevEn);
+      const combinedWords = prevEnFeat.wordCount + headFeat.wordCount;
+      if (prevTrFeat.wordCount >= Math.max(3, Math.floor(combinedWords * 0.42))) {
+        return true;
+      }
+    } else if (prevTrFeat.wordCount >= Math.max(4, Math.floor(headFeat.wordCount * 0.55))) {
+      return true;
+    }
+    return false;
+  }
+
+  // Kaynakta önceki sayfa sonu biliniyorsa ve cümle bölünmemişse, yalnızca aynı kaynak cümlesi tekrarlandığında kapsanmış say
+  if (prevEn) {
+    const normHead = head.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const normPrev = prevEn.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    return Boolean(normHead && normPrev && (normPrev.includes(normHead) || normHead.includes(normPrev)));
+  }
+
+  // prevEn verilmemiş sentetik çağrılarda çapa benzerliğiyle kontrol et
+  if (!prevEndsCleanly) return false;
+  const sim = pairSimilarityScore(headFeat, prevTrFeat);
+  if (sim >= 3.8 && prevTrFeat.wordCount >= Math.max(4, Math.floor(headFeat.wordCount * 0.6))) {
+    return true;
+  }
+  return false;
+}
+
+function isCoveredByNextStoryHead(enTail, nextStoryHead, nextEnHead = '') {
+  const tail = String(enTail || '').trim();
+  const nextTr = String(nextStoryHead || '').trim();
+  if (!tail || !nextTr || isSceneDividerText(tail)) return false;
+
+  const tailFeat = paragraphAnchorFeatures(tail);
+  const nextTrFeat = paragraphAnchorFeatures(nextTr);
+  const splitAcross = isEnSentenceSplitAcrossBoundary(tail, nextEnHead);
+
+  if (splitAcross && /^(?:\.{2,}|…|[\p{Ll}])/u.test(nextTr)) {
+    return true;
+  }
+  const sim = pairSimilarityScore(tailFeat, nextTrFeat);
+  if (sim >= 3.2 && nextTrFeat.wordCount >= Math.max(3, Math.floor(tailFeat.wordCount * 0.5))) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Kaynak EN paragrafları ile mevcut TR hikâye paragraflarını monotonik DP ile hizalar;
- * atlanmış (1:0) konuşma/üç nokta/düzyazı paragraflarını ve ekleme konumlarını döndürür.
+ * komşu sayfa hikâye kuyruğu/başını (ÇN: notlarını yok sayarak) denetleyip
+ * sayfa geçişlerinde zaten karşılanmış cümle parçalarını tekrar eklemez.
  */
-function alignParagraphsOnPage(enParas, trStoryParas) {
+function alignParagraphsOnPage(enParas, trStoryParas, neighborCtx = {}) {
   const m = enParas.length;
-  const n = trStoryParas.length;
-  if (m === 0) return { pairs: [], omitted: [] };
+  const cleanStoryTr = extractStoryParagraphsOnly(trStoryParas);
+  const n = cleanStoryTr.length;
+  if (m === 0) return { pairs: [], omitted: [], coveredByPrev: [], coveredByNext: [] };
+
+  const prevStory = extractStoryParagraphsOnly(neighborCtx.prevTrParas);
+  const nextStory = extractStoryParagraphsOnly(neighborCtx.nextTrParas);
+  const prevStoryTail = prevStory.length ? prevStory[prevStory.length - 1] : '';
+  const nextStoryHead = nextStory.length ? nextStory[0] : '';
+  const prevEnParas = Array.isArray(neighborCtx.prevEnParas)
+    ? neighborCtx.prevEnParas
+    : neighborCtx.prevEnRawText
+      ? extractCleanSourceParagraphs(neighborCtx.prevEnRawText)
+      : [];
+  const nextEnParas = Array.isArray(neighborCtx.nextEnParas)
+    ? neighborCtx.nextEnParas
+    : neighborCtx.nextEnRawText
+      ? extractCleanSourceParagraphs(neighborCtx.nextEnRawText)
+      : [];
+  const prevEnTail = prevEnParas.length ? prevEnParas[prevEnParas.length - 1] : '';
+  const nextEnHead = nextEnParas.length ? nextEnParas[0] : '';
+
   if (n === 0) {
-    return {
-      pairs: [],
-      omitted: enParas.map((enText, idx) => ({ enIndex: idx, enText, insertAtTrIndex: 0 })),
-    };
+    const rawOmitted = enParas.map((enText, idx) => ({ enIndex: idx, enText, insertAtTrIndex: 0 }));
+    const coveredByPrev = [];
+    const filtered = rawOmitted.filter((om) => {
+      if (om.enIndex === 0 && isCoveredByPrevStoryTail(om.enText, prevStoryTail, prevEnTail)) {
+        coveredByPrev.push(om);
+        return false;
+      }
+      return true;
+    });
+    return { pairs: [], omitted: filtered, coveredByPrev, coveredByNext: [] };
   }
 
   const enF = enParas.map(paragraphAnchorFeatures);
-  const trF = trStoryParas.map(paragraphAnchorFeatures);
+  const trF = cleanStoryTr.map(paragraphAnchorFeatures);
 
   const SKIP_EN_PENALTY = -2.1;
   const SKIP_TR_PENALTY = -2.4;
@@ -750,7 +975,7 @@ function alignParagraphsOnPage(enParas, trStoryParas) {
         }
       }
       if (i < m && j + 1 < n) {
-        const mergedTr = paragraphAnchorFeatures(trStoryParas[j] + ' ' + trStoryParas[j + 1]);
+        const mergedTr = paragraphAnchorFeatures(cleanStoryTr[j] + ' ' + cleanStoryTr[j + 1]);
         const s12 = cur + pairSimilarityScore(enF[i], mergedTr) - 0.25;
         if (s12 > dp[i + 1][j + 2]) {
           dp[i + 1][j + 2] = s12;
@@ -788,10 +1013,10 @@ function alignParagraphsOnPage(enParas, trStoryParas) {
   steps.reverse();
 
   const pairs = [];
-  const omitted = [];
+  const rawOmitted = [];
   for (const st of steps) {
     if (st.di > 0 && st.dj === 0) {
-      omitted.push({
+      rawOmitted.push({
         enIndex: st.i,
         enText: enParas[st.i],
         insertAtTrIndex: st.j,
@@ -804,14 +1029,50 @@ function alignParagraphsOnPage(enParas, trStoryParas) {
     }
   }
 
-  return { pairs, omitted };
+  const coveredByPrev = [];
+  const coveredByNext = [];
+  const omitted = rawOmitted.filter((om) => {
+    if (om.enIndex === 0 && om.insertAtTrIndex === 0 && isCoveredByPrevStoryTail(om.enText, prevStoryTail, prevEnTail)) {
+      coveredByPrev.push(om);
+      return false;
+    }
+    if (
+      om.enIndex === m - 1 &&
+      om.insertAtTrIndex === n &&
+      isCoveredByNextStoryHead(om.enText, nextStoryHead, nextEnHead)
+    ) {
+      coveredByNext.push(om);
+      return false;
+    }
+    return true;
+  });
+
+  return { pairs, omitted, coveredByPrev, coveredByNext };
 }
 
-function isTruncatedEndingParagraph(enLast, trLast) {
+function isTruncatedEndingParagraph(enLast, trLast, neighborCtx = {}) {
   const trS = String(trLast || '').trim();
   const enS = String(enLast || '').trim();
   if (!trS || !enS) return false;
-  if (trS === '⋆⋅☆⋅⋆' || trS === '◇' || /^\s*ÇN\s*:/u.test(trS)) return false;
+  if (isSceneDividerText(trS) || /^\s*ÇN\s*:/u.test(trS)) return false;
+
+  // Sağlam ", o kadar." / "O kadar." cümle sonunu yanlış pozitiften muaf tut
+  if (/(?:,\s*|^)o\s+kadar\.$/iu.test(trS)) return false;
+
+  const nextStory = extractStoryParagraphsOnly(neighborCtx.nextTrParas);
+  const nextStoryHead = nextStory.length ? nextStory[0] : String(neighborCtx.nextStoryHead || '').trim();
+  const nextEnHead = String(neighborCtx.nextEnHead || '').trim();
+
+  // Sonraki sayfaya sarkan ve orada devam ettirilen cümleleri (ör. virgül veya üç noktayla bağlananlar) kesik sayma
+  if (
+    nextStoryHead &&
+    (/[,—–…]$/u.test(trS) || !/[.!?…”"’)~}\*⋆◇:]$/u.test(trS)) &&
+    (isEnSentenceSplitAcrossBoundary(enS, nextEnHead) || /^(?:\.{2,}|…|[\p{Ll}])/u.test(nextStoryHead))
+  ) {
+    if (!/\s+(?:elini|yüzünü|başını|gözlerini|sesini|kolunu|hiç)\.$/u.test(trS)) {
+      return false;
+    }
+  }
 
   const tailClause = trS.split(/[,;—–]\s*/).pop() || trS;
   // Yarım kalmış nesne/edat ile noktalanmış cümle sonu (ör. "..., Masachika elini.")
@@ -827,33 +1088,66 @@ function isTruncatedEndingParagraph(enLast, trLast) {
   if (/\s+(?:o\s+yüzden|bu\s+yüzden|çünkü|ama|fakat|yani|ve)[”"]$/iu.test(trS) && !/[.!?…—][”"]$/u.test(enS)) {
     return true;
   }
-  // Kaynak cümle sonu noktalaması taşırken TR paragrafının noktalamasız bitmesi
-  if (/[.!?…”"’}\*]$/u.test(enS) && !/[.!?…”"’—~}\*⋆◇:]$/u.test(trS)) {
+  // Kaynak cümle sonu noktalaması taşırken TR paragrafının noktalamasız bitmesi; (...) monolog kapanışı ")" geçerli terminaldir
+  if (/[.!?…”"’)}\*]$/u.test(enS) && !/[.!?…”"’)—~}\*⋆◇:]$/u.test(trS)) {
     return true;
   }
   return false;
 }
 
-function detectPageAlignmentIssues(enRawText, trParas) {
+function detectPageAlignmentIssues(enRawText, trParas, neighborCtx = {}) {
   const cleanEnParas = extractCleanSourceParagraphs(enRawText);
   const list = Array.isArray(trParas) ? trParas : [];
-  const storyTr = list.filter((t) => !/^\s*ÇN\s*:/u.test(String(t || '')));
+  const storyTr = extractStoryParagraphsOnly(list);
   if (!cleanEnParas.length) {
-    return { cleanEnParas, omitted: [], truncatedEnding: false, fidelity: null };
+    return {
+      cleanEnParas,
+      omitted: [],
+      coveredByPrev: [],
+      coveredByNext: [],
+      truncatedEnding: false,
+      fidelity: null,
+    };
   }
 
-  const fidelity = scorePage(enRawText, trText(list));
+  const prevEnParas = Array.isArray(neighborCtx.prevEnParas)
+    ? neighborCtx.prevEnParas
+    : neighborCtx.prevEnRawText
+      ? extractCleanSourceParagraphs(neighborCtx.prevEnRawText)
+      : [];
+  const nextEnParas = Array.isArray(neighborCtx.nextEnParas)
+    ? neighborCtx.nextEnParas
+    : neighborCtx.nextEnRawText
+      ? extractCleanSourceParagraphs(neighborCtx.nextEnRawText)
+      : [];
+  const enrichedNeighborCtx = {
+    ...neighborCtx,
+    prevEnParas,
+    nextEnParas,
+    nextEnHead: nextEnParas[0] || neighborCtx.nextEnHead || '',
+  };
+
+  const cleanedEnJoined = cleanEnParas.join('\n\n');
+  const fidelity = scorePage(cleanedEnJoined, trText(list));
   const enEllipsisCount = cleanEnParas.filter((p) => /^(?:\.{2,}|…)(?!\s*[”"])/.test(p)).length;
   const trEllipsisCount = storyTr.filter((p) => /^(?:\.{2,}|…)(?!\s*[”"])/.test(p)).length;
-  const alignment = alignParagraphsOnPage(cleanEnParas, storyTr);
+  const alignment = alignParagraphsOnPage(cleanEnParas, storyTr, enrichedNeighborCtx);
 
-  const hasQuoteDeficit = fidelity.enDlg > fidelity.trDlg;
+  const absorbedQuotePairs = alignment.coveredByPrev.reduce(
+    (acc, om) => acc + Math.ceil(paragraphAnchorFeatures(om.enText).quotes / 2),
+    0
+  );
+  const hasQuoteDeficit = Math.max(0, fidelity.enDlg - absorbedQuotePairs) > fidelity.trDlg;
   const hasRatioDeficit = fidelity.ratio !== null && fidelity.ratio < 0.65;
   const hasEllipsisDrop = enEllipsisCount > trEllipsisCount;
   const truncatedEnding =
     cleanEnParas.length > 0 &&
     storyTr.length > 0 &&
-    isTruncatedEndingParagraph(cleanEnParas[cleanEnParas.length - 1], storyTr[storyTr.length - 1]);
+    isTruncatedEndingParagraph(
+      cleanEnParas[cleanEnParas.length - 1],
+      storyTr[storyTr.length - 1],
+      enrichedNeighborCtx
+    );
 
   // Yalnızca gerçek yapısal açık (eksik tırnak, eksik üç nokta paragrafı, düşük kelime oranı veya net çok kelimeli paragraf düşüşü) varsa raporla
   const confirmedOmitted = alignment.omitted.filter((om) => {
@@ -870,6 +1164,8 @@ function detectPageAlignmentIssues(enRawText, trParas) {
   return {
     cleanEnParas,
     omitted: confirmedOmitted,
+    coveredByPrev: alignment.coveredByPrev,
+    coveredByNext: alignment.coveredByNext,
     truncatedEnding,
     hasQuoteDeficit,
     hasRatioDeficit,
@@ -879,8 +1175,74 @@ function detectPageAlignmentIssues(enRawText, trParas) {
 }
 
 /**
+ * data/quality/v*.json el düzeltmelerini ve (varsa) bilingual.json dosyasını
+ * güncellenen finalData sayfalarıyla eşzamanlı tutar.
+ */
+function syncVolumePersistence(volCfg, finalData, touchedPageKeys = null) {
+  if (!volCfg || !finalData) return { syncedQualityPages: 0, syncedBilingualPages: 0 };
+  const touchedSet = touchedPageKeys ? new Set([...touchedPageKeys].map(String)) : null;
+  let syncedQualityPages = 0;
+  let syncedBilingualPages = 0;
+
+  const qualityOverrideFile = path.join(ROOT, 'data', 'quality', `v${volCfg.key}.json`);
+  if (fs.existsSync(qualityOverrideFile)) {
+    const qualityOverrides = JSON.parse(fs.readFileSync(qualityOverrideFile, 'utf8'));
+    let qDirty = false;
+    for (const qKey of Object.keys(qualityOverrides)) {
+      if (!Object.prototype.hasOwnProperty.call(finalData, qKey)) {
+        delete qualityOverrides[qKey];
+        qDirty = true;
+        syncedQualityPages++;
+        continue;
+      }
+      if (touchedSet && !touchedSet.has(qKey)) continue;
+      if (JSON.stringify(qualityOverrides[qKey]) !== JSON.stringify(finalData[qKey])) {
+        qualityOverrides[qKey] = [...finalData[qKey]];
+        qDirty = true;
+        syncedQualityPages++;
+      }
+    }
+    if (qDirty) {
+      fs.writeFileSync(qualityOverrideFile, JSON.stringify(qualityOverrides, null, 2) + '\n');
+    }
+  }
+
+  if (volCfg.bilingualFile && fs.existsSync(volCfg.bilingualFile)) {
+    const bilingualData = JSON.parse(fs.readFileSync(volCfg.bilingualFile, 'utf8'));
+    let biDirty = false;
+    for (const bKey of Object.keys(bilingualData)) {
+      if (!Object.prototype.hasOwnProperty.call(finalData, bKey)) {
+        delete bilingualData[bKey];
+        biDirty = true;
+        syncedBilingualPages++;
+      }
+    }
+    for (const [pg, paras] of Object.entries(finalData)) {
+      if (!Array.isArray(paras)) continue;
+      const shouldUpdate =
+        !Object.prototype.hasOwnProperty.call(bilingualData, pg) ||
+        !touchedSet ||
+        touchedSet.has(pg);
+      if (!shouldUpdate) continue;
+      const nextBi = paras.map((tr) => ({ g: tr, d: tr }));
+      if (JSON.stringify(bilingualData[pg]) !== JSON.stringify(nextBi)) {
+        bilingualData[pg] = nextBi;
+        biDirty = true;
+        syncedBilingualPages++;
+      }
+    }
+    if (biDirty) {
+      fs.writeFileSync(volCfg.bilingualFile, JSON.stringify(bilingualData, null, 2) + '\n');
+    }
+  }
+
+  return { syncedQualityPages, syncedBilingualPages };
+}
+
+/**
  * Yalnızca eksik veya kesik kaynak segmentlerini translateChunk ile çevirip hizalı konuma yerleştirir;
- * sağlam edebî paragrafları, bağımsız ÇN: notlarını ve data/quality/ el düzeltmelerini korur.
+ * komşu sayfaları kontrol ederek sayfa geçişlerinde mükerrer cümle eklenmesini önler;
+ * sağlam edebî paragrafları, bağımsız ÇN: notlarını, data/quality/ ve bilingual.json dosyalarını korur/eşler.
  */
 async function backfillVolume(volKey, opts = {}) {
   const volCfg = resolveVolume(volKey);
@@ -892,6 +1254,7 @@ async function backfillVolume(volKey, opts = {}) {
   const glossary = loadGlossary();
   const sourcePages = JSON.parse(fs.readFileSync(volCfg.sourceFile, 'utf8'));
   const finalData = JSON.parse(fs.readFileSync(volCfg.finalFile, 'utf8'));
+  const srcByPage = new Map(sourcePages.map((sp, idx) => [String(sp.page || idx + 1), sp]));
 
   const qualityOverrideFile = path.join(ROOT, 'data', 'quality', `v${volCfg.key}.json`);
   const qualityOverrides = fs.existsSync(qualityOverrideFile)
@@ -907,15 +1270,27 @@ async function backfillVolume(volKey, opts = {}) {
     retranslatedTruncated: 0,
     skippedManualOverrides: 0,
   };
+  const touchedPages = new Set();
 
   for (const srcPage of sourcePages) {
+    const pageNum = Number(srcPage.page);
     const pageKey = String(srcPage.page);
     if (srcPage.pending || !srcPage.text || !String(srcPage.text).trim()) continue;
 
-    // Sayfada bilinen sayfa bölünmesi tırnağı varsa dizin kaydırmamak için otomatik ekleme yapma
+    const prevPageKey = String(pageNum - 1);
+    const nextPageKey = String(pageNum + 1);
+    const prevSrcPage = srcByPage.get(prevPageKey);
+    const nextSrcPage = srcByPage.get(nextPageKey);
+
     const hasKnownSplitIndex = [...knownSplit].some((k) => k.startsWith(`${pageKey}.`));
     const currentParas = Array.isArray(finalData[pageKey]) ? [...finalData[pageKey]] : [];
-    const diag = detectPageAlignmentIssues(srcPage.text, currentParas);
+    const neighborCtx = {
+      prevTrParas: finalData[prevPageKey] || [],
+      nextTrParas: finalData[nextPageKey] || [],
+      prevEnRawText: prevSrcPage && !prevSrcPage.pending ? prevSrcPage.text || '' : '',
+      nextEnRawText: nextSrcPage && !nextSrcPage.pending ? nextSrcPage.text || '' : '',
+    };
+    const diag = detectPageAlignmentIssues(srcPage.text, currentParas, neighborCtx);
 
     if (!diag.omitted.length && !diag.truncatedEnding) continue;
 
@@ -932,7 +1307,7 @@ async function backfillVolume(volKey, opts = {}) {
 
     if (opts.dryRun) {
       report.repairedPages.push({
-        page: Number(pageKey),
+        page: pageNum,
         omitted: diag.omitted.length,
         truncatedEnding: diag.truncatedEnding,
       });
@@ -940,16 +1315,62 @@ async function backfillVolume(volKey, opts = {}) {
     }
 
     const cnNotes = currentParas.filter((t) => /^\s*ÇN\s*:/u.test(String(t || '')));
-    const storyParas = currentParas.filter((t) => !/^\s*ÇN\s*:/u.test(String(t || '')));
+    const storyParas = extractStoryParagraphsOnly(currentParas);
 
-    // 1) Kesik sayfa sonu paragrafı varsa yalnızca son kaynak paragrafını yeniden çevir
+    // 1) Kesik sayfa sonu paragrafı varsa komşu sayfa başıyla birlikte uzlaştırarak çevir
     if (diag.truncatedEnding && storyParas.length > 0 && diag.cleanEnParas.length > 0) {
       const lastEn = diag.cleanEnParas[diag.cleanEnParas.length - 1];
+      const nextCleanEn = nextSrcPage && nextSrcPage.text ? extractCleanSourceParagraphs(nextSrcPage.text) : [];
+      const nextEnHead = nextCleanEn[0] || '';
+      const nextParasAll = Array.isArray(finalData[nextPageKey]) ? [...finalData[nextPageKey]] : [];
+      const nextStory = extractStoryParagraphsOnly(nextParasAll);
+      const nextCn = nextParasAll.filter((t) => /^\s*ÇN\s*:/u.test(String(t || '')));
+      const nextIsOverridden = Boolean(
+        qualityOverrides && Object.prototype.hasOwnProperty.call(qualityOverrides, nextPageKey)
+      );
+      const nextHasSplitQuote = [...knownSplit].some((k) => k.startsWith(`${nextPageKey}.`));
+      const spansIntoNext =
+        nextEnHead &&
+        nextStory.length > 0 &&
+        isEnSentenceSplitAcrossBoundary(lastEn, nextEnHead) &&
+        (!nextIsOverridden || opts.includeOverriddenDefects) &&
+        !nextHasSplitQuote;
+
       const prevCtx = storyParas.slice(Math.max(0, storyParas.length - 3), storyParas.length - 1);
-      const [retranslatedLast] = await translateChunk([lastEn], prevCtx, glossary, `${volCfg.slug}_backfill`, opts);
-      if (retranslatedLast) {
-        storyParas[storyParas.length - 1] = retranslatedLast;
-        report.retranslatedTruncated++;
+      if (spansIntoNext && nextStory[0].split(/\s+/).length <= 6) {
+        // İki sayfaya bölünmüş tek cümleyi birleştirip cümle bütünlüğüyle çevir ve iki sayfaya paylaştır
+        const [reconciledFull] = await translateChunk(
+          [`${lastEn} ${nextEnHead}`],
+          prevCtx,
+          glossary,
+          `${volCfg.slug}_backfill`,
+          opts
+        );
+        if (reconciledFull) {
+          const words = reconciledFull.split(/\s+/).filter(Boolean);
+          const splitAt = Math.max(2, Math.min(words.length - 2, Math.ceil(words.length * 0.6)));
+          if (words.length >= 6) {
+            storyParas[storyParas.length - 1] = `${words.slice(0, splitAt).join(' ')}…`;
+            nextStory[0] = `…${words.slice(splitAt).join(' ')}`;
+            finalData[nextPageKey] = [...nextStory, ...nextCn];
+            touchedPages.add(nextPageKey);
+          } else {
+            storyParas[storyParas.length - 1] = reconciledFull;
+          }
+          report.retranslatedTruncated++;
+        }
+      } else {
+        const [retranslatedLast] = await translateChunk(
+          [lastEn],
+          prevCtx,
+          glossary,
+          `${volCfg.slug}_backfill`,
+          opts
+        );
+        if (retranslatedLast) {
+          storyParas[storyParas.length - 1] = retranslatedLast;
+          report.retranslatedTruncated++;
+        }
       }
     }
 
@@ -980,21 +1401,17 @@ async function backfillVolume(volKey, opts = {}) {
 
     const updatedPageParas = [...storyParas, ...cnNotes];
     finalData[pageKey] = updatedPageParas;
-    if (isOverridden && opts.syncQualityOverrides && qualityOverrides) {
-      qualityOverrides[pageKey] = [...updatedPageParas];
-    }
+    touchedPages.add(pageKey);
     report.repairedPages.push({
-      page: Number(pageKey),
+      page: pageNum,
       omitted: diag.omitted.length,
       truncatedEnding: diag.truncatedEnding,
     });
   }
 
-  if (!opts.dryRun && report.repairedPages.length > 0) {
+  if (!opts.dryRun && touchedPages.size > 0) {
     fs.writeFileSync(volCfg.finalFile, JSON.stringify(finalData, null, 2) + '\n');
-    if (opts.syncQualityOverrides && qualityOverrides && fs.existsSync(qualityOverrideFile)) {
-      fs.writeFileSync(qualityOverrideFile, JSON.stringify(qualityOverrides, null, 2) + '\n');
-    }
+    syncVolumePersistence(volCfg, finalData, touchedPages);
   }
 
   return report;
@@ -1030,6 +1447,7 @@ async function polishExistingVolume(volCfg, opts = {}) {
   const pageKeys = Object.keys(data).sort((a, b) => Number(a) - Number(b));
 
   // LLM sağlayıcısı varsa kaynak metin + komşu paragraf bağlamıyla iki dilli edebî revizyon uygula
+  const touchedPages = new Set();
   if (hasLlmProvider(opts)) {
     const flatItems = [];
     for (const pg of pageKeys) {
@@ -1080,6 +1498,7 @@ async function polishExistingVolume(volCfg, opts = {}) {
           if (edited[k] && edited[k] !== data[s.item.pg][s.item.i]) {
             data[s.item.pg][s.item.i] = edited[k];
             s.item.tr = edited[k];
+            touchedPages.add(String(s.item.pg));
             changed++;
           }
         });
@@ -1090,18 +1509,26 @@ async function polishExistingVolume(volCfg, opts = {}) {
   for (const pg of pageKeys) {
     const arr = data[pg];
     if (!Array.isArray(arr)) continue;
-    data[pg] = arr
+    let pageChanged = false;
+    const nextArr = arr
       .map((t, i) => {
         if (/^\s*ÇN\s*:/u.test(String(t || ''))) return String(t).trim();
         const preserveOddQuotes = knownSplit.has(`${pg}.${i}`);
         const next = refineLiteraryTurkish(t, glossary, { preserveOddQuotes });
-        if (next !== t) changed++;
+        if (next !== t) {
+          changed++;
+          pageChanged = true;
+        }
         return next;
       })
       .filter(Boolean);
+    if (nextArr.length !== arr.length) pageChanged = true;
+    if (pageChanged) touchedPages.add(String(pg));
+    data[pg] = nextArr;
   }
 
   fs.writeFileSync(volCfg.finalFile, JSON.stringify(data, null, 2) + '\n');
+  syncVolumePersistence(volCfg, data, touchedPages);
   console.log(`✓ Cilt ${volCfg.key} edebî cila tamamlandı: ${changed} paragraf iyileştirildi (${volCfg.finalRel}).`);
   return data;
 }
@@ -1191,6 +1618,7 @@ async function translateVolume(volKey, opts = {}) {
 
   ensureDir(path.dirname(volCfg.finalFile));
   fs.writeFileSync(volCfg.finalFile, JSON.stringify(finalOut, null, 2) + '\n');
+  syncVolumePersistence(volCfg, finalOut, null);
 
   // Bölüm başlıklarını Türkçeye çevir
   await translateChaptersJson(volCfg, glossary, opts);
@@ -1253,7 +1681,11 @@ module.exports = {
   normalizeStretchedSlang,
   refineLiteraryTurkish,
   alignParagraphsOnPage,
+  extractStoryParagraphsOnly,
+  isCoveredByPrevStoryTail,
+  isTruncatedEndingParagraph,
   detectPageAlignmentIssues,
+  syncVolumePersistence,
   backfillVolume,
   translateChunk,
   buildLlmMessages,
