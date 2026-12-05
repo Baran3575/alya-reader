@@ -224,6 +224,11 @@ function scorePage(enRaw, trRaw) {
 }
 
 function analyze(vol) {
+  const {
+    extractCleanSourceParagraphs,
+    extractStoryParagraphsOnly,
+    isCoveredByPrevStoryTail,
+  } = require('../translate_llm');
   const [srcRel, trRel] = PAIRS[vol];
   const srcPath = path.join(ROOT, srcRel);
   const trPath = path.join(ROOT, trRel);
@@ -249,7 +254,30 @@ function analyze(vol) {
       rows.push({ page: i + 1, score: 0, notes: ['TR sayfa yok'], ratio: 0, enDlg: 0, trDlg: 0 });
       continue;
     }
-    rows.push({ page: i + 1, ...scorePage(enRaw, trText(trPage)) });
+
+    // Komşu sayfa farkındalığı: sayfa başındaki taşma parçası zaten (i). sayfanın hikâye kuyruğunda
+    // karşılanmışsa (ÇN: dipnotlarını yok sayarak), bu sayfada çift sayılmaz.
+    let effectiveEnRaw = enRaw;
+    if (i > 0) {
+      const prevEnRaw = (srcArr[i - 1] && srcArr[i - 1].text) || '';
+      const prevTrStory = extractStoryParagraphsOnly(tr[String(i)]);
+      const prevStoryTail = prevTrStory.length ? prevTrStory[prevTrStory.length - 1] : '';
+      if (prevStoryTail) {
+        const curTrStory = extractStoryParagraphsOnly(trPage);
+        const curStoryHead = curTrStory.length ? curTrStory[0] : '';
+        const curEnParas = extractCleanSourceParagraphs(enRaw);
+        const prevEnParas = extractCleanSourceParagraphs(prevEnRaw);
+        const prevEnTail = prevEnParas.length ? prevEnParas[prevEnParas.length - 1] : '';
+        if (
+          curEnParas.length > 1 &&
+          isCoveredByPrevStoryTail(curEnParas[0], prevStoryTail, prevEnTail, curStoryHead, curEnParas[1] || '')
+        ) {
+          effectiveEnRaw = curEnParas.slice(1).join('\n\n');
+        }
+      }
+    }
+
+    rows.push({ page: i + 1, ...scorePage(effectiveEnRaw, trText(trPage)) });
   }
   const avg = rows.reduce((a, b) => a + b.score, 0) / Math.max(1, rows.length);
   return { vol, rows, avg, low: rows.filter((r) => r.score < 70).length };

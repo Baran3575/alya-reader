@@ -715,6 +715,174 @@ function testZeroToleranceWatermarksFootnotesGarbleAndStretchedSlang() {
   }
 }
 
+function testUnbalancedParensAndBrokenSingleQuotesGates() {
+  console.log('Testing zero-tolerance balanced parentheses and inverted/unbalanced single-quote gates...');
+  const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
+  const orig = fs.readFileSync(v5Path, 'utf8');
+  try {
+    // 1. Unbalanced parentheses must fail --strict CLI
+    for (const badParen of [
+      '(Şu ilerideki köşe de saklambaç oynarken hep saklandığım yerdi…',
+      '…Ah, şu kaydırak da her seferinde birlikte kaydığımız kaydıraktı…)',
+    ]) {
+      const d = JSON.parse(orig);
+      d['16'][0] = badParen;
+      fs.writeFileSync(v5Path, JSON.stringify(d));
+      const res = runCLI(['--volume', '5', '--strict'], false);
+      assert.strictEqual(res.code, 1, `Unbalanced parenthesis must fail CLI: ${badParen}`);
+      assert(res.out.includes('dengesiz parantez'), 'Diagnostics must report dengesiz parantez');
+    }
+
+    // 2. Inverted / unbalanced single quotes must fail --strict CLI
+    for (const badSingle of [
+      '“Ne? Çünkü ayrılmadan önce Riho, ‘Ben bile…‘ dedi.”',
+      '“Hayır, ‘N’fu~‘yu bırakalım mı?’…Ya da daha doğrusu tehlikelidir.”',
+      '“Bu,’Yedi Gizem’ olmak için daha uygun değil mi?”',
+      '“Belki de hepsini uyutmalıydım,’ diye mırıldandı.”',
+      '“Şimdi bahsettiniz, ‘Katılma amacınızın saf olup olmadığı hakkında.”',
+    ]) {
+      const d = JSON.parse(orig);
+      d['16'][0] = badSingle;
+      fs.writeFileSync(v5Path, JSON.stringify(d));
+      const res = runCLI(['--volume', '5', '--strict'], false);
+      assert.strictEqual(res.code, 1, `Broken single quote must fail CLI: ${badSingle}`);
+      assert(res.out.includes('ters / dengesiz tek tırnak'), 'Diagnostics must report ters / dengesiz tek tırnak');
+    }
+
+    // 3. Valid paired single quotes with internal apostrophes, decades, and contractions must pass
+    const dValid = JSON.parse(orig);
+    dValid['16'][0] =
+      '“Hayır, ‘N’fu~’yu bırakalım mı? ‘Hadi Yuki-san’ı görelim…’ ve ’90’larda ol’ Elena-senpai’yi ‘Dahi’ Yusho-san’a sorduk.”';
+    fs.writeFileSync(v5Path, JSON.stringify(dValid));
+    const resValid = runCLI(['--volume', '5', '--strict'], true);
+    assert(resValid.out.includes('✓ Tüm eşikler içinde'), 'Valid paired single quotes & contractions must pass');
+
+    console.log('  ✓ Balanced parentheses and single-quote zero-tolerance gates verified');
+  } finally {
+    fs.writeFileSync(v5Path, orig);
+  }
+}
+
+function testInnerSingleQuoteMaskingAndKnownExceptionAudit() {
+  console.log('Testing apostrophe-aware inner single-quote masking and KNOWN_* exception index audit...');
+  const {
+    stripInnerSingleQuotes,
+    hasSenSizCollision,
+    hasSamaSenMismatch,
+    hasNestedDoubleQuotes,
+  } = require(path.join(ROOT, 'scripts', 'qc', 'verify.js'));
+  const {
+    KNOWN_PAGE_SPLIT_QUOTES,
+    KNOWN_NESTED_QUOTES,
+    KNOWN_REGISTER_EXCEPTIONS,
+  } = require(path.join(ROOT, 'scripts', 'qc', 'cli.js'));
+  const { VOLUMES: REGISTRY } = require(path.join(ROOT, 'scripts', 'lib', 'volumes.js'));
+
+  // 1. Inner single quote with word-internal apostrophe ('Yuki-san’ı') and 'sen' inside must NOT collide with outer 'siz' / '-sama'
+  const safeQuotedSen = '“Siz az önce ‘Hadi Yuki-san’ı görelim, sen de gel…’ dediniz.”';
+  assert.strictEqual(
+    hasSenSizCollision(safeQuotedSen),
+    false,
+    'sen inside inner single quote with internal apostrophe must not collide with outer siz'
+  );
+  const safeQuotedSama = '“Yuki-sama, az önce ‘Hadi Yuki-san’ı görelim, sen de gel…’ dediniz.”';
+  assert.strictEqual(
+    hasSamaSenMismatch(safeQuotedSama),
+    false,
+    'sen inside inner single quote with internal apostrophe must not trigger -sama + sen mismatch'
+  );
+  assert.strictEqual(
+    hasSenSizCollision('“Siz az önce ‘N’fu~, sen ne dersin?’ dediniz.”'),
+    false,
+    'sen inside inner quote with N’fu~ internal apostrophe must not collide with outer siz'
+  );
+  assert.strictEqual(
+    hasSenSizCollision('“‘N’fu~’yu seninle ve Ali’nin sizinle niye konuşalım?”'),
+    true,
+    'seninle after closed ‘N’fu~’yu must not be masked up to Ali’nin'
+  );
+
+  // 2. Suffixed short inner quote followed by unquoted outer text and a later word's apostrophe MUST NOT mask outer text
+  const greedyTrapCollision = '“‘A’nın seninle ve Ali’nin sizinle işi ne?”';
+  assert.ok(
+    stripInnerSingleQuotes(greedyTrapCollision).includes('seninle'),
+    'stripInnerSingleQuotes must stop at ‘A’nın and keep unquoted seninle visible'
+  );
+  assert.strictEqual(
+    hasSenSizCollision(greedyTrapCollision),
+    true,
+    '“‘A’nın seninle ve Ali’nin sizinle işi ne?” must trigger hasSenSizCollision'
+  );
+  assert.strictEqual(
+    hasSamaSenMismatch('“‘A’nın seninle ve Ali’nin işi ne, Yuki-sama?”'),
+    true,
+    'Unquoted seninle after ‘A’nın must trigger hasSamaSenMismatch with Yuki-sama'
+  );
+  assert.strictEqual(
+    hasSenSizCollision('“’Sup seninle ve Ali’nin sizinle işi ne?”'),
+    true,
+    'Leading contraction ’Sup must not greedily mask seninle up to Ali’nin'
+  );
+
+  // Verify CLI --strict rejects greedyTrapCollision
+  const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
+  const origV5 = fs.readFileSync(v5Path, 'utf8');
+  try {
+    const d = JSON.parse(origV5);
+    d['16'][0] = greedyTrapCollision;
+    fs.writeFileSync(v5Path, JSON.stringify(d));
+    const res = runCLI(['--volume', '5', '--strict'], false);
+    assert.strictEqual(res.code, 1, 'CLI --strict must reject unmasked sen/siz collision after ‘A’nın');
+    assert(res.out.includes('hitap kipi ihlali (sen/siz)'), 'CLI diagnostics must report hitap kipi ihlali');
+  } finally {
+    fs.writeFileSync(v5Path, origV5);
+  }
+
+  // 3. Audit all KNOWN_PAGE_SPLIT_QUOTES, KNOWN_NESTED_QUOTES, and KNOWN_REGISTER_EXCEPTIONS against paragraphs_final.json
+  assert.strictEqual(
+    KNOWN_PAGE_SPLIT_QUOTES['4'] && KNOWN_PAGE_SPLIT_QUOTES['4'].has('55.14'),
+    false,
+    'Stale out-of-bounds 55.14 index must not remain in KNOWN_PAGE_SPLIT_QUOTES["4"]'
+  );
+  for (const [vol, set] of Object.entries(KNOWN_PAGE_SPLIT_QUOTES)) {
+    const data = JSON.parse(fs.readFileSync(REGISTRY[vol].finalFile, 'utf8'));
+    for (const key of set) {
+      const [pg, idxStr] = key.split('.');
+      const text = data[pg] && data[pg][Number(idxStr)];
+      assert.strictEqual(typeof text, 'string', `KNOWN_PAGE_SPLIT_QUOTES[${vol}] stale index ${key} does not exist`);
+      assert.strictEqual(
+        (text.match(/[“”]/g) || []).length % 2,
+        1,
+        `KNOWN_PAGE_SPLIT_QUOTES[${vol}] ${key} does not have an odd quote count`
+      );
+    }
+  }
+  for (const [vol, set] of Object.entries(KNOWN_NESTED_QUOTES)) {
+    const data = JSON.parse(fs.readFileSync(REGISTRY[vol].finalFile, 'utf8'));
+    for (const key of set) {
+      const [pg, idxStr] = key.split('.');
+      const text = data[pg] && data[pg][Number(idxStr)];
+      assert.strictEqual(typeof text, 'string', `KNOWN_NESTED_QUOTES[${vol}] stale index ${key} does not exist`);
+      assert.strictEqual(hasNestedDoubleQuotes(text), true, `KNOWN_NESTED_QUOTES[${vol}] ${key} is no longer nested`);
+    }
+  }
+  for (const [vol, set] of Object.entries(KNOWN_REGISTER_EXCEPTIONS)) {
+    const data = JSON.parse(fs.readFileSync(REGISTRY[vol].finalFile, 'utf8'));
+    for (const key of set) {
+      const [pg, idxStr] = key.split('.');
+      const text = data[pg] && data[pg][Number(idxStr)];
+      assert.strictEqual(typeof text, 'string', `KNOWN_REGISTER_EXCEPTIONS[${vol}] stale index ${key} does not exist`);
+      assert.strictEqual(
+        hasSamaSenMismatch(text) || hasSenSizCollision(text),
+        true,
+        `KNOWN_REGISTER_EXCEPTIONS[${vol}] ${key} is no longer a register exception`
+      );
+    }
+  }
+
+  console.log('  ✓ Apostrophe-aware inner single-quote masking and KNOWN_* exception audit verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -728,6 +896,8 @@ function runAll() {
   testIntentionalNestedQuotesAndRegisterViolations();
   testIntentionalRoshidereTerminologyAndSlangLeaks();
   testZeroToleranceWatermarksFootnotesGarbleAndStretchedSlang();
+  testUnbalancedParensAndBrokenSingleQuotesGates();
+  testInnerSingleQuoteMaskingAndKnownExceptionAudit();
   testPatchValidationAndRegression();
   testScoreRegressionGate();
   testSchemaValidation();

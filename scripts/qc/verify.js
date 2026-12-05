@@ -118,12 +118,152 @@ const SIZ_PRON_RE = /(?<!\p{L})(?:siz|sizi|size|sizde|sizden|sizin|sizinle|misin
 const SIZ_VERB_RE = /(?<!\p{L})[\p{L}]{2,}(?:yorsunuz|iyorsunuz|ıyorsunuz|uyorsunuz|üyorsunuz|acaksınız|eceksiniz|malısınız|melisiniz|bilirsiniz|amazsınız|emezsiniz|mıyorsunuz|miyorsunuz|muyorsunuz|müyorsunuz|mışsınız|mişsiniz|muşsunuz|müşsünüz|dınız|diniz|dunuz|dünüz|tınız|tiniz|tunuz|tünüz|mayın|meyin|mayınız|meyiniz)(?!\p{L})/iu;
 const PLURAL_CTX_RE = /(?<!\p{L})(?:ikiniz|ikinizi|ikinize|ikinizin|üçünüz|dördünüz|beşiniz|hepiniz|hepinize|hepinizin|sizler|sizleri|sizlere|millet|arkadaşlar|çocuklar|hanımlar|beyler|öğrenciler|üyeler|herkes|sen\s+ve\s+[\p{L}]+)(?!\p{L})/iu;
 const VOCATIVE_SAMA_RE = /(?<![\p{L}-])(?!(?:Onii|Nii|Onee|Nee|Ani|Onii-chan|Ore|Ojou|Kami)-sama(?!\p{L}))[\p{L}]+-sama(?!’)(?!\p{L})/iu;
-const INNER_SINGLE_QUOTE_RE = /‘[^’]*’|(?<!\p{L})’[^’]+’/gu;
+const VALID_LEADING_APOS_RE = /^(?:\d{2}(?:’?\p{L}+|s(?![\p{L}\p{N}])|(?![\p{L}\p{N}]))|(?:cause|em|kay|til|bout|tis|twas|scuse|sup)(?![\p{L}\p{N}]))/iu;
+
+function isWordLikeChar(ch) {
+  return Boolean(ch && /[\p{L}\p{N}□]/u.test(ch));
+}
+
+function stripInnerSingleQuotes(str) {
+  const s = String(str || '');
+  if (!s.includes('\u2018') && !s.includes('\u2019')) return s;
+
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    const prev = i > 0 ? s[i - 1] : '';
+    const next = i + 1 < s.length ? s[i + 1] : '';
+    const isOpenLeft =
+      ch === '\u2018' && next && !/\s/u.test(next) && (!prev || /[\s\u201c"(\[{,:;…—–~-]/u.test(prev));
+    const isLegacyOpenRight =
+      ch === '\u2019' &&
+      next &&
+      !/\s/u.test(next) &&
+      (!prev || /[\s\u201c"(\[{]/u.test(prev)) &&
+      !VALID_LEADING_APOS_RE.test(s.slice(i + 1));
+
+    if (isOpenLeft || isLegacyOpenRight) {
+      let closeIdx = -1;
+      let fallbackSuffixed = -1;
+      let fallbackSuffixEnd = -1;
+      const maxEnd = Math.min(s.length, i + 280);
+
+      for (let j = i + 1; j < maxEnd; j++) {
+        const cj = s[j];
+        if (cj === '\n' || cj === '\u201d' || cj === '"') break;
+        if (cj === '\u2018') break;
+        if (cj === '\u2019') {
+          const p = s[j - 1] || '';
+          const nx = s[j + 1] || '';
+          if (!p || /\s/u.test(p)) continue;
+          if (/(?<![\p{L}\p{N}])ol$/iu.test(s.slice(Math.max(0, j - 3), j)) && /\s/u.test(nx)) continue;
+          if (p === 'o' && nx === '-' && /jack-o$/iu.test(s.slice(Math.max(0, j - 6), j))) continue;
+          if (!isWordLikeChar(p) || !isWordLikeChar(nx)) {
+            closeIdx = j;
+            break;
+          }
+          if (isLegacyOpenRight) break;
+          if (fallbackSuffixed === -1) {
+            const m = s.slice(j + 1).match(/^(\p{L}{1,6})(?=[\s\u201d"'\u2019)\],.!?;:…—–~-]|$)/u);
+            if (m) {
+              fallbackSuffixed = j;
+              fallbackSuffixEnd = j + m[1].length;
+            }
+          }
+        }
+      }
+
+      if (closeIdx !== -1) {
+        const mSuf = s.slice(closeIdx + 1).match(/^(\p{L}{1,6})(?=[\s\u201d"'\u2019)\],.!?;:…—–~-]|$)/u);
+        out += ' ';
+        i = mSuf ? closeIdx + mSuf[1].length : closeIdx;
+        continue;
+      }
+      if (fallbackSuffixed !== -1) {
+        out += ' ';
+        i = fallbackSuffixEnd;
+        continue;
+      }
+    }
+
+    out += ch;
+  }
+
+  return out;
+}
+
+function hasBrokenSingleQuotes(str) {
+  const s = String(str || '');
+  if (!s.includes('\u2018') && !s.includes('\u2019')) return false;
+
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '\u2018') {
+      const prev = i > 0 ? s[i - 1] : '';
+      const next = i + 1 < s.length ? s[i + 1] : '';
+      // Boşluktan önce gelen veya kelime/ünlem sonrasına ters düşmüş sol tek tırnak
+      if (!next || /\s/u.test(next)) return true;
+      if (prev && !/[\s\u201c"(\[{,:;…—–~-]/u.test(prev)) return true;
+
+      // Eşleşen kapanış sağ tek tırnağını bul (kelime içi kesmeleri atlayarak)
+      let closeIdx = -1;
+      let fallbackSuffixed = -1;
+      for (let j = i + 1; j < s.length; j++) {
+        const cj = s[j];
+        if (cj === '\n' || cj === '\u201d' || cj === '"') break;
+        if (cj === '\u2018') {
+          const pj = s[j - 1] || '';
+          const nj = s[j + 1] || '';
+          if (fallbackSuffixed !== -1 && /[\s\u201c"(\[{,:;—–-]/u.test(pj) && nj && !/\s/u.test(nj)) {
+            break;
+          }
+          // Kapanmadan ikinci bir ‘ görülmesi ters kapanış (‘Ben bile…‘, ‘N’fu~‘yu) veya kapanmamış tırnaktır
+          return true;
+        }
+        if (cj === '\u2019') {
+          const p = s[j - 1] || '';
+          const nx = s[j + 1] || '';
+          if (!p || /\s/u.test(p)) continue;
+          if (/(?<![\p{L}\p{N}])ol$/iu.test(s.slice(Math.max(0, j - 3), j)) && /\s/u.test(nx)) continue;
+          if ((p === '…' || p === '~') && isWordLikeChar(nx) && s[i - 1] !== p) continue;
+          if (!isWordLikeChar(p) || !isWordLikeChar(nx)) {
+            closeIdx = j;
+            break;
+          }
+          if (
+            fallbackSuffixed === -1 &&
+            /^\p{L}{1,6}(?:[\s\u201d"')\],.!?;:…—–~-]|$)/u.test(s.slice(j + 1))
+          ) {
+            fallbackSuffixed = j;
+          }
+        }
+      }
+      const resolvedClose = closeIdx !== -1 ? closeIdx : fallbackSuffixed;
+      if (resolvedClose === -1) return true;
+      i = resolvedClose;
+      continue;
+    }
+
+    if (ch === '\u2019') {
+      const prev = i > 0 ? s[i - 1] : '';
+      const next = i + 1 < s.length ? s[i + 1] : '';
+      const rest = s.slice(i + 1);
+      if (isWordLikeChar(prev) && isWordLikeChar(next)) continue;
+      if ((prev === '…' || prev === '~') && isWordLikeChar(next)) continue;
+      if (prev === 'o' && next === '-' && /jack-o$/iu.test(s.slice(Math.max(0, i - 6), i))) continue;
+      if ((!prev || /[\s\u201c"(\[{]/u.test(prev)) && VALID_LEADING_APOS_RE.test(rest)) continue;
+      if (/(?<![\p{L}\p{N}])ol$/iu.test(s.slice(Math.max(0, i - 3), i)) && /\s/u.test(next)) continue;
+      return true;
+    }
+  }
+
+  return false;
+}
 
 function hasSamaSenMismatch(str) {
   const quotes = str.match(/“[^”]+”/g) || [];
   for (const q of quotes) {
-    const outer = q.replace(INNER_SINGLE_QUOTE_RE, ' ');
+    const outer = stripInnerSingleQuotes(q);
     if (VOCATIVE_SAMA_RE.test(outer) && (SEN_PRON_RE.test(outer) || SEN_VERB_RE.test(outer))) {
       return true;
     }
@@ -134,7 +274,7 @@ function hasSamaSenMismatch(str) {
 function hasSenSizCollision(str) {
   const quotes = str.match(/“[^”]+”/g) || [];
   for (const q of quotes) {
-    const outer = q.replace(INNER_SINGLE_QUOTE_RE, ' ');
+    const outer = stripInnerSingleQuotes(q);
     if (PLURAL_CTX_RE.test(outer)) continue;
     const sen = SEN_PRON_RE.test(outer) || SEN_VERB_RE.test(outer);
     const siz = SIZ_PRON_RE.test(outer) || SIZ_VERB_RE.test(outer);
@@ -165,15 +305,18 @@ function runVerify(filePath) {
   let unbalP = 0;
   let unbalB = 0;
   let unbalS = 0;
+  let brokenSingleQ = 0;
   for (const x of paras) {
     if ((x.t.match(/[“”]/g) || []).length % 2) unbalQ++;
     if (hasNestedDoubleQuotes(x.t)) nestedQ++;
     if ((x.t.match(/\(/g) || []).length !== (x.t.match(/\)/g) || []).length) unbalP++;
     if (hasUnbalancedDelim(x.t, '{', '}')) unbalB++;
     if (hasUnbalancedDelim(x.t, '[', ']')) unbalS++;
+    if (hasBrokenSingleQuotes(x.t)) brokenSingleQ++;
   }
   row('  ', unbalQ, 'tek sayıda tırnak (sayfa bölünmesi olabilir)');
   row('  ', nestedQ, 'iç içe çift tırnak');
+  row('  ', brokenSingleQ, 'ters / dengesiz tek tırnak');
   row('  ', unbalP, 'dengesiz parantez');
   row('  ', unbalB, 'dengesiz süslü parantez');
   row('  ', unbalS, 'dengesiz köşeli parantez');
@@ -246,6 +389,8 @@ module.exports = {
   findEnSlangMatches,
   hasUnbalancedDelim,
   hasNestedDoubleQuotes,
+  hasBrokenSingleQuotes,
+  stripInnerSingleQuotes,
   hasSamaSenMismatch,
   hasSenSizCollision,
 };
