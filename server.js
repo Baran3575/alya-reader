@@ -485,16 +485,70 @@ function buildBook(opt = {}) {
   };
 }
 
-function packBook(key) {
-  const b = buildBook(VOLUMES[key]);
+function getVolumeMtimeInfo(key) {
+  const cfg = VOLUMES[key];
+  const dataDir = path.join(ROOT, cfg.dataDir);
+  const files = [
+    path.join(dataDir, 'source.json'),
+    path.join(dataDir, 'paragraphs_final.json'),
+    cfg.titlesFile || path.join(dataDir, 'chapters.json'),
+    path.join(dataDir, 'scan_map.json'),
+    path.join(ROOT, 'data', 'sources.json'),
+  ];
+  let mtimeMs = 0;
+  const sigParts = [];
+  for (const fp of files) {
+    try {
+      const st = fs.statSync(fp);
+      if (st.mtimeMs > mtimeMs) mtimeMs = st.mtimeMs;
+      sigParts.push(`${st.mtimeMs}:${st.size}`);
+    } catch {
+      sigParts.push('missing');
+    }
+  }
+  return { mtimeMs, mtimeSig: sigParts.join('|') };
+}
+
+function resolveVolumeBuildOptions(key) {
+  const base = VOLUMES[key];
+  try {
+    const rawSources = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'sources.json'), 'utf8'));
+    const sources = Array.isArray(rawSources[key]) ? rawSources[key] : [];
+    const flipEntry = sources.find((x) => x.embed);
+    return {
+      ...base,
+      sources,
+      flip: flipEntry ? flipEntry.url : null,
+      source: sources[0] ? sources[0].url : null,
+    };
+  } catch {
+    return base;
+  }
+}
+
+function packBook(key, mtimeInfo = getVolumeMtimeInfo(key)) {
+  const b = buildBook(resolveVolumeBuildOptions(key));
   const json = Buffer.from(JSON.stringify(b));
-  return { book: b, json, gzip: zlib.gzipSync(json) };
+  return {
+    book: b,
+    json,
+    gzip: zlib.gzipSync(json),
+    mtimeMs: mtimeInfo.mtimeMs,
+    mtimeSig: mtimeInfo.mtimeSig,
+  };
 }
 
 const BOOKS = {};
 function getBook(key) {
   const k = VOLUMES[key] ? key : '4';
-  if (!BOOKS[k]) BOOKS[k] = packBook(k);
+  const mtimeInfo = getVolumeMtimeInfo(k);
+  if (
+    !BOOKS[k] ||
+    BOOKS[k].mtimeMs !== mtimeInfo.mtimeMs ||
+    BOOKS[k].mtimeSig !== mtimeInfo.mtimeSig
+  ) {
+    BOOKS[k] = packBook(k, mtimeInfo);
+  }
   return BOOKS[k];
 }
 
