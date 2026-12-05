@@ -4,15 +4,15 @@
     "12": "Küçük Kız Kardeş Modu, Etkinleştir",
     "17": "Ezici Sevimliliğimin Karşısında Titreyin!",
     "38": "Ayano Ortama Karışıyor",
-    "52": "Sadece Yatakta Sarılıp Aşktan Konuşuyoruz; Bir Sorun mu Var?",
-    "71": "Alisa’nın Aklını Defalarca Başından Almak",
-    "104": "Sır Paylaşım Oturumu Başlıyor",
-    "129": "Perde Arkasındaki Patronlar Sahneye Çıkıyor",
-    "150": "Kötülük Ders Veriyor",
-    "172": "Meryem Ana, Hizmetçi ve Slit-Paisen",
-    "199": "Perde Yükseliyor",
-    "218": "Kraliçe",
-    "234": "İhanet"
+    "53": "Sadece Yatakta Sarılıp Aşktan Konuşuyoruz; Bir Sorun mu Var?",
+    "72": "Alisa’nın Aklını Defalarca Başından Almak",
+    "105": "Sır Paylaşım Oturumu Başlıyor",
+    "130": "Perde Arkasındaki Patronlar Sahneye Çıkıyor",
+    "151": "Kötülük Ders Veriyor",
+    "175": "Meryem Ana, Hizmetçi ve Slit-Paisen",
+    "203": "Perde Yükseliyor",
+    "222": "Kraliçe",
+    "239": "İhanet"
   },
   "chapters": [
     {
@@ -43,55 +43,55 @@
       "label": "Bölüm 3",
       "title": "Sadece Yatakta Sarılıp Aşktan Konuşuyoruz; Bir Sorun mu Var?",
       "enTitle": "We’re Just Cuddlin’ in Bed and Talking ’Bout Love; Got a Problem With That?",
-      "startPage": 52
+      "startPage": 53
     },
     {
       "label": "Bölüm 4",
       "title": "Alisa’nın Aklını Defalarca Başından Almak",
       "enTitle": "Destroying Alisa’s Brain Time and Time Again",
-      "startPage": 71
+      "startPage": 72
     },
     {
       "label": "Bölüm 5",
       "title": "Sır Paylaşım Oturumu Başlıyor",
       "enTitle": "The Secret-Sharing Session Begins",
-      "startPage": 104
+      "startPage": 105
     },
     {
       "label": "Bölüm 6",
       "title": "Perde Arkasındaki Patronlar Sahneye Çıkıyor",
       "enTitle": "The Bosses Emerge from Behind the Scenes",
-      "startPage": 129
+      "startPage": 130
     },
     {
       "label": "Bölüm 7",
       "title": "Kötülük Ders Veriyor",
       "enTitle": "Evil Teaches",
-      "startPage": 150
+      "startPage": 151
     },
     {
       "label": "Bölüm 8",
       "title": "Meryem Ana, Hizmetçi ve Slit-Paisen",
       "enTitle": "The Virgin Mary, the Maid, and the Slit",
-      "startPage": 172
+      "startPage": 175
     },
     {
       "label": "Bölüm 9",
       "title": "Perde Yükseliyor",
       "enTitle": "The Curtain Rises",
-      "startPage": 199
+      "startPage": 203
     },
     {
       "label": "Bölüm 10",
       "title": "Kraliçe",
       "enTitle": "The Queen",
-      "startPage": 218
+      "startPage": 222
     },
     {
       "label": "Sonsöz",
       "title": "İhanet",
       "enTitle": "Betrayal",
-      "startPage": 234
+      "startPage": 239
     }
   ]
 }
