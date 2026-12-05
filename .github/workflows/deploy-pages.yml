@@ -46,6 +46,13 @@ jobs:
       - name: Build Static GitHub Pages Bundle
         run: npm run build:site
 
+      - name: Verify embedded and static illustrations exist in dist for all volumes
+        run: |
+          test -s dist/books/art-4.json
+          test -s dist/books/art-4.5.json
+          test -s dist/pages/004.webp
+          test -s dist/pages45/004.webp
+
       - name: Verify canonical source files were untouched
         run: |
           git diff --exit-code data/source.json data45/source.json data5/source.json data6/source.json data7/source.json data8/source.json data9/source.json data95/source.json data10/source.json data11/source.json data12/source.json

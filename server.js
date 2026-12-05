@@ -3,6 +3,12 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const {
+  ART_SEED_PATH,
+  getSeedArtPack,
+  hasSeedArtPage,
+  getSeedArtWebpBuffer,
+} = require('./scripts/lib/art_seed');
 
 const ROOT = __dirname;
 const PUB = path.join(ROOT, 'public');
@@ -329,6 +335,14 @@ function buildBook(opt = {}) {
   const imgPrefix = opt.imgPrefix || '/pages/';
   const volume = opt.volume || 'Cilt 4';
   const titlesFile = opt.titlesFile || path.join(ROOT, dataDir, 'chapters.json');
+  const seedVolKey =
+    opt.key === '4' || opt.key === '4.5'
+      ? opt.key
+      : dataDir === 'data'
+        ? '4'
+        : dataDir === 'data45'
+          ? '4.5'
+          : null;
 
   const source = JSON.parse(fs.readFileSync(path.join(ROOT, dataDir, 'source.json'), 'utf8'));
   const trFile = path.join(ROOT, dataDir, 'paragraphs_final.json');
@@ -404,7 +418,7 @@ function buildBook(opt = {}) {
       return item;
     }
 
-    // Geriye dönük Cilt 4 / Cilt 4.5 davranışı (filigran + OCR çöp süzgeci ile birlikte)
+    // Geriye dönük Cilt 4 / Cilt 4.5 davranışı (filigran + OCR çöp süzgeci + gömülü illüstrasyon çekirdeği ile birlikte)
     const usable = !watermarkPage && isUsableSourcePage(p.text, enParas, true);
 
     const cleanLen = enParas
@@ -413,21 +427,28 @@ function buildBook(opt = {}) {
       .replace(/Goldenagato.*$/gim, '')
       .replace(/\s+/g, ' ')
       .trim().length;
-    const art = p.page > 3 && cleanLen < 220;
 
     const scanN2 = scanMap && Array.isArray(scanMap.map) ? scanMap.map[p.page - 1] || null : null;
     const scanImg2 = scanN2
       ? imgPrefix.replace(/\/$/, '') + '/' + (scanMap.dir || 'scan') + '/' + String(scanN2).padStart(3, '0') + '.webp'
       : null;
     const hasScanFile = scanImg2 ? fs.existsSync(path.join(PUB, scanImg2.replace(/^\/+/, ''))) : false;
+    const hasDiskImg = fs.existsSync(path.join(PUB, imgUrl.replace(/^\/+/, '')));
+    const hasSeedArt = seedVolKey ? hasSeedArtPage(seedVolKey, p.page) : false;
+    const hasImgAsset = hasScanFile || hasDiskImg || hasSeedArt;
+    const art =
+      !watermarkPage &&
+      hasImgAsset &&
+      p.page > 3 &&
+      (cleanLen < 220 || !usable || trParas.length === 0);
 
     return {
       n: p.page,
-      img: hasScanFile || fs.existsSync(path.join(PUB, imgUrl.replace(/^\/+/, ''))) ? imgUrl : null,
+      img: hasImgAsset ? imgUrl : null,
       tr: usable ? trParas : [],
       en: usable ? enParas : [],
       art,
-      hasImg: hasScanFile || fs.existsSync(path.join(PUB, imgUrl.replace(/^\/+/, ''))),
+      hasImg: hasImgAsset,
       ...(scanImg2 && hasScanFile ? { scanN: scanN2, scan: scanImg2 } : {}),
     };
   });
@@ -494,6 +515,7 @@ function getVolumeMtimeInfo(key) {
     cfg.titlesFile || path.join(dataDir, 'chapters.json'),
     path.join(dataDir, 'scan_map.json'),
     path.join(ROOT, 'data', 'sources.json'),
+    ...(key === '4' || key === '4.5' ? [ART_SEED_PATH] : []),
   ];
   let mtimeMs = 0;
   const sigParts = [];
@@ -628,6 +650,22 @@ const server = http.createServer((req, res) => {
     } catch {}
   }
 
+  // Gömülü illüstrasyon paketi (/books/art-<v>.json): diskte yoksa art_seed_v4_45.json.gz üzerinden sun
+  const artJsonMatch = pathname.match(/^\/books\/art-([0-9.]+)\.json$/);
+  if (artJsonMatch) {
+    const vKey = artJsonMatch[1];
+    const diskArtPath = path.join(PUB, 'books', `art-${vKey}.json`);
+    if (fs.existsSync(diskArtPath)) {
+      try {
+        return send(req, res, 200, MIME['.json'], fs.readFileSync(diskArtPath));
+      } catch {}
+    }
+    const seedPack = getSeedArtPack(vKey);
+    if (seedPack) {
+      return send(req, res, 200, MIME['.json'], Buffer.from(JSON.stringify(seedPack)));
+    }
+  }
+
   if (pathname === '/') pathname = '/index.html';
 
   // dizin dışına çıkmayı engelle
@@ -635,7 +673,19 @@ const server = http.createServer((req, res) => {
   if (!filePath.startsWith(PUB)) return send(req, res, 403, 'text/plain', Buffer.from('403'));
 
   fs.readFile(filePath, (err, data) => {
-    if (err) return send(req, res, 404, 'text/plain; charset=utf-8', Buffer.from('Bulunamadı'));
+    if (err) {
+      const seedImgMatch = pathname.match(/^\/pages(45)?\/(\d{3})\.webp$/);
+      if (seedImgMatch) {
+        const seedVol = seedImgMatch[1] === '45' ? '4.5' : '4';
+        const webpBuf = getSeedArtWebpBuffer(seedVol, Number(seedImgMatch[2]));
+        if (webpBuf) {
+          return send(req, res, 200, MIME['.webp'], webpBuf, {
+            'Cache-Control': 'public, max-age=31536000, immutable',
+          });
+        }
+      }
+      return send(req, res, 404, 'text/plain; charset=utf-8', Buffer.from('Bulunamadı'));
+    }
     const ext = path.extname(filePath).toLowerCase();
     const type = MIME[ext] || 'application/octet-stream';
     const cache = ext === '.webp' || ext === '.jpg' || ext === '.png'
@@ -663,6 +713,7 @@ function start() {
 if (require.main === module) start();
 
 module.exports = {
+  server,
   VOLUMES,
   VOLUME_KEYS,
   stripBalancedTranslatorNotes,
