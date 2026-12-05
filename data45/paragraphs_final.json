@@ -85,7 +85,7 @@
     "“Kusura bakma, önce bir telefon etmem lazım.”"
   ],
   "16": [
-    "Bunu söyleyip kalktı ve telefonu kulağına götürerek uzaklaştı. Anlaşılan acil bir arama gelmişti.",
+    "Bunu söyledikten sonra Yuki yerinden kalktı ve telefonu kulağına götürerek uzaklaştı. Anlaşılan acil bir arama gelmişti.",
     "“…”",
     "“…”",
     "Böylece Sayaka ile Ayano baş başa kaldılar. Sayaka sessizce Ayano’ya baktı. O bakışla karşılaşan Ayano dördüncü churro’yu hemen ağzına tıktı.",
@@ -1561,7 +1561,7 @@
     "“Ah!”",
     "Sonra da Masachika’nın daha önce gördüğü siyah kedi vardı. Kedi, yamaçtaki çimlerden onlara bakıyordu; gözleri sanki “Sizin neyiniz var?” der gibiydi. Birkaç saniye boyunca birbirlerine baktılar. Masachika bu sefer anı yakalamak için hemen akıllı telefonunun kamerasını ona çevirdi. Videoyu kaydetmeye başlar başlamaz, kedi dikkatini spor salonuna çevirdi ve yüksek hızda koşmaya başladı.",
     "Kedi, bir çita gibi bir kurdu kovalıyormuşçasına koştu ve spor malzemeleri deposu bölgesinin yakınına atladı. Sonra kedi, duvarın yüzeyine yapıştı ve bir ninja gibi hiç zorlanmadan duvarı tırmandı.",
-    "“”… O kedi çok yetenekli!"
+    "“…O kedi gerçekten çok yetenekli!”"
   ],
   "155": [
     "Bu arada, tam o esnada kayda alınan görüntü daha sonra sosyal medyada bir anda hızla yayılarak gündem oldu."
@@ -2893,9 +2893,10 @@
     "“Ne yani, bunun bir önemi yok, değil mi? Üstelik, bana öylece dokunma.”",
     "Alisa, yüzünde tiksinti dolu bir ifadeyle kolunu çekti ve Masachika’nın bileğine bir tokat attı.",
     "“Ah, pardon, özür dilerim.”",
-    "Masachika elini bırakırken aklının bir köşesinde şu düşünce belirdi: “Geçen gün Rusça ‘onlara dokunabilirsin’ dememiş miydin…?”",
+    "Masachika elini bırakırken aklının bir köşesinde şu düşünce belirdi: “Geçen gün Rusça {onlara dokunabilirsin} dememiş miydin…?”",
     "Sonra Alisa ovuşturduğu kolunu sıvazlayıp huysuzca mırıldandı.",
-    "{Çok sert tutma} “Kusura bakma, ha?”",
+    "{Çok sert tutma.}",
+    "“Kusura bakma, ha?”",
     "Masachika’nın bu konuda içtenlikle özür dilemekten başka seçeneği yoktu. Aynı zamanda, başını eğerek “Eğer ben…” diye sorarsa,"
   ],
   "280": [

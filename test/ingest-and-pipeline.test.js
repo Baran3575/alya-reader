@@ -1797,6 +1797,184 @@ async function testShallowCloneIllustrationsServerFallbackAndBuildGate() {
   console.log('   ✓ Shallow-clone (depth=1) illustration recovery, server seed endpoints, relative scan URLs, and negative build/QC gates verified');
 }
 
+async function testCorpusRepairsPipelineHardeningAndCalibratedFidelityGates() {
+  console.log('14. Testing multi-sentence batching, empty-slot retry/errors, unison quotes, {…} whisper guards, and fidelity gates...');
+
+  const { spawnSync } = require('child_process');
+  const {
+    googleBatchTranslate,
+    resolveEmptyTranslationSlots,
+  } = require('../scripts/translate_llm');
+  const { balanceCurlyQuotes, polish } = require('../scripts/merge');
+  const { splitParagraph } = require('../scripts/fix_para_split');
+  const { fixParagraph } = require('../scripts/fix_style');
+  const { naturalize, notes } = require('../scripts/naturalize');
+  const { isNoise } = require('../scripts/fix_delim_junk');
+  const { cleanLines, hasTurkishNumberMatch, scorePage } = require('../scripts/qc/fidelity');
+
+  // 1) googleBatchTranslate must join all translated sentence segments instead of keeping only d[0]
+  const origFetch = global.fetch;
+  try {
+    global.fetch = async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [
+        ['(Anlıyorum, bize seslenmek istedin.)', 'Masachika onun niyetini okuyup hafifçe gülümsedi.'],
+        [['İlk cümle çevirisi.', 'First sentence.'], ['İkinci cümle çevirisi.', 'Second sentence.']],
+        ['Tek cümle çevirisi.', 'en'],
+      ],
+    });
+    const batchOut = await googleBatchTranslate(['Para 1', 'Para 2', 'Para 3'], 'en', 'tr');
+    assert.strictEqual(
+      batchOut[0],
+      '(Anlıyorum, bize seslenmek istedin.) Masachika onun niyetini okuyup hafifçe gülümsedi.',
+      'googleBatchTranslate must join multi-sentence string segment arrays'
+    );
+    assert.strictEqual(
+      batchOut[1],
+      'İlk cümle çevirisi. İkinci cümle çevirisi.',
+      'googleBatchTranslate must join nested [translated, source] segment tuples'
+    );
+    assert.strictEqual(
+      batchOut[2],
+      'Tek cümle çevirisi.',
+      'googleBatchTranslate must not append language code in [translated, lang] pairs'
+    );
+  } finally {
+    global.fetch = origFetch;
+  }
+
+  // 2) resolveEmptyTranslationSlots must retry empty slots once and throw explicit Error if still empty (no silent .filter(Boolean))
+  let retryCallCount = 0;
+  const recovered = await resolveEmptyTranslationSlots(
+    '42',
+    ['İlk paragraf.', '   ', 'Üçüncü paragraf.'],
+    ['First paragraph.', 'Second paragraph.', 'Third paragraph.'],
+    async (retrySources, emptyIdx) => {
+      retryCallCount++;
+      assert.deepStrictEqual(retrySources, ['Second paragraph.']);
+      assert.deepStrictEqual(emptyIdx, [1]);
+      return ['Kurtarılan ikinci paragraf.'];
+    }
+  );
+  assert.strictEqual(retryCallCount, 1, 'Empty slot must trigger retry function exactly once');
+  assert.deepStrictEqual(recovered, ['İlk paragraf.', 'Kurtarılan ikinci paragraf.', 'Üçüncü paragraf.']);
+
+  await assert.rejects(
+    async () =>
+      resolveEmptyTranslationSlots(
+        '76',
+        ['İlk paragraf.', ''],
+        ['First paragraph.', '{Pervert.}'],
+        async () => ['   ']
+      ),
+    /Boş çeviri yuvası tespit edildi \(sayfa 76, paragraf indeksleri: 1\)/,
+    'Unresolved empty translation slot must throw an explicit error instead of silently dropping the paragraph'
+  );
+
+  // 3) balanceCurlyQuotes must collapse unison quote runs before pairing and survive fix_para_split + fix_style
+  const unisonSamples = [
+    [
+      '““Şimdi hiç sırası değil!”” diye çıkıştı Masachika ve Hikaru, sesleri kusursuz bir uyumla üst üste binerek.',
+      '“Şimdi hiç sırası değil!” diye çıkıştı Masachika ve Hikaru, sesleri kusursuz bir uyumla üst üste binerek.',
+    ],
+    [
+      '“““Bir itiraf mı!?””” Üç ağabeyin sesleri kusursuz bir uyum içinde üst üste bindi.',
+      '“Bir itiraf mı!?” Üç ağabeyin sesleri kusursuz bir uyum içinde üst üste bindi.',
+    ],
+    [
+      '”“…O kedi gerçekten çok yetenekli!””',
+      '“…O kedi gerçekten çok yetenekli!”',
+    ],
+    [
+      '" " " " " Deniz göründü!" " " " " "',
+      '“Deniz göründü!”',
+    ],
+    [
+      '““?””',
+      '“?”',
+    ],
+  ];
+  for (const [rawUnison, expectedBalanced] of unisonSamples) {
+    const balanced = balanceCurlyQuotes(rawUnison);
+    assert.strictEqual(balanced, expectedBalanced, `Unison quote collapse failed for: ${rawUnison}`);
+    const afterSplitAndStyle = splitParagraph(polish(rawUnison)).map((p) => fixParagraph(p)).filter(Boolean);
+    for (const seg of afterSplitAndStyle) {
+      assert.ok(!/“”/.test(seg), `Empty quote pair leaked after split/style: ${seg}`);
+      assert.ok(!/^“diye\s/iu.test(seg), `Narration wrapped in quotes after split/style: ${seg}`);
+    }
+  }
+  // Distinct two-turn dialogue on one line must stay two separate quoted spans
+  assert.strictEqual(
+    balanceCurlyQuotes('"Merhaba." "Selam."'),
+    '“Merhaba.” “Selam.”',
+    'Adjacent distinct dialogues separated by space must remain separate quotes'
+  );
+
+  // 4) {...} Russian whisper preservation in naturalize/notes and fix_delim_junk.isNoise
+  assert.strictEqual(
+    notes('{Sapık.} (TN: Rusça sapık demek)'),
+    '{Sapık.}',
+    'notes() must preserve standalone {…} whisper while stripping (TN: …)'
+  );
+  assert.strictEqual(
+    naturalize('Alisa kulağına fısıldadı: {Seni seviyorum.} TN: Rusça seni seviyorum'),
+    'Alisa kulağına fısıldadı: {Seni seviyorum.}',
+    'naturalize() must preserve {…} whisper alongside unparenthesized TN: tail'
+  );
+  assert.strictEqual(isNoise('{Sapık.}'), false, 'isNoise must never classify short {…} whisper as noise');
+  assert.strictEqual(
+    isNoise('{A b c d e f g h i j}'),
+    false,
+    'isNoise must never delete {…} whisper even when composed of short tokens'
+  );
+
+  // 5) Calibrated fidelity.js: short <4-word dialogue/whispers kept, spelled-out Turkish numbers matched, agglutinative ratios clean
+  assert.ok(cleanLines('“Huh?”\n{Pervert.}\n“!”').includes('{Pervert.}'), 'cleanLines must retain <4-word whispers and dialogue');
+  assert.strictEqual(hasTurkishNumberMatch('Ölçüm seksen sekiz!', '88'), true);
+  assert.strictEqual(hasTurkishNumberMatch('Yarım saatten fazla sürdü ve yirmi kişi sığardı.', '30'), true);
+  assert.strictEqual(hasTurkishNumberMatch('Yarım saatten fazla sürdü ve yirmi kişi sığardı.', '20'), true);
+  assert.strictEqual(hasTurkishNumberMatch('Saatin 16.30’u geçtiğini fark etti.', '4'), true);
+  const emptyScored = scorePage('Masachika looked out the window of the student council room in silence.', '');
+  assert.strictEqual(emptyScored.ratio, 0, 'Empty translation must have ratio === 0');
+  assert.strictEqual(emptyScored.score, 0, 'Empty translation must score 0');
+
+  // 6) test/fidelity.test.js must exit with status 1 on simulated empty pages (ratio===0), omitted dialogues, and missing {...} whispers
+  for (const mode of ['empty', 'omitted_dialogue', 'missing_whisper']) {
+    const proc = spawnSync(process.execPath, [path.join(ROOT, 'test', 'fidelity.test.js')], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      env: { ...process.env, FIDELITY_SIMULATE: mode },
+    });
+    assert.strictEqual(
+      proc.status,
+      1,
+      `test/fidelity.test.js must fail with exit code 1 for FIDELITY_SIMULATE=${mode}, got status=${proc.status}`
+    );
+  }
+
+  // 7) Repaired corpus invariants (Russian whispers, handfix sync, unison quotes, multi-sentence tails)
+  const handfix = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'handfix_delim.json'), 'utf8'));
+  const d8 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data8', 'paragraphs_final.json'), 'utf8'));
+  const d95 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data95', 'paragraphs_final.json'), 'utf8'));
+  const d45 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data45', 'paragraphs_final.json'), 'utf8'));
+  const d10 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data10', 'paragraphs_final.json'), 'utf8'));
+  const d6 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data6', 'paragraphs_final.json'), 'utf8'));
+
+  assert.strictEqual(d8['212'][2], '{Senin sayende, Alya.}');
+  assert.strictEqual(handfix.data8['212.2'], '{Senin sayende, Alya.}', 'handfix_delim.json must match data8 p.212 whisper');
+  assert.strictEqual(d8['102'][9], '{Seni seviyorum.}', 'Vol 8 p.102 Russian whisper must be braced');
+  assert.ok(d95['76'].includes('{Sapık.}'), 'Vol 9.5 p.76 climax Russian whisper {Sapık.} must be present');
+  assert.ok(d45['279'][7].includes('{onlara dokunabilirsin}'), 'Vol 4.5 p.279 Russian whisper must use {…} braces');
+  assert.strictEqual(d10['128'][7], '“Şimdi hiç sırası değil!”');
+  assert.ok(!d10['128'][8].startsWith('“'), 'Vol 10 p.128 narration must not be wrapped in quotes');
+  assert.ok(!d10['148'][1].startsWith('“') && !d10['148'][7].startsWith('“'), 'Vol 10 p.148 unison narrations must not be wrapped in quotes');
+  assert.ok(d6['102'][15].includes('Masachika onun niyetini doğru okuyup hafifçe gülümsedi.'), 'Vol 6 p.102 second sentence must be restored');
+  assert.ok(d6['104'][6].includes('Takeshi’ye seslendi.'), 'Vol 6 p.104 third sentence must be restored');
+
+  console.log('   ✓ Multi-sentence batching, empty-slot retry/errors, unison quotes, {…} whispers, and exit-code-1 fidelity gates verified');
+}
+
 async function run() {
   console.log('=== Starting Ingestion, Translation & Multi-Volume Pipeline Tests ===\n');
   testVolumeRegistry();
@@ -1813,6 +1991,7 @@ async function run() {
   await testStatefulSourceExtractionNeighborAlignmentAndQuotePreservation();
   await testCacheInvalidationMirrorsAndSiteDeduplication();
   await testShallowCloneIllustrationsServerFallbackAndBuildGate();
+  await testCorpusRepairsPipelineHardeningAndCalibratedFidelityGates();
   console.log('\n=== All Ingestion & Pipeline Tests Passed! ===');
 }
 

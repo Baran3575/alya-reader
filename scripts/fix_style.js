@@ -71,53 +71,69 @@ const FIXES = [
   [/([.!?])”\s*\./gu, '$1”'],
 ];
 
-const totals = [];
-for (const [vol, files] of Object.entries(TARGETS)) {
-  if (only && vol !== only) continue;
-  const counts = new Map();
-  for (const rel of files) {
-    const p = path.join(ROOT, rel);
-    if (!fs.existsSync(p)) continue;
-    const book = JSON.parse(fs.readFileSync(p, 'utf8'));
-    let changed = 0;
-    for (const key of Object.keys(book)) {
-      const arr = book[key];
-      if (!Array.isArray(arr)) continue;
-      const next = [];
-      for (const raw of arr) {
-        if (typeof raw !== 'string') {
-          next.push(raw);
-          continue;
-        }
-        let t = raw;
-        for (const [re, rep] of FIXES) {
-          const before = t;
-          t = t.replace(re, rep);
-          if (t !== before) {
-            const name = re.source.slice(0, 26);
-            counts.set(name, (counts.get(name) || 0) + 1);
-          }
-        }
-        if (t !== raw) {
-          changed++;
-          if (show && shown < show) {
-            shown++;
-            console.log(`  [${vol}/${key}] ÖNCE: ${raw.slice(0, 130)}\n              SONRA: ${t.slice(0, 130)}`);
-          }
-        }
-        // ”“ ayrımı satır bölmüşse paragraflara ayır
-        if (t.includes('\n')) next.push(...t.split('\n'));
-        else next.push(t);
-      }
-      book[key] = next.filter((t) => !(typeof t === 'string' && /^[“”"'‘’\s]*$/.test(t) && t.trim().length < 4));
-    }
-    if (changed && !dry) fs.writeFileSync(p, JSON.stringify(book, null, 2) + '\n');
-    totals.push({ vol, file: rel, changed });
+function fixParagraph(raw) {
+  let t = String(raw || '');
+  for (const [re, rep] of FIXES) {
+    t = t.replace(re, rep);
   }
-  if (counts.size) {
-    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-    console.log(`Cilt ${vol}: ` + top.map(([k, n]) => `${k}×${n}`).join(', '));
-  }
+  if (/^[“”"'‘’\s]*$/u.test(t) && t.trim().length < 4) return '';
+  return t;
 }
-const sum = totals.reduce((a, t) => a + t.changed, 0);
-console.log(`${dry ? '(deneme) ' : ''}toplam değişen paragraf: ${sum}`);
+
+if (require.main === module) {
+  const totals = [];
+  for (const [vol, files] of Object.entries(TARGETS)) {
+    if (only && vol !== only) continue;
+    const counts = new Map();
+    for (const rel of files) {
+      const p = path.join(ROOT, rel);
+      if (!fs.existsSync(p)) continue;
+      const book = JSON.parse(fs.readFileSync(p, 'utf8'));
+      let changed = 0;
+      for (const key of Object.keys(book)) {
+        const arr = book[key];
+        if (!Array.isArray(arr)) continue;
+        const next = [];
+        for (const raw of arr) {
+          if (typeof raw !== 'string') {
+            next.push(raw);
+            continue;
+          }
+          let t = raw;
+          for (const [re, rep] of FIXES) {
+            const before = t;
+            t = t.replace(re, rep);
+            if (t !== before) {
+              const name = re.source.slice(0, 26);
+              counts.set(name, (counts.get(name) || 0) + 1);
+            }
+          }
+          if (t !== raw) {
+            changed++;
+            if (show && shown < show) {
+              shown++;
+              console.log(`  [${vol}/${key}] ÖNCE: ${raw.slice(0, 130)}\n              SONRA: ${t.slice(0, 130)}`);
+            }
+          }
+          // ”“ ayrımı satır bölmüşse paragraflara ayır
+          if (t.includes('\n')) next.push(...t.split('\n'));
+          else next.push(t);
+        }
+        book[key] = next.filter((t) => !(typeof t === 'string' && /^[“”"'‘’\s]*$/.test(t) && t.trim().length < 4));
+      }
+      if (changed && !dry) fs.writeFileSync(p, JSON.stringify(book, null, 2) + '\n');
+      totals.push({ vol, file: rel, changed });
+    }
+    if (counts.size) {
+      const top = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+      console.log(`Cilt ${vol}: ` + top.map(([k, n]) => `${k}×${n}`).join(', '));
+    }
+  }
+  const sum = totals.reduce((a, t) => a + t.changed, 0);
+  console.log(`${dry ? '(deneme) ' : ''}toplam değişen paragraf: ${sum}`);
+}
+
+module.exports = {
+  fixParagraph,
+  FIXES,
+};

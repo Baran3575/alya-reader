@@ -32,21 +32,38 @@ const ORTHOGRAPHY = [
   [/(?<!\p{L})farket((?:ti|me|mi)\p{L}*)(?!\p{L})/gui, (m, suf) => matchCase('fark et' + suf, m)],
 ];
 
+function maskWhispers(text) {
+  const whispers = [];
+  const masked = String(text || '').replace(/\{[^}\n]{1,240}\}/gu, (m) => {
+    const idx = whispers.length;
+    whispers.push(`{${m.slice(1, -1).trim()}}`);
+    return `\uE000RU${idx}\uE001`;
+  });
+  return { masked, whispers };
+}
+
+function unmaskWhispers(text, whispers) {
+  return String(text || '').replace(/\uE000RU(\d+)\uE001/gu, (_, idx) => whispers[Number(idx)] || '');
+}
+
 // Çevirmen notlarını temizle: (TN: ...), (ÇN: ...), [TN: ...], vb.
-// (Sayfa sonuna eklenmiş bağımsız "ÇN: ..." dipnot paragrafları korunur.)
+// (Sayfa sonuna eklenmiş bağımsız "ÇN: ..." dipnot paragrafları ve {...} Rusça fısıltıları korunur.)
 function notes(t) {
   const s = String(t || '');
   if (/^\s*ÇN\s*:/u.test(s)) return s.trim();
-  return s
+  const { masked, whispers } = maskWhispers(s);
+  const cleaned = masked
     .replace(
       /\(\s*(?:TN|ÇN|T\/N|TL\s*note|Translator['’]?s?\s*note|Çevirmen\s*notu|Ed\.?\s*note)\s*:[^()]*(?:\([^()]*\)[^()]*)*\)/giu,
       ''
     )
     .replace(/\[\s*(?:TN|ÇN|T\/N|TL\s*note|Translator['’]?s?\s*note|Çevirmen\s*notu|Ed\.?\s*note)\s*:[^\]]*\]/giu, '')
     .replace(/(?:^|\s+)(?:\(\s*)?(?<!\p{L})(?:TN|ÇN|T\/N|TL\s*note|Translator['’]?s?\s*note)\s*:[^\n)]*\)?/giu, '')
+    .replace(/\(\s*\)/gu, '')
     .replace(/\s+([,.;:!?…])/gu, '$1')
     .replace(/[ \t]{2,}/gu, ' ')
     .trim();
+  return unmaskWhispers(cleaned, whispers).replace(/[ \t]{2,}/gu, ' ').trim();
 }
 
 // Dizgi normalizasyonu
