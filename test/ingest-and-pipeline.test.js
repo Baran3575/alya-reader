@@ -25,13 +25,19 @@ const { notes, naturalize } = require('../scripts/naturalize');
 const {
   CHARACTER_VOICE_GUIDE,
   FIXED_CHAPTER_TR,
+  extractSourceParagraphs,
+  extractCleanSourceParagraphs,
   normalizeWhisperBraces,
+  normalizeStretchedSlang,
   refineLiteraryTurkish,
+  alignParagraphsOnPage,
+  detectPageAlignmentIssues,
+  backfillVolume,
   buildLlmEditMessages,
   editChunkViaLlm,
 } = require('../scripts/translate_llm');
 const { score: scoreQuality, sentenceLengthPenalty, evaluateData } = require('../scripts/qc/quality');
-const { buildBook } = require('../server');
+const { buildBook, filterCleanParagraphs, isUsableSourcePage } = require('../server');
 
 function testVolumeRegistry() {
   console.log('1. Testing shared volume registry (4 through 12)...');
@@ -720,6 +726,129 @@ async function testLlmLiteraryEditorAndExpandedQcScoring() {
   console.log(`   ✓ Bilingual LLM editor, graduated QC rules, and corpus invariants verified (bir biçimde=${birBicimdeCount}, bir şekilde=${birSekildeCount})`);
 }
 
+async function testOcrWatermarkServerAndAlignmentBackfill() {
+  console.log('10. Testing OCR garble/[n]: cleaning, >1,200-char credit filtering, server filtering, and paragraph backfill...');
+
+  // 1) glucosetl95.cleanOcrText: [n]: footnotes, Tesseract garble, scene dividers, corruptions, and fan rant
+  const ocrSample = [
+    '“Right...2”',
+    '“y”',
+    '“19”',
+    '“ero”',
+    '“Look at those kittiesO!”',
+    'wh ok',
+    'HEMERE TIS SSSSSSSSSSS',
+    '(2) 7\\ /= | <> += @^ _§ «»',
+    '[1]: Japanese pun explanation that must be stripped before pagination.',
+    'If you paid for this translation or clicked ad-link shorteners, do not reupload or resell.',
+    'Masachika sighed quietly and closed the door.',
+  ].join('\n\n');
+  const ocrCleaned = cleanOcrText(ocrSample);
+  assert.deepStrictEqual(ocrCleaned, [
+    '“Right…?”',
+    '“…!”',
+    '“!?”',
+    '“Eh?”',
+    '“Look at those kitties!”',
+    '⋆⋅☆⋅⋆',
+    'Masachika sighed quietly and closed the door.',
+  ]);
+
+  // 2) fliphtml5.isCreditsOrTocPage: >1,200-char fan credit / anti-piracy / doxxing note
+  const filler = 'Thank you for reading this fan translation release with commentary and notes. '.repeat(25); // > 1,900 chars
+  const longFanCreditPage = `${filler}\nTLed and Edited by: NaCl\nJoin our fandom discord server! Please do not reupload, reprint or resell, and never use ad-link shorteners or doxxing.`;
+  assert.ok(longFanCreditPage.length > 1800, 'Sample credit page must exceed legacy 1,200-char cap');
+  assert.strictEqual(
+    isCreditsOrTocPage(longFanCreditPage),
+    true,
+    'Fan-credit and anti-piracy pages > 1,200 chars must be detected and filtered'
+  );
+
+  // 3) server.js filtering on structured-chapter volumes
+  const dirtyParas = [
+    '“Günaydın, Masachika-kun.”',
+    '[2]: OCR dipnot satırı',
+    'Glucose Translations 112',
+    '(3) 8\\ /= | <> += @^ garble',
+    'ÇN: Meşru çevirmen notu korunmalıdır.',
+  ];
+  assert.deepStrictEqual(filterCleanParagraphs(dirtyParas), [
+    '“Günaydın, Masachika-kun.”',
+    'ÇN: Meşru çevirmen notu korunmalıdır.',
+  ]);
+  assert.strictEqual(
+    isUsableSourcePage('TLed and Edited by: NaCl\nsolely non-profit', ['TLed and Edited by: NaCl'], false),
+    false,
+    'Watermark source page must be marked unusable in structured-chapter volumes'
+  );
+
+  // 4) Stretched slang normalization & paragraph alignment / backfill preservation
+  assert.strictEqual(normalizeStretchedSlang('Amiriiiite, m’kayyy? Shadaaaap!'), 'Değil mi, tamam? Kes sesini!');
+  const splitEllipsis = extractSourceParagraphs('She paused at the doorway.\n... Hmm? Was nobody inside?\n"Hello?"');
+  assert.strictEqual(splitEllipsis.length, 3, 'Ellipsis-initial source paragraph must stay separate');
+  assert.ok(splitEllipsis[1].startsWith('…') || splitEllipsis[1].startsWith('...'));
+
+  const pageEn = [
+    '"Good morning, Masachika-kun."',
+    '... Huh? Why is she smiling like that?',
+    '"Did something happen on the way to school?"',
+    'When Maria tilted her head with astonishment, Masachika slapped his own forehead.',
+  ].join('\n\n');
+  const incompleteTr = [
+    '“Günaydın, Masachika-kun.”',
+    'Maria şaşkın bir ifadeyle başını yana eğdiğinde, Masachika elini.',
+    'ÇN: Örnek dipnot satırı.',
+  ];
+  const diag = detectPageAlignmentIssues(pageEn, incompleteTr);
+  assert.strictEqual(diag.hasQuoteDeficit, true, 'Must detect omitted dialogue quote');
+  assert.strictEqual(diag.hasEllipsisDrop, true, 'Must detect omitted ellipsis paragraph');
+  assert.strictEqual(diag.truncatedEnding, true, 'Must detect truncated page-ending paragraph');
+  assert.strictEqual(diag.omitted.length, 2, 'Must isolate the exact 2 omitted middle paragraphs');
+
+  const aligned = alignParagraphsOnPage(extractCleanSourceParagraphs(pageEn), incompleteTr.slice(0, 2));
+  assert.strictEqual(aligned.omitted.length, 2, 'DP alignment must leave intact anchor paragraphs untouched');
+
+  // Verify backfillVolume --dry-run respects data/quality/ manual overrides and reports 0 remaining defects on repaired corpus
+  const dryBackfillV9 = await backfillVolume('9', { dryRun: true });
+  assert.strictEqual(dryBackfillV9.repairedPages.length, 0, 'Repaired Vol 9 must have 0 remaining backfill defects');
+
+  // 5) Confirmed acceptance target pages across Volumes 4, 5, 8, 9, 9.5, and 10
+  const v4Final = JSON.parse(fs.readFileSync(VOLUMES['4'].finalFile, 'utf8'));
+  const v5Final = JSON.parse(fs.readFileSync(VOLUMES['5'].finalFile, 'utf8'));
+  const v8Final = JSON.parse(fs.readFileSync(VOLUMES['8'].finalFile, 'utf8'));
+  const v9Final = JSON.parse(fs.readFileSync(VOLUMES['9'].finalFile, 'utf8'));
+  const v95Final = JSON.parse(fs.readFileSync(VOLUMES['9.5'].finalFile, 'utf8'));
+  const v10Final = JSON.parse(fs.readFileSync(VOLUMES['10'].finalFile, 'utf8'));
+
+  // Vol 9 p.240–242 complete ending & dialogue
+  assert.ok(v9Final['240'].length >= 6 && !/o yüzden”$/.test(v9Final['240'].at(-1)), 'Vol 9 p.240 truncation must be repaired');
+  assert.ok(v9Final['241'].length >= 5, 'Vol 9 p.241 omitted paragraphs must be restored');
+  assert.ok(v9Final['242'].length >= 5, 'Vol 9 p.242 omitted paragraphs must be restored');
+
+  // Vol 5 p.187–188 complete Turkish paragraphs
+  assert.ok(v5Final['187'].length >= 10, 'Vol 5 p.187 omitted lines must be restored');
+  assert.ok(v5Final['188'].length >= 10, 'Vol 5 p.188 omitted lines must be restored');
+
+  // Vol 4 p.21, p.40, p.142–143 complete Turkish translations
+  assert.ok(v4Final['40'].some((p) => p.includes('bahsetmedi ama?')), 'Vol 4 p.40 omitted closing dialogue must be restored');
+  assert.ok(!/elini\.$/.test(v4Final['142'].at(-1)), 'Vol 4 p.142 truncated ending must be repaired');
+  assert.ok(!/^Kendi alnına\./.test(v4Final['143'][0]), 'Vol 4 p.143 orphan fragment must be repaired');
+
+  // Vol 8/9/10 leaked fan-credit pages emptied & Vol 9.5 OCR-cleaned pages present
+  assert.deepStrictEqual(v8Final['6'] || [], [], 'Vol 8 leaked fan-credit page 6 must be empty');
+  assert.deepStrictEqual(v9Final['7'] || [], [], 'Vol 9 leaked fan-credit page 7 must be empty');
+  assert.deepStrictEqual(v10Final['6'] || [], [], 'Vol 10 leaked fan-credit page 6 must be empty');
+  assert.deepStrictEqual(v10Final['7'] || [], [], 'Vol 10 leaked fan-credit page 7 must be empty');
+  assert.deepStrictEqual(v10Final['249'] || [], [], 'Vol 10 leaked fan-translator afterword page 249 must be empty');
+  assert.deepStrictEqual(v95Final['94'] || [], [], 'Vol 9.5 leaked fan-translator rant page 94 must be empty');
+  assert.deepStrictEqual(v95Final['95'] || [], [], 'Vol 9.5 leaked fan-translator rant page 95 must be empty');
+  for (const pg of ['13', '71', '87', '93', '111', '112', '119', '143', '151', '164']) {
+    assert.ok(Array.isArray(v95Final[pg]) && v95Final[pg].length > 0, `Vol 9.5 p.${pg} must contain clean Turkish paragraphs`);
+  }
+
+  console.log('   ✓ OCR cleaning, >1,200-char credit detection, server filtering, paragraph alignment/backfill, and target pages verified');
+}
+
 async function run() {
   console.log('=== Starting Ingestion, Translation & Multi-Volume Pipeline Tests ===\n');
   testVolumeRegistry();
@@ -732,6 +861,7 @@ async function run() {
   testFlipIllustrationPositionAlignment();
   testVol5To7BodyIllustrationScanAlignment();
   await testLlmLiteraryEditorAndExpandedQcScoring();
+  await testOcrWatermarkServerAndAlignmentBackfill();
   console.log('\n=== All Ingestion & Pipeline Tests Passed! ===');
 }
 

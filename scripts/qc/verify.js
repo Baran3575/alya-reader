@@ -1,9 +1,76 @@
 // 5 geçişin sonucunu ölçer
 const fs = require('fs');
 const path = require('path');
+const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph } = require('./en_ads');
 
-const EN_RESIDUE_RE = /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which)(?!\p{L})/gui;
-const EN_SLANG_RE = /(?<!\p{L})(?:amirite|n-whoa|welp|kii+nda|li’l|lil’|ain’t|gonna|wanna|gotta|yardım\s+edemedi\s+ama|Sağ\s*[?!])(?!\p{L})/gui;
+const EXEMPT_LOANWORDS_RE =
+  /(?<![\p{L}-])(?:Otaku(?:\p{L}|['’]\p{L}+)*|Dere(?:['’]\p{L}+)?|Tsundere|Kuudere|Yandere|Dandere|Senpai|Sensei|Yuri|Onii-chan|Onee-chan|Nii-sama|Onee-sama|Ojou-sama|Slit-Paisen(?:['’]\p{L}+)?|Animate|LINE|YouTube|Twitter|Instagram|TikTok|RPG|MVP|VIP|BGM|SNS|cosplay\p{L}*)(?![\p{L}-])/gui;
+
+const EN_RESIDUE_RE =
+  /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which|because|through|between|without|before|after|while|where|another|something|anything|everything|nothing|someone|anyone|everyone|girlfriend|boyfriend|actually|probably|maybe|welcome|hello)(?!\p{L})/gui;
+
+const EN_SLANG_RE =
+  /(?<!\p{L})(?:amirite|n-whoa|welp|kinda|sorta|dunno|gotcha|gonna|wanna|gotta|lemme|gimme|outta|ain[’']t|li[’']l|lil[’']|m[’']?kay|mkay|okay|okie|alrighty?|aight|roger|geez|jeez|sheesh|yikes|oops|whoops|eww+|bruh|dude|brocon|siscon|yeah|yep|yup|nope|nah|shadap|whaat|vaaat|munch|snif|sniff|hic|hisss+|hack!|yardım\s+edemedi\s+ama|Sağ\s*(?:\.{2,}|…)*\s*[?!])(?!\p{L})/gui;
+
+const STRETCHED_EN_STEM_RE =
+  /^(?:amirite|okay|mkay|m[’']kay|kay|ka+|like|but|geez|jeez|sheesh|hurt|maybe|go|goo|eww|ew|wave|it|is|fan|much|cute|well|vell|shadap|me|my|back|man|wow|here|high|beam|what|vat|good|agood|sis|yeah|yay|yeay|hey|heya|huh|eek|no|so|why|wait|stop|stare|sta+|please|sorry|help|sweet|nice|cool|alright|right|boys?|girls?|love|c[’']mon|cmon|nuo+|err+|u-?u+m+|whoo+)$/iu;
+
+function collapseRepeatedLetters(str, maxRepeat = 1) {
+  const rep = maxRepeat === 2 ? '$1$1' : '$1';
+  return String(str || '').replace(/(\p{L})\1{2,}/gu, rep);
+}
+
+function stripTokenAffixes(tok) {
+  return String(tok || '')
+    .replace(/^[’']+/, '')
+    .replace(/[’']+$/, '')
+    .replace(/(?<=\p{L}{2})[’']\p{L}*$/u, '');
+}
+
+function findEnResidueMatches(text) {
+  const clean = String(text || '').replace(/https?:\s*\/\/[^\n]+/gi, ' ').replace(EXEMPT_LOANWORDS_RE, ' ');
+  const hits = [];
+  for (const m of clean.matchAll(EN_RESIDUE_RE)) hits.push(m[0]);
+  const tokens = clean.match(/[\p{L}’']+/gu) || [];
+  for (const tok of tokens) {
+    const bare = stripTokenAffixes(tok);
+    const c1 = collapseRepeatedLetters(bare, 1);
+    if (c1 !== bare) {
+      const c2 = collapseRepeatedLetters(bare, 2);
+      EN_RESIDUE_RE.lastIndex = 0;
+      const m1 = EN_RESIDUE_RE.test(c1);
+      EN_RESIDUE_RE.lastIndex = 0;
+      const m2 = EN_RESIDUE_RE.test(c2);
+      if (m1 || m2) hits.push(tok);
+    }
+  }
+  EN_RESIDUE_RE.lastIndex = 0;
+  return [...new Set(hits)];
+}
+
+function findEnSlangMatches(text) {
+  const clean = String(text || '').replace(/https?:\s*\/\/[^\n]+/gi, ' ').replace(EXEMPT_LOANWORDS_RE, ' ');
+  const hits = [];
+  for (const m of clean.matchAll(EN_SLANG_RE)) hits.push(m[0]);
+  const tokens = clean.match(/[\p{L}’']+(?:!)?/gu) || [];
+  for (const rawTok of tokens) {
+    const tok = rawTok.replace(/!$/, '');
+    const bare = stripTokenAffixes(tok);
+    const c1 = collapseRepeatedLetters(bare, 1);
+    if (c1 !== bare) {
+      const c2 = collapseRepeatedLetters(bare, 2);
+      EN_SLANG_RE.lastIndex = 0;
+      const s1 = EN_SLANG_RE.test(c1);
+      EN_SLANG_RE.lastIndex = 0;
+      const s2 = EN_SLANG_RE.test(c2);
+      if (s1 || s2 || STRETCHED_EN_STEM_RE.test(c1) || STRETCHED_EN_STEM_RE.test(c2)) {
+        hits.push(tok);
+      }
+    }
+  }
+  EN_SLANG_RE.lastIndex = 0;
+  return [...new Set(hits)];
+}
 const HYBRID_HONORIFIC_RE = /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|Rus\s+Deresi|Rusça\s+Cilve)(?!\p{L})/gui;
 const BROKEN_SUFFIX_RE = /(?<!\p{L})(?:sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))/gu;
 // Yalnızca İngilizce kısaltma (TN:) kusur sayılır; Türkçe "ÇN:" notları meşrudur.
@@ -148,16 +215,20 @@ function runVerify(filePath) {
   row('  ', samaSen, '-sama + sen kip uyumsuzluğu');
   row('  ', senSiz, 'tek replikte sen/siz çakışması');
 
-  const countEnResidue = paras.reduce((a, x) => {
-    const clean = x.t.replace(/https?:\s*\/\/[^\n]+/gi, '');
-    return a + (clean.match(EN_RESIDUE_RE) || []).length;
-  }, 0);
+  const countEnResidue = paras.reduce((a, x) => a + findEnResidueMatches(x.t).length, 0);
+  const countEnSlang = paras.reduce((a, x) => a + findEnSlangMatches(x.t).length, 0);
+  const countWatermark = paras.reduce((a, x) => a + (AD_RE.test(x.t) ? 1 : 0), 0);
+  const countBracketFootnote = paras.reduce((a, x) => a + (LEAKED_FOOTNOTE_RE.test(x.t) ? 1 : 0), 0);
+  const countOcrGarble = paras.reduce((a, x) => a + (isOcrGarbleParagraph(x.t) ? 1 : 0), 0);
   row('6. yasaklı', countEnResidue, 'İngilizce kalıntı');
-  row('  ', count(EN_SLANG_RE), 'İngilizce argo kalıntısı');
+  row('  ', countEnSlang, 'İngilizce argo kalıntısı');
   row('  ', count(HYBRID_HONORIFIC_RE), 'Roshidere terminoloji/hitap ihlali');
   row('  ', count(BROKEN_SUFFIX_RE), 'bozuk ek / kök birleşimi');
   row('  ', count(TN_RE), 'çevirmen notu');
   row('  ', count(CN_RE), 'çevirmen notu (ÇN)');
+  row('  ', countWatermark, 'filigran / reklam sızıntısı');
+  row('  ', countBracketFootnote, 'köşeli dipnot kalıntısı ([n]:)');
+  row('  ', countOcrGarble, 'OCR çöp / bozuk dizgi');
 
   return { rows, paras, pageCount: Object.keys(f).length };
 }
@@ -170,6 +241,9 @@ if (require.main === module) {
 
 module.exports = {
   runVerify,
+  collapseRepeatedLetters,
+  findEnResidueMatches,
+  findEnSlangMatches,
   hasUnbalancedDelim,
   hasNestedDoubleQuotes,
   hasSamaSenMismatch,

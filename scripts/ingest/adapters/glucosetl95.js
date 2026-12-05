@@ -141,21 +141,144 @@ async function transcribePngWithVisionLlm(pngBuf) {
   return null;
 }
 
-function cleanOcrText(rawText) {
-  let t = String(rawText || '')
+const SCENE_DIVIDER_OCR_RE =
+  /^(?:\{?\d*\s*)?(?:wh\s*ok|we\s*ok|wr\s*ok|wt\s*wk|wf\s*k|wT\s*k|aw\s*Sek|wae\s*ponnn)(?:\s+\d+\)?)?$/i;
+
+function isOcrGarbleLine(line) {
+  const ln = String(line || '').trim();
+  if (!ln) return true;
+  if (ln === '⋆⋅☆⋅⋆' || ln === '◇' || ln === '* * *') return false;
+  if (/^(?:Page\s+)?\d{1,3}$/i.test(ln)) return true;
+  if (/^\[\d+\]\s*:/.test(ln) || /^(?:TN|T\/N|TL\s*Note)\s*:/i.test(ln)) return true;
+  if (/^(?:HEMERE|HMERE)\s+TIS\s+S+/i.test(ln) || /^MMLC\s+S+/i.test(ln)) return true;
+  if (/^(?:1\s+enel™?|ies\s+ato!|cases\s*;|i\)|on\s+ee|1S|ay\s+88|nM|2a|2P|I\s+y|‘\s*e\s+I\s+laws\s+S)$/i.test(ln)) {
+    return true;
+  }
+  // Yalnızca tek noktalama / sembol kırıntısı
+  if (/^[,;:.~*\-—–_\\/|()[\]{}@£™®©0-9\s]+$/.test(ln) && !/^(?:\.{3}|…)$/.test(ln)) return true;
+  // Tırnaksız ve noktalamasız tek başına 1-2 harflik OCR kenar kırıntısı
+  if (/^(?:an|of|as|uy|Ve)$/.test(ln)) return true;
+
+  const toks = ln.split(/\s+/).filter(Boolean);
+  const letters = (ln.match(/[A-Za-z]/g) || []).length;
+  const weirdSymbols = (ln.match(/[\\/|<>+=@^_§«»]/g) || []).length;
+  const unmatchedParen = (ln.match(/\(/g) || []).length !== (ln.match(/\)/g) || []).length;
+  const shortToks = toks.filter((w) => w.replace(/[^A-Za-z0-9]/g, '').length <= 2).length;
+
+  // Dengeli tırnak içindeki normal diyalog satırlarını (kekeleme/üç nokta dahil) koru
+  if (/^[“"‘{].*[”"’}]$/u.test(ln) && weirdSymbols === 0 && !unmatchedParen) {
+    return false;
+  }
+
+  // Çok kelimeli illüstrasyon çizgisi OCR çöpü (sembol/eğik çizgi/dengesiz parantez + kısa harf yığını)
+  if (toks.length >= 4) {
+    if ((weirdSymbols >= 1 || unmatchedParen) && letters / ln.length < 0.55) return true;
+    if (shortToks / toks.length >= 0.58 && (weirdSymbols >= 2 || unmatchedParen)) return true;
+    if (weirdSymbols >= 3) return true;
+  }
+  if (toks.length >= 2 && letters / ln.length < 0.42 && (weirdSymbols >= 1 || unmatchedParen)) return true;
+
+  return false;
+}
+
+function repairOcrCorruptions(text) {
+  let s = String(text || '')
     .replace(/\r/g, '')
     .replace(/\f/g, '')
+    // Satır sonuna eklenmiş [n]: dipnot kuyruğunu ve satır içi [n] imlerini temizle
+    .replace(/\s*\[\d+\]\s*:\s+[^\n]+$/gm, (m, offset, full) => {
+      const prev = offset > 0 ? full[offset - 1] : '';
+      return prev && !/[.!?…”"]/.test(prev) ? '.' : '';
+    })
+    .replace(/(?<!^)\[\d+\](?!\s*:)/g, '')
+    // Cümle sonu em-dash sonrasına yapışmış illüstrasyon OCR çöpünü kes
+    .replace(/—\s+a\s*=\s*Ye\)\s*cig[^\n]*$/gm, '—')
+    // OCR soru/ünlem rakam ve sembol bozulmaları (...2 -> …?, !2 -> !?, !#! -> !!!, “_. -> “… )
     .replace(/(?:\.{2,}|…)2(?=["”’\s]|$)/g, '…?')
-    // OCR'da tek başına zamir "I" yerine çıkan "|" işaretini onar
+    .replace(/([!?])2(?=["”’\s]|$)/g, '$1?')
+    .replace(/!#!/g, '!!!')
+    .replace(/(?<=[\]”’])\s*2!/g, '?!')
+    .replace(/^([“"])1\?(?=\s)/gm, '$1!?')
+    .replace(/^([“"])_\.\s*/gm, '$1…')
+    .replace(/^([“"])\.\.\|(?=\s)/gm, '$1…I')
+    // Tek başına bozulmuş kısa replikler (“y” -> “…!”, “19” -> “!?”, “yp” -> “!?”, “ero” -> “Eh?”, “Vas” -> “Yeah.”, “Hal” -> “Ha!”)
+    .replace(/^[“"]y[”"]$/gm, '“…!”')
+    .replace(/^[“"](?:19|yp)[”"]$/gm, '“!?”')
+    .replace(/^[“"]ER!\s*2[”"]$/gm, '“Eh!?”')
+    .replace(/^[“"]ero[”"]$/gm, '“Eh?”')
+    .replace(/^[“"]Vas[”"]$/gm, '“Yeah.”')
+    .replace(/^[“"]Hal[”"]$/gm, '“Ha!”')
+    .replace(/^[“"]Tl[”"]$/gm, '')
+    .replace(/^[“"]wee\s+AA\s+AAAHII[”"]$/gm, '“UOOOOOHHH!!!”')
+    .replace(/^([“"]Um—)[’']([”"])$/gm, '$1$2')
+    // Küçük harfli kelime sonuna yapışmış O!/0! ve # bozulmaları (kittiesO! -> kitties!, fujoshi# -> fujoshi)
+    .replace(/(?<=[a-z])[O0]!(?=["”’\s]|$)/g, '!')
+    .replace(/\bfujoshi#/g, 'fujoshi')
+    // OCR'da tek başına zamir "I" ve "li'l" yerine çıkan "|" işaretini onar
     .replace(/\|(?=(?:['’](?:m|ve|ll|d|re))\b)/g, 'I')
+    .replace(/(^|[\s“"‘(\[])\|i(['’])l\b/gm, '$1li$2l')
+    .replace(/\bI-\|(?=\s|$)/g, 'I-I')
     .replace(/(^|[\s“"‘(\[])\|(?=[\s’',.!?;:—–-]|$)/gm, '$1I')
     .replace(/\|n\b/g, 'In')
     .replace(/\|t\b/g, 'It')
-    .replace(/\|f\b/g, 'If');
+    .replace(/\|f\b/g, 'If')
+    // Bilinen OCR harf/rakam ve bitişik kelime karışmaları
+    .replace(/(?:,\.\.|\.\.,|\.,\.)\s*50,/g, '…So,')
+    .replace(/(?:,\.\.|\.\.)\s*5orry\b/g, '…Sorry')
+    .replace(/(^|[“"‘]\s*(?:\.{2,}|…)?\s*)1s\b/gm, '$1Is')
+    .replace(/(?<=\s)1s\b/g, 'is')
+    .replace(/\bls(?=\s+(?:that|this|it|she|he|there)\b)/g, 'Is')
+    .replace(/(^|[“"‘]\s*(?:\.{2,}|…)?\s*)S0\b/gm, '$1So')
+    .replace(/\bFhank\b/g, 'Thank')
+    .replace(/£How\b/g, 'How')
+    .replace(/^([“"])nnd\b/gm, '$1And')
+    .replace(/\bNisa(?=\s+Kujou)/g, 'Alisa')
+    .replace(/\blLundersta/g, 'I understa')
+    .replace(/\bIll(?=\s+have\s+you\s+know\b)/g, 'I’ll')
+    .replace(/\bAsingle\b/g, 'A single')
+    .replace(/\bAseries\b/g, 'A series')
+    .replace(/\baresigned\b/g, 'a resigned')
+    .replace(/\ba500\b/g, 'a 500')
+    .replace(/\bIt\u2018\u2019d\b/g, 'It’d')
+    .replace(/\bwho\u2018(?=\s+also\b)/g, 'who’d')
+    .replace(/\bactivate\s+x\s*!/g, 'activate!')
+    .replace(/catch®/g, 'catch.')
+    // Rusça fısıltı kapanış ayracı bozulması ({ ... ] veya { ... ))
+    .replace(/^\{\s*([^}\n]+?)[\])]$/gm, '{$1}')
+    // Kısaltma kesmesi olarak yanlış basılmış sol tek tırnak (‘cause, ‘bout, ‘em, ‘kay, ‘til)
+    .replace(/\u2018(?=(?:cause|em|kay|til|bout|tis|twas|scuse)\b)/gi, '\u2019');
 
+  return s;
+}
+
+const FAN_COMMENTARY_RANT_RE =
+  /(?:victim\s+mentality\s+bullshit|emulate\s+the\s+attitude\s+and\s+personality\s+of\s+this\s+chapter|fictional\s+character\s+I['’]?m\s+getting\s+worked\s+up|paid\s+for\s+this\s+translation|ad-link\s+shorteners|do\s+not\s+reupload)/i;
+
+function finalizeOcrParagraph(merged) {
+  let p = String(merged || '').replace(/\s+/g, ' ').trim();
+  if (!p) return '';
+  if (SCENE_DIVIDER_OCR_RE.test(p)) return '⋆⋅☆⋅⋆';
+  if (FAN_COMMENTARY_RANT_RE.test(p)) return '';
+  if (isOcrGarbleLine(p)) return '';
+  // Çift tırnakla açılıp iç tek tırnak açmadan tek tırnakla veya çoklu tırnakla kapanan diyalogları onar
+  p = p.replace(/([”"])["”]+$/g, '”');
+  p = p.replace(/\u201c([^\u201c\u201d\u2018]*?[,!?….~])\u2019(?=\s+[A-Z]|$)/g, '“$1”');
+  const lastOpen = p.lastIndexOf('\u201c');
+  if (lastOpen !== -1 && p.endsWith('\u2019')) {
+    const tail = p.slice(lastOpen + 1, -1);
+    if (!tail.includes('\u201d') && !tail.includes('\u2018')) {
+      p = p.slice(0, -1) + '\u201d';
+    }
+  }
+  return p;
+}
+
+function cleanOcrText(rawText) {
+  const t = repairOcrCorruptions(rawText);
   const rawLines = t.split('\n');
   const paragraphs = [];
   let cur = [];
+  let skippingFootnote = false;
 
   const flush = () => {
     if (!cur.length) return;
@@ -170,19 +293,39 @@ function cleanOcrText(rawText) {
         merged += ' ' + part;
       }
     }
-    merged = merged.replace(/\s+/g, ' ').trim();
-    if (merged) paragraphs.push(merged);
+    const cleanPara = finalizeOcrParagraph(merged);
+    if (cleanPara) paragraphs.push(cleanPara);
     cur = [];
   };
 
   for (let i = 0; i < rawLines.length; i++) {
     const ln = rawLines[i].trim();
     if (!ln) {
+      skippingFootnote = false;
       flush();
       continue;
     }
-    // Üst/alt tekil sayfa numarası
-    if (/^(?:Page\s+)?\d{1,3}$/i.test(ln)) continue;
+    if (/^\[\d+\]\s*:/.test(ln) || /^(?:TN|T\/N|TL\s*Note)\s*:/i.test(ln)) {
+      flush();
+      skippingFootnote = true;
+      continue;
+    }
+    if (skippingFootnote) {
+      if (/^[“"‘'{]/.test(ln)) {
+        skippingFootnote = false;
+      } else {
+        continue;
+      }
+    }
+    if (SCENE_DIVIDER_OCR_RE.test(ln)) {
+      flush();
+      paragraphs.push('⋆⋅☆⋅⋆');
+      continue;
+    }
+    if (isOcrGarbleLine(ln)) {
+      flush();
+      continue;
+    }
     // Yeni diyalog satırı açılıyorsa ve önceki satır cümle sonu noktalama taşıyorsa yeni paragraf başlat
     if (cur.length > 0) {
       const prev = cur[cur.length - 1];
@@ -413,6 +556,9 @@ module.exports = {
   ILLUST_URL,
   DEFAULT_V95_STORIES,
   discoverGlucoseV95Manifest,
+  isOcrGarbleLine,
+  repairOcrCorruptions,
+  finalizeOcrParagraph,
   cleanOcrText,
   ingestGlucose95,
 };

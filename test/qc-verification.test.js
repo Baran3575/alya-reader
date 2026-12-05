@@ -633,6 +633,88 @@ function testIntentionalRoshidereTerminologyAndSlangLeaks() {
   }
 }
 
+function testZeroToleranceWatermarksFootnotesGarbleAndStretchedSlang() {
+  console.log('Testing 3+-letter stretched slang, fan watermarks, promo URLs, [n]: footnotes, and OCR garble gates...');
+  const v95Path = path.join(ROOT, 'data95', 'paragraphs_final.json');
+  const orig = fs.readFileSync(v95Path, 'utf8');
+  try {
+    // 1. Stretched 3+-letter English slang & inflected English noun leaks
+    for (const sample of [
+      '“Bu gerçekten harika oldu, amiriiiite?”',
+      '“Peki o zaman, M’kayyy!”',
+      '“Geeeez, abartma artık.”',
+      '“Büyük bir waveeee’yi arkamıza aldık.”',
+      '“Shadaaaap, seni aptal!”',
+    ]) {
+      const d = JSON.parse(orig);
+      d['13'][0] = sample;
+      fs.writeFileSync(v95Path, JSON.stringify(d));
+      const res = runCLI(['--volume', '9.5', '--strict'], false);
+      assert.strictEqual(res.code, 1, `Stretched slang sample must fail CLI: ${sample}`);
+      assert(
+        res.out.includes('İngilizce argo kalıntısı') || res.out.includes('İngilizce kalıntı'),
+        `Diagnostics must report English slang/residue for: ${sample}`
+      );
+    }
+
+    // Legitimate Turkish words with double vowels and apostrophes must pass cleanly
+    const dCleanTr = JSON.parse(orig);
+    dCleanTr['13'][0] = '“Masachika’nın saat ve maaş hesabı Alya’yla uyuşuyordu.”';
+    fs.writeFileSync(v95Path, JSON.stringify(dCleanTr));
+    const resCleanTr = runCLI(['--volume', '9.5', '--strict'], true);
+    assert(resCleanTr.out.includes('✓ Tüm eşikler içinde'), 'Legitimate Turkish apostrophes/vowels must pass');
+
+    // 2. Fan-translator watermark / credit leak
+    const dWm = JSON.parse(orig);
+    dWm['13'][0] = 'Glikoz Çevirileri 94 — Solely non-profit fan translation.';
+    fs.writeFileSync(v95Path, JSON.stringify(dWm));
+    const resWm = runCLI(['--volume', '9.5', '--strict'], false);
+    assert.strictEqual(resWm.code, 1, 'Fan-group watermark must fail CLI');
+    assert(resWm.out.includes('filigran / reklam sızıntısı'), 'Must report watermark leak');
+
+    // 3. External promo URL leak
+    const dUrl = JSON.parse(orig);
+    dUrl['13'][0] = 'Destek olmak için https://ko-fi.com/example adresini ziyaret edin.';
+    fs.writeFileSync(v95Path, JSON.stringify(dUrl));
+    const resUrl = runCLI(['--volume', '9.5', '--strict'], false);
+    assert.strictEqual(resUrl.code, 1, 'External promo URL must fail CLI');
+    assert(resUrl.out.includes('filigran / reklam sızıntısı'), 'Must report URL leak');
+
+    // 4. [n]: OCR footnote leak
+    const dFn = JSON.parse(orig);
+    dFn['13'].push('[1]: Japonca kelime oyunu açıklaması.');
+    fs.writeFileSync(v95Path, JSON.stringify(dFn));
+    const resFn = runCLI(['--volume', '9.5', '--strict'], false);
+    assert.strictEqual(resFn.code, 1, '[n]: footnote leak must fail CLI');
+    assert(resFn.out.includes('köşeli dipnot kalıntısı'), 'Must report [n]: footnote leak');
+
+    // 5. Tesseract OCR garble leak
+    const dGarble = JSON.parse(orig);
+    dGarble['13'].push('(2) 7\\ /= | <> += @^ _§ «» garble');
+    fs.writeFileSync(v95Path, JSON.stringify(dGarble));
+    const resGarble = runCLI(['--volume', '9.5', '--strict'], false);
+    assert.strictEqual(resGarble.code, 1, 'OCR garble paragraph must fail CLI');
+    assert(resGarble.out.includes('OCR çöp / bozuk dizgi'), 'Must report OCR garble');
+
+    // Restore clean Vol 9.5 before checking clean corpus with en_ads.js --check
+    fs.writeFileSync(v95Path, orig);
+
+    // 6. en_ads.js --check passes with exit code 0 across all volumes
+    const enAdsOut = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'qc', 'en_ads.js'), '--check'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    });
+    assert(
+      enAdsOut.includes('Cilt 5–12: 0') && enAdsOut.includes('paragraphs_final: 0 paragraf'),
+      'en_ads.js --check must confirm zero leaks across Cilt 5–12 source and all paragraphs_final files'
+    );
+
+    console.log('  ✓ 3+-letter stretched slang, fan watermarks, promo URLs, [n]: footnotes, and OCR garble gates verified');
+  } finally {
+    fs.writeFileSync(v95Path, orig);
+  }
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -645,6 +727,7 @@ function runAll() {
   testIntentionalCornerQuotesAndCyrillic();
   testIntentionalNestedQuotesAndRegisterViolations();
   testIntentionalRoshidereTerminologyAndSlangLeaks();
+  testZeroToleranceWatermarksFootnotesGarbleAndStretchedSlang();
   testPatchValidationAndRegression();
   testScoreRegressionGate();
   testSchemaValidation();
