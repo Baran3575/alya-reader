@@ -314,6 +314,11 @@ function buildLlmMessages(texts, prevContext = [], glossary = loadGlossary()) {
     CHARACTER_VOICE_GUIDE,
     `Terim ve İsim Kuralları: İsimleri hep şu kanonik biçimde koru: Masachika, Alisa, Alya, Yuki, Masha, Ayano, Chisaki, Touya, Sayaka, Nonoa, Suou, Kujou, Kimishima, Sarashina, Seirei Akademisi (${glossaryLines}). "Dere", "Tsundere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen" gibi anime/light novel özel terimlerini "Cilve" vb. Türkçe karşılıklara çevirme; özgün hâliyle koru (ör. "Rus Dere").`,
     'Rusça Fısıltı Kuralı: Süslü parantez içindeki {...} ifadeler Alya veya Masha’nın Rusça fısıltılarıdır; süslü parantezleri {...} AYNEN koru ve içindeki cümleyi samimi, doğal bir fısıltı Türkçesiyle çevir.',
+    'Anlam, Kutupluluk ve Özne-Eylem Sadakati Kuralları:',
+    '1. Sarkastik İngilizce ret ve alay kalıplarını ("Like hell", "No way in hell", "... my ass", bağımsız "As if.") ASLA olumlu cümleye çevirme ve ASLA kelimesi kelimesine ("Cehennem gibi", "Cehennemde olamaz", "kıçım", tek başına "Sanki.") aktarma; bağlama ve karakter sesine uygun doğal Türkçe reddiyeler kullan ("Ne münasebet!", "Hadi oradan!", "Asla olmaz!", "Çok beklersin!", "Yok daha neler!", "Külahıma anlat!").',
+    '2. "quote unquote" / "quote-unquote" / "quote-on-quote" niteleyicilerini ASLA "alıntı" köküyle ("alıntı-alıntı", "alıntı yapmadan", "alıntısız") çevirme; "sözüm ona", "sözde" veya "tırnak içinde" kullan.',
+    '3. "barely / scarcely / hardly ... when" zamansal kalıplarında ilk eylemin yeni gerçekleştiğini koru ("daha yeni … olmuştu ki", "henüz … geçmişti ki"); ilk eylemi "aklından bile geçmemişti" gibi gerçekleşmemiş biçimde olumsuzlayarak anlamı ters yüz etme. "Much less" / "let alone" olumsuz kapsam pekiştirmelerini ("… şöyle dursun", "bırakın … -mayı") olumsuz yüklemle kur; olumlu "çok daha az … vardır" kalıbına dönüştürme.',
+    '4. İki karakterli sahnelerde Türkçe gizli özne (pro-drop) belirsizliğini önle: eylemi yapan kişiyi açık tut, özneye ait yan cümle eylemlerini "-an/-en" sıfat-fiiliyle nesne konumundaki diğer karaktere yapıştırma, "the former / the latter" göndermelerini bağlamdaki gerçek karakter adıyla çöz ve dönüşlü "kendi" zamirini yalnızca cümlenin gerçek öznesine bağla ("his/her" diğer karaktere işaret ediyorsa "kendi" yerine "onun" veya karakterin adını kullan).',
     'Biçim ve Akıcılık Kuralları:',
     '1. Çevirmen notu ((ÇN: ...), (TN: ...)) ASLA ekleme; varsa sil.',
     '2. Düz tırnak (" veya \') KULLANMA; yalnızca kıvrık tırnak (“…”) ve kıvrık kesme (’) kullan.',
@@ -351,10 +356,12 @@ function buildLlmEditMessages(enTexts, trDrafts, nearbyContext = {}, glossary = 
     `Sözlük ve Terminoloji Kuralları (${glossaryLines}): Kanonik özel adları koru; "Dere", "Tsundere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen" terimlerini Türkçeleştirme.`,
     'Edebî Düzeltme ve Yapısal Sadakat Kuralları:',
     '1. "bir şekilde", "bir biçimde", "-ma/-me hakkında" (ör. "arkadaş edinme hakkında" -> "arkadaş edinmekte"), "söz konusu", "iş oraya gelince", "açısından/bakımından", işitsel/duygusal "duruyordu" (ör. "sesi şaşkın duruyordu" -> "sesi şaşkın geliyordu", "şaşkın duruyordu" -> "şaşırmış hâldeydi / şaşkın görünüyordu" yerine cümleye uygun doğal fiil) gibi kalıpları kelimesi kelimesine eş anlamlı yamamadan cümlenin anlamına göre doğal Türkçeyle yeniden kur.',
-    '2. Süslü parantez içindeki {...} Rusça fısıltı bloklarının sayısını ve ayraçlarını AYNEN koru.',
-    '3. Diyalog tırnak sayısını (“…”) ve tek replik içindeki sen/siz ile -sama hitap uyumunu koru; düz tırnak (" veya \') kullanma.',
-    '4. "ÇN:" ile başlayan bağımsız dipnot paragraflarını silme; satır içi "(TN: ...)" notlarını temizle.',
-    '5. Girdi dizisindeki her öğe için BİREBİR aynı uzunlukta geçerli bir JSON dize dizisi (["...", "..."]) döndür.',
+    '2. Kutupluluk ve deyim sadakatini denetle: "Like hell", "No way in hell", "... my ass" ve bağımsız "As if." ret ifadelerinin olumluya dönmesini veya "Cehennem gibi", "Cehennemde olamaz", "kıçım", "Sanki." kalkelerini doğal Türkçe reddiyelerle ("Ne münasebet!", "Hadi oradan!", "Asla olmaz!", "Yok daha neler!") düzelt; "quote unquote" için "alıntı" yerine "sözüm ona / sözde" kullan; "barely ... when" ("daha yeni … olmuştu ki") ve "much less" ("… şöyle dursun") cümlelerinde zamansal ve olumsuz kapsamı koru.',
+    '3. İki karakterli paragraflarda Türkçe gizli özne (pro-drop), "-an/-en" sıfat-fiil bağlantısı ve "kendi" dönüşlü zamirini kaynak metne göre doğrula: öznenin yaptığı eylemi "-an/-en" ortacıyla nesne konumundaki diğer karaktere bağlama, "the former / the latter" ifadelerini doğru karakter adıyla karşıla ve başka bir karaktere ait "his/her" iyeliğini "kendi" ile çevirme.',
+    '4. Süslü parantez içindeki {...} Rusça fısıltı bloklarının sayısını ve ayraçlarını AYNEN koru.',
+    '5. Diyalog tırnak sayısını (“…”) ve tek replik içindeki sen/siz ile -sama hitap uyumunu koru; düz tırnak (" veya \') kullanma.',
+    '6. "ÇN:" ile başlayan bağımsız dipnot paragraflarını silme; satır içi "(TN: ...)" notlarını temizle.',
+    '7. Girdi dizisindeki her öğe için BİREBİR aynı uzunlukta geçerli bir JSON dize dizisi (["...", "..."]) döndür.',
   ].join('\n\n');
 
   const pairs = trDrafts.map((draft, idx) => ({

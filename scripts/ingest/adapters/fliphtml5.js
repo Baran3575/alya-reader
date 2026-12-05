@@ -11,6 +11,7 @@ const { ensureDir, readCacheBuffer, writeCacheBuffer, readCacheJson, writeCacheJ
 const { listDriveFolder, downloadDriveBuffer } = require('../lib/gdrive');
 const { extractEpubIllustrationsInOrder, parseEpubPackage, decodeXmlEntities } = require('../lib/epub');
 const { isFullPageIllustration, writeWebp, getImageDimensions } = require('../lib/webp');
+const { fixLigatures } = require('../../fix_en_ocr');
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
@@ -221,8 +222,8 @@ function cleanFlipPageText(rawText) {
     if (/^(?:\d+\s+)?(?:or\s+if\s+translated\s+literally|lit\.|literally\s*,|in\s+japanese\s*,)/i.test(ln) && i >= lines.length - 3) {
       break;
     }
-    // Satır içi dipnot imlerini ([1], [2]) temizle
-    ln = ln.replace(/\[\d+\]/g, '').replace(/[ \t]{2,}/g, ' ').trim();
+    // Satır içi dipnot imlerini ([1], [2]) temizle ve kopuk PDF ligatürlerini onar
+    ln = fixLigatures(ln.replace(/\[\d+\]/g, '')).replace(/[ \t]{2,}/g, ' ').trim();
     if (ln) cleaned.push(ln);
   }
 

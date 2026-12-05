@@ -35,6 +35,7 @@ const {
   detectPageAlignmentIssues,
   syncVolumePersistence,
   backfillVolume,
+  buildLlmMessages,
   buildLlmEditMessages,
   editChunkViaLlm,
 } = require('../scripts/translate_llm');
@@ -1975,6 +1976,80 @@ async function testCorpusRepairsPipelineHardeningAndCalibratedFidelityGates() {
   console.log('   ✓ Multi-sentence batching, empty-slot retry/errors, unison quotes, {…} whispers, and exit-code-1 fidelity gates verified');
 }
 
+function testLigatureRepairsFlipCleanAndPromptSemanticRules() {
+  console.log('15. Testing fixLigatures edge cases, selectVolumes read-only skip, cleanFlipPageText, and semantic LLM prompt rules...');
+  const { fixLigatures, selectVolumes, normalise } = require('../scripts/fix_en_ocr');
+  const { cleanFlipPageText } = require('../scripts/ingest/adapters/fliphtml5');
+
+  // 1) Dropped-f and split-stem ligature repairs
+  assert.strictEqual(fixLigatures('“Take of .”'), '“Take off.”');
+  assert.strictEqual(fixLigatures('But she said “take of ,” so maybe…'), 'But she said “take off,” so maybe…');
+  assert.strictEqual(fixLigatures('one character of , but…'), 'one character off, but…');
+  assert.strictEqual(fixLigatures('having your headbands taken or falling of the horse!'), 'having your headbands taken or falling off the horse!');
+  assert.strictEqual(fixLigatures('Both fell of !'), 'Both fell off!');
+  assert.strictEqual(fixLigatures('will their training pay of ?'), 'will their training pay off?');
+  assert.strictEqual(fixLigatures('Is this how it feels to slack of …?'), 'Is this how it feels to slack off…?');
+  assert.strictEqual(fixLigatures('Get of him! You’re way too close!'), 'Get off him! You’re way too close!');
+  assert.strictEqual(fixLigatures('got of my ass'), 'got off my ass');
+  assert.strictEqual(fixLigatures('putting of my confession'), 'putting off my confession');
+  assert.strictEqual(fixLigatures('letting her of with any random guy'), 'letting her off with any random guy');
+  assert.strictEqual(fixLigatures('they run of screaming~'), 'they run off screaming~');
+  assert.strictEqual(fixLigatures('“*Snif *”'), '“*Sniff*”');
+  assert.strictEqual(fixLigatures('“Saa-kun… *snif *, after all…”'), '“Saa-kun… *sniff*, after all…”');
+  assert.strictEqual(fixLigatures('“Guh… kuu… snif .”'), '“Guh… kuu… sniff.”');
+  assert.strictEqual(fixLigatures('“Huf , huf …”'), '“Huff, huff…”');
+  assert.strictEqual(fixLigatures('“Pf t!?”'), '“Pfft!?”');
+  assert.strictEqual(fixLigatures('Sexy, pf t Mask.'), 'Sexy, pfft Mask.');
+  assert.strictEqual(fixLigatures('No need for the ‘sama’ stuf .”'), 'No need for the ‘sama’ stuff.”');
+  assert.strictEqual(fixLigatures('That stuf .'), 'That stuff.');
+  assert.strictEqual(fixLigatures('Oh, I mean, no of ense, but—'), 'Oh, I mean, no offense, but—');
+  assert.strictEqual(fixLigatures('as a student council of icer, won’t it?'), 'as a student council officer, won’t it?');
+
+  // 2) Strict exclusions: three-dot ellipses ("of ..."), valid single-f words, noun "shake of her head", and "kind of ended"
+  assert.strictEqual(fixLigatures('something she would be made fun of ... (Wait!)'), 'something she would be made fun of ... (Wait!)');
+  assert.strictEqual(
+    fixLigatures('A brief sigh of relief, if only on behalf of the chief proof and belief.'),
+    'A brief sigh of relief, if only on behalf of the chief proof and belief.'
+  );
+  assert.strictEqual(fixLigatures('I kind of ended up telling her.'), 'I kind of ended up telling her.');
+  assert.strictEqual(fixLigatures('two of ’em'), 'two of ’em');
+  assert.strictEqual(fixLigatures('giving a small shake of her head.'), 'giving a small shake of her head.');
+  assert.strictEqual(normalise('“...How much for this one?”'), null, 'Leading three-dot ellipsis before capital letter must remain unchanged');
+
+  // 3) selectVolumes skips read-only Volumes 4 and 4.5 by default
+  const defaultVols = selectVolumes([]);
+  assert.ok(!defaultVols.includes('4') && !defaultVols.includes('4.5'), 'selectVolumes([]) must skip read-only 4 and 4.5');
+  assert.ok(defaultVols.includes('7') && defaultVols.includes('10'), 'selectVolumes([]) must include editable volumes 7..10');
+  assert.deepStrictEqual(selectVolumes(['--vol', '4,4.5']), ['4', '4.5'], 'Explicit --vol must still be honored');
+
+  // 4) cleanFlipPageText automatically repairs broken ligatures during FlipHTML5 ingestion
+  const rawFlip =
+    'Page 164\n' +
+    'Masachika stared across the student council room in disbelief as Alisa crossed her arms and turned away from the desk without saying another word to anyone in the room.\n' +
+    '“Take of .”[1]\n' +
+    '“*Snif *” Huf , Pf t!? That stuf , dif erent of icer.\n' +
+    '[1] TL footnote\n' +
+    'Glucose Translations 164';
+  assert.strictEqual(
+    cleanFlipPageText(rawFlip),
+    'Masachika stared across the student council room in disbelief as Alisa crossed her arms and turned away from the desk without saying another word to anyone in the room.\n' +
+      '“Take off.”\n' +
+      '“*Sniff*” Huff, Pfft!? That stuff, different officer.'
+  );
+
+  // 5) Updated LLM translation and bilingual editing prompt instructions
+  const transMsgs = buildLlmMessages(['“Like hell it is!”']);
+  const editMsgs = buildLlmEditMessages(['“Like hell it is!”'], ['“Cehennem gibi!”']);
+  for (const sys of [transMsgs[0].content, editMsgs[0].content]) {
+    assert.ok(sys.includes('Like hell') && sys.includes('No way in hell') && sys.includes('my ass') && sys.includes('As if.'), 'Prompt must cover colloquial denials');
+    assert.ok(sys.includes('quote unquote') && sys.includes('sözüm ona'), 'Prompt must cover quote unquote qualifiers');
+    assert.ok(/barely/i.test(sys) && /much less/i.test(sys), 'Prompt must cover barely...when and much less clauses');
+    assert.ok(sys.includes('pro-drop') && sys.includes('-an/-en') && sys.includes('kendi'), 'Prompt must cover pro-drop, -an/-en participles, and kendi reflexives');
+  }
+
+  console.log('   ✓ Ligature repair rules, exclusions, FlipHTML5 ingest cleanup, and LLM semantic prompts verified');
+}
+
 async function run() {
   console.log('=== Starting Ingestion, Translation & Multi-Volume Pipeline Tests ===\n');
   testVolumeRegistry();
@@ -1992,6 +2067,7 @@ async function run() {
   await testCacheInvalidationMirrorsAndSiteDeduplication();
   await testShallowCloneIllustrationsServerFallbackAndBuildGate();
   await testCorpusRepairsPipelineHardeningAndCalibratedFidelityGates();
+  testLigatureRepairsFlipCleanAndPromptSemanticRules();
   console.log('\n=== All Ingestion & Pipeline Tests Passed! ===');
 }
 

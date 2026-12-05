@@ -1,43 +1,43 @@
 {
  "4": {
   "avg": 0.11,
-  "flagged": 16,
-  "paragraphs": 3262
+  "flagged": 15,
+  "paragraphs": 3258
  },
  "5": {
   "avg": 0.07,
-  "flagged": 5,
-  "paragraphs": 3100
+  "flagged": 4,
+  "paragraphs": 3102
  },
  "6": {
   "avg": 0.05,
   "flagged": 0,
-  "paragraphs": 3228
+  "paragraphs": 3225
  },
  "7": {
   "avg": 0.05,
   "flagged": 0,
-  "paragraphs": 3445
+  "paragraphs": 3449
  },
  "8": {
   "avg": 0.05,
-  "flagged": 5,
-  "paragraphs": 3266
+  "flagged": 4,
+  "paragraphs": 3264
  },
  "9": {
   "avg": 0.06,
   "flagged": 4,
-  "paragraphs": 2834
+  "paragraphs": 2839
  },
  "10": {
   "avg": 0.09,
-  "flagged": 13,
-  "paragraphs": 3001
+  "flagged": 12,
+  "paragraphs": 2993
  },
  "11": {
   "avg": 0.07,
-  "flagged": 7,
-  "paragraphs": 3824
+  "flagged": 6,
+  "paragraphs": 3822
  },
  "12": {
   "avg": 0.1,
@@ -46,12 +46,12 @@
  },
  "4.5": {
   "avg": 0.07,
-  "flagged": 6,
-  "paragraphs": 2882
+  "flagged": 5,
+  "paragraphs": 2894
  },
  "9.5": {
-  "avg": 0.05,
-  "flagged": 2,
-  "paragraphs": 2062
+  "avg": 0.04,
+  "flagged": 0,
+  "paragraphs": 2017
  }
 }

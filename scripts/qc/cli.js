@@ -21,6 +21,8 @@ const {
   hasSenSizCollision,
 } = require('./verify');
 const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph } = require('./en_ads');
+const { findLigaturePages } = require('./en_quality');
+const { auditVolumeMeaning } = require('./audit_meaning');
 const { evaluateData, score } = require('./quality');
 const { validatePatches } = require('../patch');
 const { ROOT, VOLUME_KEYS, VOLUMES: REGISTRY } = require('../lib/volumes');
@@ -549,6 +551,18 @@ function findRegisterViolations(data, vol) {
   return issues;
 }
 
+function findSourceLigatureViolations(vol) {
+  const reg = REGISTRY[vol];
+  if (!reg || !reg.sourceFile || !fs.existsSync(reg.sourceFile)) return [];
+  return findLigaturePages(reg.sourceFile);
+}
+
+function findSemanticMeaningViolations(vol, data) {
+  const reg = REGISTRY[vol];
+  if (!reg || !reg.sourceFile || !fs.existsSync(reg.sourceFile)) return [];
+  return auditVolumeMeaning(vol, { trData: data });
+}
+
 function findEnglishResidueDetails(data) {
   const matches = [];
   for (const [pg, arr] of Object.entries(data)) {
@@ -782,6 +796,24 @@ function main() {
       });
     }
 
+    // 3b. Kaynak metin kopuk PDF ligatür ve iki dilli anlam/kutupluluk kapısı (salt okunur)
+    const sourceLigatures = findSourceLigatureViolations(vol);
+    if (sourceLigatures.length > 0) {
+      hardFails.push({
+        label: 'kaynak metinde kopuk PDF ligatürü',
+        value: sourceLigatures.length,
+        details: sourceLigatures.map((h) => `s.${h.page}: ${h.snippet}`),
+      });
+    }
+    const meaningIssues = findSemanticMeaningViolations(vol, data);
+    if (meaningIssues.length > 0) {
+      hardFails.push({
+        label: 'anlam / kutupluluk (polarity) ihlali',
+        value: meaningIssues.length,
+        details: meaningIssues.map((m) => `s${m.trKey} [${m.kind}]: ${m.tr.slice(0, 95)}`),
+      });
+    }
+
     // 4. Yama Doğrulama ve Regresyon (Cilt 4 için)
     if (vol === '4') {
       const patchesFile = path.join(ROOT, 'scripts', 'patches.json');
@@ -966,6 +998,8 @@ module.exports = {
   findUnclosedQuotes,
   findNestedQuotes,
   findRegisterViolations,
+  findSourceLigatureViolations,
+  findSemanticMeaningViolations,
   findEnglishResidueDetails,
   findTranslatorNotesDetails,
   findUnbalancedDelimDetails,

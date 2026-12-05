@@ -28,18 +28,23 @@ const EN_HARD = [
 // Hafif küfür/argo: rapor edilir, kapıyı düşürmez (crap -> "hay aksi" doğaldır).
 const EN_MILD = ['shit', 'shitty', 'bullshit', 'crap', 'piss', 'damn', 'damned', 'hell'];
 const EN_STRONG = EN_HARD.concat(EN_MILD);
-// Hafif küfür için kabul edilen doğal karşılıklar.
-const TR_MILD = ['saçmalık', 'saçma', 'hay aksi', 'tüh', 'zırva', 'palavra', 'berbat', 'boş laf', 'edebiyat'];
+// Hafif küfür için kabul edilen doğal karşılıklar ("Like hell" / "No way in hell" için doğal ret kalıpları dahil; düz "cehennem" kalkesi hariçtir).
+const TR_MILD = [
+  'saçmalık', 'saçma', 'hay aksi', 'tüh', 'zırva', 'palavra', 'berbat', 'boş laf', 'edebiyat',
+  'ne münasebet', 'hadi oradan', 'çok beklersin', 'yok daha neler', 'ne gezer', 'asla olmaz', 'hayatta olmaz',
+];
 const TR_STRONG = [
   'piç', 'orospu', 'sürtük', 'kaltak', 'şıllık', 'fahişe', 'kahpe', 'şerefsiz',
   'sik', 'siktir', 'sikeyim', 'siktiğimin', 'sikindirik', 'sikik', 'amına', 'amk', 'bok', 'boktan', 'boku',
   'göt', 'götveren', 'yavşak', 'pislik', 'dallama', 'gerizekalı', 'embesil', 'aptal', 'salak',
   'hıyar', 'dingil', 'angut', 'manyak', 'sapık', 'azgın', 'rezil', 'alçak', 'aşağılık',
-  'lanet', 'kahretsin', 'cehennem', 'sikerim', 'pezevenk', 'kaltağın',
+  'lanet', 'kahretsin', 'sikerim', 'pezevenk', 'kaltağın',
   'lan', 'ulan', 'sıçtık', 'sıçtım', 'zırva', 'palavra', 'hay',
   'kahrolası', 'lanet olası', 'siktiriboktan', 'sahtekâr', 'düpedüz',
   'düzenbaz', 'adi', 'bela',
 ];
+const SARCASTIC_HELL_EN_RE = /(?<!\p{L})(?:like\s+hell|no\s+way\s+in\s+hell)(?!\p{L})/iu;
+const LITERAL_HELL_CALQUE_TR_RE = /(?<!\p{L})cehennem(?:\s+gibi|de\s+olamaz|de\s+yok|\s+yok)(?!\p{L})/iu;
 // Yumuşatma işaretleri: argo yerine geçmiş zayıf sözcükler.
 const TR_WEAK = [
   'velet', 'yaramaz', 'haylaz', 'afacan', 'yumurcak', 'şımarık', 'edepsiz',
@@ -52,20 +57,6 @@ const TR_ARTIFICIAL = ['siktiriboktan', 'sikindirik', 'amına koyayım', 'sikti�
 
 const { range } = require('./chapters.js');
 
-const args = process.argv.slice(2);
-const only = args.includes('--vol') ? args[args.indexOf('--vol') + 1] : null;
-const pageArg = args.includes('--page') ? Number(args[args.indexOf('--page') + 1]) : null;
-const hasChFlag = args.includes('--bolum') || args.includes('--chapter');
-const chIdx = args.includes('--bolum') ? args.indexOf('--bolum') : args.indexOf('--chapter');
-const chArg = hasChFlag ? (args[chIdx + 1] && !args[chIdx + 1].startsWith('--') ? args[chIdx + 1] : '') : null;
-const md = args.includes('--md');
-const topN = args.includes('--top') ? Number(args[args.indexOf('--top') + 1]) : 12;
-
-if (only && !MAP[only]) {
-  console.error(`✗ Bilinmeyen cilt: ${only}`);
-  process.exit(1);
-}
-
 function unwrapEN(t) {
   return String(t || '')
     .replace(/Page\s+\d+\s*Goldenagato[^\n]*/giu, ' ')
@@ -74,6 +65,7 @@ function unwrapEN(t) {
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 }
+
 // Türkçe ek alır: sözcük kökü önek olarak eşleşir (hıyar -> hıyarın).
 const count = (text, list, stem = false) => {
   let n = 0;
@@ -88,119 +80,173 @@ const count = (text, list, stem = false) => {
   }
   return { n, hits };
 };
-const dialogues = (t) => t.match(/“[^”]{1,400}”/gu) || [];
 
-const rows = [];
-for (const [vol, [sf, tf]] of Object.entries(MAP)) {
-  if (only && vol !== only) continue;
-  const srcPath = path.join(ROOT, sf);
-  const trPath = path.join(ROOT, tf);
-  if (!fs.existsSync(srcPath) || !fs.existsSync(trPath)) continue;
-  const src = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
-  const srcArr = Array.isArray(src) ? src : Object.values(src);
-  const tr = JSON.parse(fs.readFileSync(trPath, 'utf8'));
-  const cr = hasChFlag ? range(vol, chArg) : null;
-  if (hasChFlag && !cr) {
-    console.error(`✗ Bölüm bulunamadı (Cilt ${vol}): "${chArg}"`);
-    process.exit(1);
-  }
-  for (let i = 0; i < srcArr.length; i++) {
-    const page = i + 1;
-    if (pageArg && page !== pageArg) continue;
-    if (cr && (page < cr.from || page > cr.to)) continue;
-    const en = unwrapEN(srcArr[i] && srcArr[i].text).replace(/\(TN:[\s\S]*?(?:\)|$)/gu, ' ');
-    if (!en) continue;
-    const arr = tr[String(page)] || [];
-    const trText = arr.filter((t) => !String(t).startsWith('ÇN:')).join('\n');
-    const enS = count(en, EN_STRONG);
-    if (!enS.n) continue;
-    const trS = count(trText, TR_STRONG, true);
-    const trW = count(trText, TR_WEAK, true);
-    const enH = count(en, EN_HARD);
-    const trM = count(trText, TR_MILD, true);
-    // Ağır hakaret açığı kapıyı düşürür; hafif küfür açığı yalnızca raporlanır.
-    const hardDef = enH.n ? Math.max(0, enH.n - trS.n) : 0;
-    const mildDef = Math.max(0, (enS.n - enH.n) - trS.n - trM.n);
-    const deficit = hardDef + mildDef;
-    if (deficit <= 0) continue;
-    rows.push({
-      vol,
-      page,
-      enN: enH.n || enS.n,
-      hard: enH.n,
-      enHits: (enH.n ? enH.hits : enS.hits).join(' '),
-      trN: trS.n,
-      trW: trW.hits.join(' '),
-      deficit,
-      hardDef,
-      enDlg: dialogues(en).filter((d) => new RegExp((enH.n ? EN_HARD : EN_STRONG).join('|'), 'iu').test(d)),
-      trDlg: dialogues(trText),
-    });
-  }
+const dialogues = (t) => String(t || '').match(/“[^”]{1,400}”/gu) || [];
+
+function evaluatePageArgo(en, trText) {
+  const enS = count(en, EN_STRONG);
+  const trS = count(trText, TR_STRONG, true);
+  const trW = count(trText, TR_WEAK, true);
+  const enH = count(en, EN_HARD);
+  const trM = count(trText, TR_MILD, true);
+  const hardDef = enH.n ? Math.max(0, enH.n - trS.n) : 0;
+  const mildDef = Math.max(0, (enS.n - enH.n) - trS.n - trM.n);
+  const hellCalque = SARCASTIC_HELL_EN_RE.test(en) && LITERAL_HELL_CALQUE_TR_RE.test(trText);
+  return {
+    enS,
+    trS,
+    trW,
+    enH,
+    trM,
+    hardDef,
+    mildDef,
+    deficit: hardDef + mildDef,
+    hellCalque,
+  };
 }
 
-if (pageArg && rows.length === 0) {
-  // tek sayfa modu: eşleşme yoksa da sayfayı dök
+function runArgoCli(cliArgs = process.argv.slice(2)) {
+  const only = cliArgs.includes('--vol') ? cliArgs[cliArgs.indexOf('--vol') + 1] : null;
+  const pageArg = cliArgs.includes('--page') ? Number(cliArgs[cliArgs.indexOf('--page') + 1]) : null;
+  const hasChFlag = cliArgs.includes('--bolum') || cliArgs.includes('--chapter');
+  const chIdx = cliArgs.includes('--bolum') ? cliArgs.indexOf('--bolum') : cliArgs.indexOf('--chapter');
+  const chArg = hasChFlag ? (cliArgs[chIdx + 1] && !cliArgs[chIdx + 1].startsWith('--') ? cliArgs[chIdx + 1] : '') : null;
+  const md = cliArgs.includes('--md');
+  const topN = cliArgs.includes('--top') ? Number(cliArgs[cliArgs.indexOf('--top') + 1]) : 12;
+
+  if (only && !MAP[only]) {
+    console.error(`✗ Bilinmeyen cilt: ${only}`);
+    process.exit(1);
+  }
+
+  const rows = [];
+  const calqueRows = [];
   for (const [vol, [sf, tf]] of Object.entries(MAP)) {
     if (only && vol !== only) continue;
-    const src = JSON.parse(fs.readFileSync(path.join(ROOT, sf), 'utf8'));
+    const srcPath = path.join(ROOT, sf);
+    const trPath = path.join(ROOT, tf);
+    if (!fs.existsSync(srcPath) || !fs.existsSync(trPath)) continue;
+    const src = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
     const srcArr = Array.isArray(src) ? src : Object.values(src);
-    const en = unwrapEN(srcArr[pageArg - 1] && srcArr[pageArg - 1].text);
-    console.log(`== C${vol} s.${pageArg} ==`);
-    console.log('EN argo:', count(en, EN_STRONG).hits.join(' ') || '(yok)');
-    dialogues(en).forEach((d) => console.log('  EN| ' + d));
-    const tr = JSON.parse(fs.readFileSync(path.join(ROOT, tf), 'utf8'));
-    (tr[String(pageArg)] || []).forEach((t, i) => console.log(`  TR${i}| ${t}`));
-  }
-  process.exit(0);
-}
-
-if (pageArg) {
-  for (const r of rows) {
-    console.log(`== C${r.vol} s.${r.page} · EN argo ${r.enN} (${r.enHits}) · TR sert ${r.trN} ${r.trW ? '· zayıf: ' + r.trW : ''}`);
-    r.enDlg.forEach((d) => console.log('  EN| ' + d));
-    r.trDlg.forEach((d) => console.log('  TR| ' + d));
-  }
-  process.exit(0);
-}
-
-const total = rows.reduce((a, b) => a + b.deficit, 0);
-const hardCount = rows.filter((r) => r.hardDef > 0).length;
-const hardRows = rows.filter((r) => r.hardDef > 0);
-const artHits = [];
-for (const m of TR_ARTIFICIAL) {
-  const re = new RegExp(`(?<![\\p{L}])${m}(?![\\p{L}])`, 'giu');
-  for (const [vol, pair] of Object.entries(MAP)) {
-    const tr = JSON.parse(fs.readFileSync(path.join(ROOT, pair[1]), 'utf8'));
-    for (const [pg, arr] of Object.entries(tr)) {
-      if (only && vol !== only) continue;
-      for (const x of arr) if (re.test(String(x))) artHits.push(`C${vol} s.${pg}: ${m}`);
+    const tr = JSON.parse(fs.readFileSync(trPath, 'utf8'));
+    const cr = hasChFlag ? range(vol, chArg) : null;
+    if (hasChFlag && !cr) {
+      console.error(`✗ Bölüm bulunamadı (Cilt ${vol}): "${chArg}"`);
+      process.exit(1);
+    }
+    for (let i = 0; i < srcArr.length; i++) {
+      const page = i + 1;
+      if (pageArg && page !== pageArg) continue;
+      if (cr && (page < cr.from || page > cr.to)) continue;
+      const en = unwrapEN(srcArr[i] && srcArr[i].text).replace(/\(TN:[\s\S]*?(?:\)|$)/gu, ' ');
+      if (!en) continue;
+      const arr = tr[String(page)] || [];
+      const trText = arr.filter((t) => !String(t).startsWith('ÇN:')).join('\n');
+      const ev = evaluatePageArgo(en, trText);
+      if (ev.hellCalque) {
+        calqueRows.push({ vol, page, enDlg: dialogues(en), trDlg: dialogues(trText) });
+      }
+      if (!ev.enS.n || ev.deficit <= 0) continue;
+      rows.push({
+        vol,
+        page,
+        enN: ev.enH.n || ev.enS.n,
+        hard: ev.enH.n,
+        enHits: (ev.enH.n ? ev.enH.hits : ev.enS.hits).join(' '),
+        trN: ev.trS.n,
+        trW: ev.trW.hits.join(' '),
+        deficit: ev.deficit,
+        hardDef: ev.hardDef,
+        enDlg: dialogues(en).filter((d) => new RegExp((ev.enH.n ? EN_HARD : EN_STRONG).join('|'), 'iu').test(d)),
+        trDlg: dialogues(trText),
+      });
     }
   }
-}
-if (artHits.length) console.warn(`! Yapay küfür uyarısı (${artHits.length}): ${artHits.slice(0, 5).join(' · ')}`);
-if (args.includes('--check')) {
-  if (hardRows.length) {
-    console.error(`✗ Argo sadakati: ${hardRows.length} sayfada ağır hakaret yumuşatılmış`);
-    for (const r of hardRows.slice(0, 10)) console.error(`   C${r.vol} s.${r.page} EN ${r.enN} -> TR ${r.trN}`);
-    process.exit(1);
+
+  if (pageArg && rows.length === 0) {
+    for (const [vol, [sf, tf]] of Object.entries(MAP)) {
+      if (only && vol !== only) continue;
+      const src = JSON.parse(fs.readFileSync(path.join(ROOT, sf), 'utf8'));
+      const srcArr = Array.isArray(src) ? src : Object.values(src);
+      const en = unwrapEN(srcArr[pageArg - 1] && srcArr[pageArg - 1].text);
+      console.log(`== C${vol} s.${pageArg} ==`);
+      console.log('EN argo:', count(en, EN_STRONG).hits.join(' ') || '(yok)');
+      dialogues(en).forEach((d) => console.log('  EN| ' + d));
+      const tr = JSON.parse(fs.readFileSync(path.join(ROOT, tf), 'utf8'));
+      (tr[String(pageArg)] || []).forEach((t, i) => console.log(`  TR${i}| ${t}`));
+    }
+    return;
   }
-  console.log('✓ Argo sadakati: yumuşatılmış sayfa yok');
-  process.exit(0);
-}
-console.log(`Ağır hakaret açığı: ${hardCount} sayfa · hafif küfür notu: ${rows.length - hardCount} sayfa · toplam eksiklik: ${total}`);
-for (const r of rows.sort((a, b) => b.deficit - a.deficit).slice(0, topN)) {
-  console.log(`  C${r.vol} s.${r.page}  EN ${r.enN} (${r.enHits}) -> TR ${r.trN}${r.trW ? ' · zayıf: ' + r.trW : ''}`);
+
+  if (pageArg) {
+    for (const r of rows) {
+      console.log(`== C${r.vol} s.${r.page} · EN argo ${r.enN} (${r.enHits}) · TR sert ${r.trN} ${r.trW ? '· zayıf: ' + r.trW : ''}`);
+      r.enDlg.forEach((d) => console.log('  EN| ' + d));
+      r.trDlg.forEach((d) => console.log('  TR| ' + d));
+    }
+    return;
+  }
+
+  const total = rows.reduce((a, b) => a + b.deficit, 0);
+  const hardCount = rows.filter((r) => r.hardDef > 0).length;
+  const hardRows = rows.filter((r) => r.hardDef > 0);
+  const artHits = [];
+  for (const m of TR_ARTIFICIAL) {
+    const re = new RegExp(`(?<![\\p{L}])${m}(?![\\p{L}])`, 'giu');
+    for (const [vol, pair] of Object.entries(MAP)) {
+      const tr = JSON.parse(fs.readFileSync(path.join(ROOT, pair[1]), 'utf8'));
+      for (const [pg, arr] of Object.entries(tr)) {
+        if (only && vol !== only) continue;
+        for (const x of arr) if (re.test(String(x))) artHits.push(`C${vol} s.${pg}: ${m}`);
+      }
+    }
+  }
+  if (artHits.length) console.warn(`! Yapay küfür uyarısı (${artHits.length}): ${artHits.slice(0, 5).join(' · ')}`);
+  if (cliArgs.includes('--check')) {
+    if (hardRows.length || calqueRows.length) {
+      if (hardRows.length) {
+        console.error(`✗ Argo sadakati: ${hardRows.length} sayfada ağır hakaret yumuşatılmış`);
+        for (const r of hardRows.slice(0, 10)) console.error(`   C${r.vol} s.${r.page} EN ${r.enN} -> TR ${r.trN}`);
+      }
+      if (calqueRows.length) {
+        console.error(`✗ Argo sadakati: ${calqueRows.length} sayfada sarkastik "hell" düz "cehennem" kalkesiyle çevrilmiş`);
+        for (const r of calqueRows.slice(0, 10)) console.error(`   C${r.vol} s.${r.page}`);
+      }
+      process.exit(1);
+    }
+    console.log('✓ Argo sadakati: yumuşatılmış sayfa yok');
+    return;
+  }
+  console.log(`Ağır hakaret açığı: ${hardCount} sayfa · hafif küfür notu: ${rows.length - hardCount} sayfa · toplam eksiklik: ${total}`);
+  for (const r of rows.sort((a, b) => b.deficit - a.deficit).slice(0, topN)) {
+    console.log(`  C${r.vol} s.${r.page}  EN ${r.enN} (${r.enHits}) -> TR ${r.trN}${r.trW ? ' · zayıf: ' + r.trW : ''}`);
+  }
+
+  if (md) {
+    const out = ['# Argo / Sertlik Sadakati', '', `Yumuşatılmış sayfa: **${rows.length}** · eksik sertlik: **${total}**`, ''];
+    for (const r of rows.sort((a, b) => a.deficit - b.deficit ? b.deficit - a.deficit : 0)) {
+      out.push(`## Cilt ${r.vol} · s.${r.page} (EN ${r.enN} → TR ${r.trN})`, '');
+      r.enDlg.forEach((d) => out.push('- EN: ' + d));
+      r.trDlg.forEach((d) => out.push('- TR: ' + d));
+      out.push('');
+    }
+    fs.writeFileSync(path.join(ROOT, 'docs/argo-review.md'), out.join('\n'));
+    console.log('yazıldı: docs/argo-review.md');
+  }
 }
 
-if (md) {
-  const out = ['# Argo / Sertlik Sadakati', '', `Yumuşatılmış sayfa: **${rows.length}** · eksik sertlik: **${total}**`, ''];
-  for (const r of rows.sort((a, b) => a.deficit - b.deficit ? b.deficit - a.deficit : 0)) {
-    out.push(`## Cilt ${r.vol} · s.${r.page} (EN ${r.enN} → TR ${r.trN})`, '');
-    r.enDlg.forEach((d) => out.push('- EN: ' + d));
-    r.trDlg.forEach((d) => out.push('- TR: ' + d));
-    out.push('');
-  }
-  fs.writeFileSync(path.join(ROOT, 'docs/argo-review.md'), out.join('\n'));
-  console.log('yazıldı: docs/argo-review.md');
+if (require.main === module) {
+  runArgoCli();
 }
+
+module.exports = {
+  EN_HARD,
+  EN_MILD,
+  EN_STRONG,
+  TR_MILD,
+  TR_STRONG,
+  TR_WEAK,
+  count,
+  evaluatePageArgo,
+  runArgoCli,
+};

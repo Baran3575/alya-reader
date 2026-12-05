@@ -986,6 +986,136 @@ function testCanonicalCorpusNotesAndChapterGates() {
   console.log('  ✓ Shadow overrides retired, ÇN: footnote gate verified, and 147-chapter QC tools verified');
 }
 
+function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
+  console.log('Testing en_quality ligature detection, argo sarcastic-hell rejection, and audit_meaning --check diagnostics...');
+  const os = require('os');
+  const { spawnSync } = require('child_process');
+  const { analyse, findLigaturePages } = require(path.join(ROOT, 'scripts', 'qc', 'en_quality.js'));
+  const { evaluatePageArgo, TR_STRONG } = require(path.join(ROOT, 'scripts', 'qc', 'argo.js'));
+  const { detectPairMeaningIssues, auditAllVolumes } = require(path.join(ROOT, 'scripts', 'qc', 'audit_meaning.js'));
+
+  // 1) en_quality.js detects uncleaned ff, ffi, and dropped-f stems while allowing valid words & three-dot ellipses
+  assert(analyse('She was in a dif erent class.').includes('kopuk ligatür'), 'Uncleaned ff stem must fail en_quality');
+  assert(analyse('A student council of icer spoke.').includes('kopuk ligatür'), 'Uncleaned ffi stem must fail en_quality');
+  assert(analyse('“Take of .” “*Snif *” Pf t!?').includes('kopuk ligatür'), 'Dropped-f tokens must fail en_quality');
+  assert(!analyse('something she would be made fun of ...').includes('kopuk ligatür'), 'Three-dot of ... must pass en_quality');
+  assert(!analyse('A brief sigh of relief, if you ask me.').includes('kopuk ligatür'), 'Valid single-f words must pass en_quality');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alya-enq-'));
+  try {
+    const sampleSrc = path.join(tmpDir, 'source.json');
+    fs.writeFileSync(
+      sampleSrc,
+      JSON.stringify([
+        { page: 1, text: 'A brief moment of relief ...' },
+        { page: 2, text: 'falling of the horse!' },
+      ])
+    );
+    const ligHits = findLigaturePages(sampleSrc);
+    assert.strictEqual(ligHits.length, 1);
+    assert.strictEqual(ligHits[0].page, 2);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 2) argo.js rejects literal cehennem on sarcastic English hell denials
+  assert(!TR_STRONG.includes('cehennem'), 'Literal cehennem must not be in TR_STRONG');
+  const calqueHell1 = evaluatePageArgo('“Like hell it is!”', '“Cehennem gibi!”');
+  assert.strictEqual(calqueHell1.trS.n, 0, 'Cehennem gibi must not count as strong Turkish slang');
+  assert.strictEqual(calqueHell1.hellCalque, true, 'Cehennem gibi on Like hell must flag hellCalque');
+  const calqueHell2 = evaluatePageArgo('“Huh? No way in hell.”', '“Ha? Cehennemde olamaz.”');
+  assert.strictEqual(calqueHell2.hellCalque, true, 'Cehennemde olamaz on No way in hell must flag hellCalque');
+  const idiomaticHell = evaluatePageArgo('“Like hell it is!”', '“Ne münasebet be!”');
+  assert.strictEqual(idiomaticHell.hellCalque, false);
+  assert.strictEqual(idiomaticHell.deficit, 0, 'Idiomatic rejection must satisfy mild hell without deficit');
+
+  // 3) audit_meaning.js unit diagnostics across all required semantic defect classes
+  assert(detectPairMeaningIssues('“Like hell it is!”', '“Cehennem gibi!”').some((x) => x.kind === 'sarcastic-hell-calque'));
+  assert(detectPairMeaningIssues('“Like hell we can, idiot.”', '“Yapabiliriz, aptal.”').some((x) => x.kind === 'sarcastic-hell-polarity-flip'));
+  assert(detectPairMeaningIssues('“Huh? No way in hell.”', '“Ha? Cehennemde olamaz.”').some((x) => x.kind === 'sarcastic-hell-calque'));
+  assert(detectPairMeaningIssues('Gentleman my ass!', 'Beyefendi kıçım!').some((x) => x.kind === 'my-ass-calque'));
+  assert.deepStrictEqual(
+    detectPairMeaningIssues('I finally got off my ass.', 'Sonunda kıçımı kaldırdım.'),
+    [],
+    'Physical idiom got off my ass must not trigger sarcastic my-ass calque'
+  );
+  assert(detectPairMeaningIssues('—Yeah, as if.', '—Evet sanki.').some((x) => x.kind === 'standalone-as-if-calque'));
+  assert.deepStrictEqual(
+    detectPairMeaningIssues('It was as if Masachika were alone.', 'Sanki Masachika yalnızdı.'),
+    [],
+    'Non-standalone It was as if must not trigger standalone-as-if-calque'
+  );
+  assert(
+    detectPairMeaningIssues('both girls obeyed this quote unquote referee.', 'iki kız da hakemin bu alıntısız alıntısına uydu.').some(
+      (x) => x.kind === 'quote-unquote-calque'
+    )
+  );
+  assert.deepStrictEqual(
+    detectPairMeaningIssues('both girls obeyed this quote unquote referee.', 'iki kız da bu sözüm ona hakeme itaat etti.'),
+    []
+  );
+  assert(
+    detectPairMeaningIssues(
+      'The thought had barely crossed his mind when Nonoa split off from Alisa.',
+      'Nonoa Alisa’dan ayrıldığında bu düşünce aklından bile geçmemişti.'
+    ).some((x) => x.kind === 'barely-when-inversion')
+  );
+  assert.deepStrictEqual(
+    detectPairMeaningIssues(
+      'The thought had barely crossed his mind when Nonoa split off from Alisa.',
+      'Bu düşünce daha yeni aklından geçmişti ki Nonoa Alisa’dan ayrıldı.'
+    ),
+    []
+  );
+  assert(
+    detectPairMeaningIssues(
+      'Much less would an ordinary student dare interfere with the organization.',
+      'Sıradan bir öğrencinin organizasyona çok daha az müdahale etmeye cesareti vardır.'
+    ).some((x) => x.kind === 'much-less-polarity-flip')
+  );
+  assert(detectPairMeaningIssues('“Saa-kun… *sniff*…”', '“Saa-kun… *nif*…”').some((x) => x.kind === 'leaked-nif-token'));
+
+  // 4) Full 11-volume corpus passes auditAllVolumes() with zero violations and never writes data/audit_meaning.json
+  const auditJsonPath = path.join(ROOT, 'data', 'audit_meaning.json');
+  const hadAuditJson = fs.existsSync(auditJsonPath);
+  const beforeAuditJson = hadAuditJson ? fs.readFileSync(auditJsonPath, 'utf8') : null;
+  if (hadAuditJson) fs.chmodSync(auditJsonPath, 0o444);
+  let fullReport;
+  try {
+    fullReport = auditAllVolumes();
+  } finally {
+    if (hadAuditJson) fs.chmodSync(auditJsonPath, 0o644);
+  }
+  assert.strictEqual(fullReport.ok, true, `Expected 0 semantic violations across Vols 4..12, got: ${JSON.stringify(fullReport.violations)}`);
+  assert.strictEqual(
+    fs.existsSync(auditJsonPath) ? fs.readFileSync(auditJsonPath, 'utf8') : null,
+    beforeAuditJson,
+    'audit_meaning.js must remain read-only and never modify or create data/audit_meaning.json'
+  );
+
+  // 5) Subprocess CLI --check failure diagnostics on audit_meaning.js and cli.js --strict
+  const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
+  withExactFileRestore(v5Path, (origV5) => {
+    const d5 = JSON.parse(origV5);
+    d5['165'][16] = '“…‘Kimin erkek arkadaşı var’ kıçımda.”';
+    fs.writeFileSync(v5Path, JSON.stringify(d5));
+
+    const auditFail = spawnSync(
+      process.execPath,
+      [path.join(ROOT, 'scripts', 'qc', 'audit_meaning.js'), '--vol', '5', '--check'],
+      { cwd: ROOT, encoding: 'utf8' }
+    );
+    assert.strictEqual(auditFail.status, 1, 'audit_meaning.js --check must exit 1 on sarcastic denial calque');
+    assert(auditFail.stderr.includes('my-ass-calque') && auditFail.stderr.includes('165.16'), 'audit_meaning.js --check must print offending key and kind');
+
+    const cliFail = runCLI(['--volume', '5', '--strict'], false);
+    assert.strictEqual(cliFail.code, 1, 'cli.js --strict must exit 1 when audit_meaning detects polarity/calque violation');
+    assert(cliFail.out.includes('anlam / kutupluluk (polarity) ihlali'), 'cli.js --strict must report semantic polarity violation');
+  });
+
+  console.log('  ✓ Source ligature, argo sarcastic-hell, and audit_meaning --check semantic gates verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -1007,6 +1137,7 @@ function runAll() {
   testCleanHeadingParserFixes();
   testChaptersJsonQualityGate();
   testCanonicalCorpusNotesAndChapterGates();
+  testSourceLigatureArgoAndAuditMeaningSemanticGates();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 
