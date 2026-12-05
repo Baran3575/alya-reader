@@ -1,6 +1,6 @@
 // Kaynak metindeki çevirmen notlarını (TN -> ÇN) sayfa sonlarına ekler.
 // Tek doğruluk kaynağı: scripts/tn_notes.json
-// Kullanım: node scripts/insert_notes.js [--dry] [--vol 4]
+// Kullanım: node scripts/insert_notes.js [--dry] [--check] [--vol 4]
 // Idempotent: aynı not ikinci kez eklenmez.
 const fs = require('fs');
 const path = require('path');
@@ -22,9 +22,62 @@ const VOLS = {
 
 const args = process.argv.slice(2);
 const dry = args.includes('--dry');
-const only = args.includes('--vol') ? args[args.indexOf('--vol') + 1] : null;
+const check = args.includes('--check');
+const volFlagIdx = args.includes('--vol') ? args.indexOf('--vol') : args.indexOf('--volume');
+const only = volFlagIdx > -1 ? args[volFlagIdx + 1] : null;
 
-const notes = JSON.parse(fs.readFileSync(path.join(__dirname, 'tn_notes.json'), 'utf8'));
+if (only && !VOLS[only]) {
+  console.error(`✗ Bilinmeyen cilt: ${only}`);
+  process.exit(1);
+}
+
+const notesPath = process.env.ALYA_NOTES_FILE || path.join(__dirname, 'tn_notes.json');
+const notes = JSON.parse(fs.readFileSync(notesPath, 'utf8'));
+
+if (check) {
+  const missingNotes = [];
+  for (const [vol, file] of Object.entries(VOLS)) {
+    if (only && vol !== only) continue;
+    const map = notes[vol];
+    if (!map) continue;
+    const p = path.join(ROOT, file);
+    if (!fs.existsSync(p)) {
+      for (const [page, list] of Object.entries(map)) {
+        for (const note of list) {
+          missingNotes.push({ vol, page, reason: 'dosya yok', note });
+        }
+      }
+      continue;
+    }
+    const book = JSON.parse(fs.readFileSync(p, 'utf8'));
+    for (const [page, list] of Object.entries(map)) {
+      const entry = book[page];
+      const paras = entry && (entry.p || entry.paragraphs || entry);
+      if (!Array.isArray(paras)) {
+        for (const note of list) {
+          missingNotes.push({ vol, page, reason: 'sayfa yok', note });
+        }
+        continue;
+      }
+      for (const note of list) {
+        const target = String(note).trim();
+        if (!paras.some((t) => String(t).trim() === target)) {
+          missingNotes.push({ vol, page, reason: 'not eksik', note: target });
+        }
+      }
+    }
+  }
+
+  if (missingNotes.length > 0) {
+    console.error(`✗ ÇN dipnot denetimi: ${missingNotes.length} eksik not tespit edildi`);
+    for (const m of missingNotes.slice(0, 15)) {
+      console.error(`  C${m.vol} s.${m.page} (${m.reason}): ${m.note.slice(0, 90)}`);
+    }
+    process.exit(1);
+  }
+  console.log('✓ ÇN dipnot denetimi: tüm çevirmen notları eksiksiz');
+  process.exit(0);
+}
 
 for (const [vol, file] of Object.entries(VOLS)) {
   if (only && vol !== only) continue;
@@ -47,7 +100,7 @@ for (const [vol, file] of Object.entries(VOLS)) {
       continue;
     }
     for (const note of list) {
-      if (paras.some((t) => String(t).trim() === note)) continue;
+      if (paras.some((t) => String(t).trim() === String(note).trim())) continue;
       paras.push(note);
       added++;
     }

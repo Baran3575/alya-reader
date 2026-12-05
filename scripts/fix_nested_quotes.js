@@ -17,17 +17,6 @@ const FILES = [
   'data10/paragraphs_final.json',
   'data11/paragraphs_final.json',
   'data12/paragraphs_final.json',
-  'data/quality/v4.json',
-  'data/quality/v4.5.json',
-  'data/quality/v5.json',
-  'data/quality/v6.json',
-  'data/quality/v7.json',
-  'data/quality/v8.json',
-  'data/quality/v9.json',
-  'data/quality/v9.5.json',
-  'data/quality/v10.json',
-  'data/quality/v11.json',
-  'data/quality/v12.json',
 ];
 
 const args = process.argv.slice(2);

@@ -296,20 +296,6 @@ if (require.main === module) {
   }
 
   fs.writeFileSync(volCfg.finalFile, JSON.stringify(out, null, 2) + '\n');
-  const qualityOverrideFile = path.join(ROOT, 'data', 'quality', `v${volCfg.key}.json`);
-  if (fs.existsSync(qualityOverrideFile)) {
-    const qualityOverrides = JSON.parse(fs.readFileSync(qualityOverrideFile, 'utf8'));
-    let qDirty = false;
-    for (const qKey of Object.keys(qualityOverrides)) {
-      if (Object.prototype.hasOwnProperty.call(out, qKey) && JSON.stringify(qualityOverrides[qKey]) !== JSON.stringify(out[qKey])) {
-        qualityOverrides[qKey] = [...out[qKey]];
-        qDirty = true;
-      }
-    }
-    if (qDirty) {
-      fs.writeFileSync(qualityOverrideFile, JSON.stringify(qualityOverrides, null, 2) + '\n');
-    }
-  }
   const total = Object.values(out).reduce((a, b) => a + b.length, 0);
   console.log(`Cilt ${volCfg.key} | paragraf: ${total} | DeepL: ${pickedD} | Google: ${pickedG} | dosya: ${volCfg.finalRel}`);
 }

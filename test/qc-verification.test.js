@@ -8,6 +8,33 @@ const ROOT = path.join(__dirname, '..');
 const CLI = path.join(ROOT, 'scripts', 'qc', 'cli.js');
 const PATCH_SCRIPT = path.join(ROOT, 'scripts', 'patch.js');
 
+const ACTIVE_RESTORES = new Map();
+function restoreAllTrackedFixtures() {
+  for (const [fp, snap] of ACTIVE_RESTORES.entries()) {
+    try {
+      fs.writeFileSync(fp, snap.bytes);
+      fs.utimesSync(fp, snap.stat.atime, snap.stat.mtime);
+    } catch {}
+  }
+  ACTIVE_RESTORES.clear();
+}
+process.on('exit', restoreAllTrackedFixtures);
+
+function withExactFileRestore(filePath, fn) {
+  const bytes = fs.readFileSync(filePath);
+  const stat = fs.statSync(filePath);
+  ACTIVE_RESTORES.set(filePath, { bytes, stat });
+  try {
+    return fn(bytes.toString('utf8'));
+  } finally {
+    fs.writeFileSync(filePath, bytes);
+    try {
+      fs.utimesSync(filePath, stat.atime, stat.mtime);
+    } catch {}
+    ACTIVE_RESTORES.delete(filePath);
+  }
+}
+
 function runCLI(args = [], expectSuccess = true) {
   try {
     const out = execFileSync(process.execPath, [CLI, ...args], {
@@ -43,8 +70,7 @@ function testCleanPass() {
 function testTurkishDotlessCharacters() {
   console.log('Testing Turkish dotless characters ("andıran", "boşandı")...');
   const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v4Path, 'utf8');
-  try {
+  withExactFileRestore(v4Path, (orig) => {
     const data = JSON.parse(orig);
     // Append Turkish words with dotless characters to a paragraph
     data['14'][0] += ' Bu durum eski günleri andıran bir hava yarattı ve çift boşandı.';
@@ -53,16 +79,13 @@ function testTurkishDotlessCharacters() {
     const res = runCLI(['--volume', '4', '--strict'], true);
     assert(res.out.includes('İngilizce kalıntı        0'), 'Dotless characters must not trigger English residue');
     console.log('  ✓ Dotless characters produce zero defect warnings');
-  } finally {
-    fs.writeFileSync(v4Path, orig);
-  }
+  });
 }
 
 function testIntentionalEnglishResidue() {
   console.log('Testing intentional English residue defect...');
   const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v4Path, 'utf8');
-  try {
+  withExactFileRestore(v4Path, (orig) => {
     const data = JSON.parse(orig);
     data['14'][0] += ' and with that there was nothing.';
     fs.writeFileSync(v4Path, JSON.stringify(data));
@@ -71,16 +94,13 @@ function testIntentionalEnglishResidue() {
     assert.strictEqual(res.code, 1, 'Should exit code 1');
     assert(res.out.includes('İngilizce kalıntı'), 'Diagnostics must mention English residue');
     console.log('  ✓ Intentional English residue caught with code 1 and descriptive diagnostics');
-  } finally {
-    fs.writeFileSync(v4Path, orig);
-  }
+  });
 }
 
 function testIntentionalUnclosedQuote() {
   console.log('Testing intentional unclosed quote defect...');
   const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v4Path, 'utf8');
-  try {
+  withExactFileRestore(v4Path, (orig) => {
     const data = JSON.parse(orig);
     data['14'][0] += ' “Bu tırnak hiçbir zaman kapanmayacak.';
     fs.writeFileSync(v4Path, JSON.stringify(data));
@@ -89,16 +109,13 @@ function testIntentionalUnclosedQuote() {
     assert.strictEqual(res.code, 1, 'Should exit code 1');
     assert(res.out.includes('kapanmamış tırnak') || res.out.includes('tek sayıda tırnak'), 'Diagnostics must mention unclosed quote');
     console.log('  ✓ Intentional unclosed quote caught with code 1');
-  } finally {
-    fs.writeFileSync(v4Path, orig);
-  }
+  });
 }
 
 function testIntentionalTranslatorNote() {
   console.log('Testing intentional translator note defect...');
   const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v4Path, 'utf8');
-  try {
+  withExactFileRestore(v4Path, (orig) => {
     const data = JSON.parse(orig);
     data['14'][0] += ' (TN: This is a leftover translator note.)';
     fs.writeFileSync(v4Path, JSON.stringify(data));
@@ -107,16 +124,13 @@ function testIntentionalTranslatorNote() {
     assert.strictEqual(res.code, 1, 'Should exit code 1');
     assert(res.out.includes('çevirmen notu'), 'Diagnostics must mention translator note');
     console.log('  ✓ Translator note caught with code 1');
-  } finally {
-    fs.writeFileSync(v4Path, orig);
-  }
+  });
 }
 
 function testPatchValidationAndRegression() {
   console.log('Testing patch schema and regression gating...');
   const patchesPath = path.join(ROOT, 'scripts', 'patches.json');
-  const orig = fs.readFileSync(patchesPath, 'utf8');
-  try {
+  withExactFileRestore(patchesPath, (orig) => {
     // 1. Invalid key format
     const badKeyData = JSON.parse(orig);
     badKeyData['invalid_key_format'] = 'Metin';
@@ -142,16 +156,13 @@ function testPatchValidationAndRegression() {
     const res3 = runCLI(['--volume', '4', '--strict'], false);
     assert.strictEqual(res3.code, 1, 'Regressing patch must fail CLI');
     console.log('  ✓ Patch schema validation and regression gating verified');
-  } finally {
-    fs.writeFileSync(patchesPath, orig);
-  }
+  });
 }
 
 function testScoreRegressionGate() {
   console.log('Testing volume average score regression gate...');
   const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v4Path, 'utf8');
-  try {
+  withExactFileRestore(v4Path, (orig) => {
     const data = JSON.parse(orig);
     // Add multiple defective sentences to push average score above baseline
     for (let p = 14; p < 80; p++) {
@@ -167,16 +178,13 @@ function testScoreRegressionGate() {
     assert.strictEqual(res.code, 1, 'Degraded average score must be blocked');
     assert(res.out.includes('ortalama puan'), 'Must report score regression');
     console.log('  ✓ Regression gate blocks degraded average score');
-  } finally {
-    fs.writeFileSync(v4Path, orig);
-  }
+  });
 }
 
 function testSchemaValidation() {
   console.log('Testing paragraphs_final.json schema validation...');
   const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v4Path, 'utf8');
-  try {
+  withExactFileRestore(v4Path, () => {
     const badData = { "not_a_number": ["paragraf"] };
     fs.writeFileSync(v4Path, JSON.stringify(badData));
 
@@ -184,9 +192,7 @@ function testSchemaValidation() {
     assert.strictEqual(res.code, 1, 'Invalid schema must fail CLI');
     assert(res.out.includes('şema'), 'Must report schema error');
     console.log('  ✓ JSON schema validation verified');
-  } finally {
-    fs.writeFileSync(v4Path, orig);
-  }
+  });
 }
 
 function testCleanHeadingParserFixes() {
@@ -282,80 +288,78 @@ function testChaptersJsonQualityGate() {
   const { validateChaptersFile } = require(path.join(ROOT, 'scripts', 'qc', 'cli.js'));
   const v4ChaptersPath = path.join(ROOT, 'data', 'chapters.json');
   const v10ChaptersPath = path.join(ROOT, 'data10', 'chapters.json');
-  const origV4 = fs.readFileSync(v4ChaptersPath, 'utf8');
-  const origV10 = fs.readFileSync(v10ChaptersPath, 'utf8');
 
-  try {
-    // 1. Legacy flat-map straight quote + slang + glossary violations
-    const badV4 = JSON.parse(origV4);
-    badV4['Chapter 2'] = "Otaku'lar ve Brocon Öğrenci Meclisi";
-    fs.writeFileSync(v4ChaptersPath, JSON.stringify(badV4, null, 2));
-    const resV4 = runCLI(['--volume', '4', '--strict'], false);
-    assert.strictEqual(resV4.code, 1, 'Straight quote / slang / glossary violation in Vol 4 chapters.json must fail CLI');
-    assert(resV4.out.includes('chapters.json düz tırnak'), 'Must report straight quote in chapters.json');
-    assert(resV4.out.includes('chapters.json sözlük/terminoloji ihlali'), 'Must report glossary violation in chapters.json');
-    assert(resV4.out.includes('chapters.json İngilizce/argo kalıntısı'), 'Must report slang in chapters.json');
-    fs.writeFileSync(v4ChaptersPath, origV4);
+  withExactFileRestore(v4ChaptersPath, (origV4) => {
+    withExactFileRestore(v10ChaptersPath, (origV10) => {
+      // 1. Legacy flat-map straight quote + slang + glossary violations
+      const badV4 = JSON.parse(origV4);
+      badV4['Chapter 2'] = "Otaku'lar ve Brocon Öğrenci Meclisi";
+      fs.writeFileSync(v4ChaptersPath, JSON.stringify(badV4, null, 2));
+      const resV4 = runCLI(['--volume', '4', '--strict'], false);
+      assert.strictEqual(resV4.code, 1, 'Straight quote / slang / glossary violation in Vol 4 chapters.json must fail CLI');
+      assert(resV4.out.includes('chapters.json düz tırnak'), 'Must report straight quote in chapters.json');
+      assert(resV4.out.includes('chapters.json sözlük/terminoloji ihlali'), 'Must report glossary violation in chapters.json');
+      assert(resV4.out.includes('chapters.json İngilizce/argo kalıntısı'), 'Must report slang in chapters.json');
+      fs.writeFileSync(v4ChaptersPath, origV4);
 
-    // 2. Structured chapters.json: non-canonical label, titles{} parity mismatch, HTML entity, Yarık-paisen, Normie/Donna/Ore-sama
-    const badV10 = JSON.parse(origV10);
-    badV10.chapters[1].label = 'Prolog';
-    badV10.titles['17'] = 'Eski Uyumsuz Başlık';
-    badV10.chapters[2].title = 'Ayano &rsquo; Normie Donna Ore-sama';
-    badV10.titles['38'] = badV10.chapters[2].title;
-    badV10.chapters[8].title = 'Meryem Ana, Hizmetçi ve Yarık-paisen';
-    badV10.titles['172'] = badV10.chapters[8].title;
-    fs.writeFileSync(v10ChaptersPath, JSON.stringify(badV10, null, 2));
+      // 2. Structured chapters.json: non-canonical label, titles{} parity mismatch, HTML entity, Yarık-paisen, Normie/Donna/Ore-sama
+      const badV10 = JSON.parse(origV10);
+      badV10.chapters[1].label = 'Prolog';
+      badV10.titles['17'] = 'Eski Uyumsuz Başlık';
+      badV10.chapters[2].title = 'Ayano &rsquo; Normie Donna Ore-sama';
+      badV10.titles['38'] = badV10.chapters[2].title;
+      badV10.chapters[8].title = 'Meryem Ana, Hizmetçi ve Yarık-paisen';
+      badV10.titles['172'] = badV10.chapters[8].title;
+      fs.writeFileSync(v10ChaptersPath, JSON.stringify(badV10, null, 2));
 
-    const resV10 = runCLI(['--volume', '10', '--strict'], false);
-    assert.strictEqual(resV10.code, 1, 'Defective structured chapters.json must fail CLI');
-    assert(resV10.out.includes('chapters.json kanonik olmayan etiket'), 'Must reject non-canonical Prolog label');
-    assert(resV10.out.includes('chapters.json titles/chapters uyumsuzluğu'), 'Must reject titles/chapters mismatch');
-    assert(resV10.out.includes('chapters.json HTML entity kalıntısı'), 'Must reject HTML entities in chapters.json');
-    assert(resV10.out.includes('chapters.json sözlük/terminoloji ihlali'), 'Must reject Yarık-paisen glossary violation');
-    assert(resV10.out.includes('chapters.json İngilizce/argo kalıntısı'), 'Must reject Normie/Donna/Ore-sama slang');
-    fs.writeFileSync(v10ChaptersPath, origV10);
+      const resV10 = runCLI(['--volume', '10', '--strict'], false);
+      assert.strictEqual(resV10.code, 1, 'Defective structured chapters.json must fail CLI');
+      assert(resV10.out.includes('chapters.json kanonik olmayan etiket'), 'Must reject non-canonical Prolog label');
+      assert(resV10.out.includes('chapters.json titles/chapters uyumsuzluğu'), 'Must reject titles/chapters mismatch');
+      assert(resV10.out.includes('chapters.json HTML entity kalıntısı'), 'Must reject HTML entities in chapters.json');
+      assert(resV10.out.includes('chapters.json sözlük/terminoloji ihlali'), 'Must reject Yarık-paisen glossary violation');
+      assert(resV10.out.includes('chapters.json İngilizce/argo kalıntısı'), 'Must reject Normie/Donna/Ore-sama slang');
+      fs.writeFileSync(v10ChaptersPath, origV10);
 
-    // 3. Valid series loanwords (Otaku, Otakular, Dere, Senpai, Sensei, Yuri, Onii-chan, Slit-Paisen, Animate) must pass
-    const tmpChapters = path.join(ROOT, 'data10', '.tmp_loanword_chapters.json');
-    try {
-      const validLoanwords = {
-        titles: {
-          '1': 'Otakular, Bir Otaku’nun Senpai ve Sensei ile Yuri ve Onii-chan Hikâyesi: Rus Dere, Animate ve Slit-Paisen',
-        },
-        chapters: [
-          {
-            label: 'Ek Hikâye',
-            title: 'Otakular, Bir Otaku’nun Senpai ve Sensei ile Yuri ve Onii-chan Hikâyesi: Rus Dere, Animate ve Slit-Paisen',
-            enTitle: 'Valid Loanwords Test',
-            startPage: 1,
+      // 3. Valid series loanwords (Otaku, Otakular, Dere, Senpai, Sensei, Yuri, Onii-chan, Slit-Paisen, Animate) must pass
+      const os = require('os');
+      const tmpChapters = path.join(os.tmpdir(), `alya_loanword_chapters_${process.pid}.json`);
+      try {
+        const validLoanwords = {
+          titles: {
+            '1': 'Otakular, Bir Otaku’nun Senpai ve Sensei ile Yuri ve Onii-chan Hikâyesi: Rus Dere, Animate ve Slit-Paisen',
           },
-        ],
-      };
-      fs.writeFileSync(tmpChapters, JSON.stringify(validLoanwords, null, 2));
-      const checkLoan = validateChaptersFile(tmpChapters, '10');
-      assert.strictEqual(checkLoan.ok, true, `Valid loanwords must be exempted, got: ${JSON.stringify(checkLoan.fails)}`);
-
-      for (const badDere of ['Rusça Cilve ya da Kısaca Açığa Çıkan Aşk', 'Rus Deresi ya da Kısaca Açığa Çıkan Aşk']) {
-        validLoanwords.titles['1'] = badDere;
-        validLoanwords.chapters[0].title = badDere;
+          chapters: [
+            {
+              label: 'Ek Hikâye',
+              title: 'Otakular, Bir Otaku’nun Senpai ve Sensei ile Yuri ve Onii-chan Hikâyesi: Rus Dere, Animate ve Slit-Paisen',
+              enTitle: 'Valid Loanwords Test',
+              startPage: 1,
+            },
+          ],
+        };
         fs.writeFileSync(tmpChapters, JSON.stringify(validLoanwords, null, 2));
-        const checkBadDere = validateChaptersFile(tmpChapters, '10');
-        assert.strictEqual(checkBadDere.ok, false, `Mistranslated Dere ("${badDere}") must fail QC`);
-        assert(
-          checkBadDere.fails.some((f) => f.label === 'chapters.json sözlük/terminoloji ihlali'),
-          `Must flag "${badDere}" as glossary/terminology violation`
-        );
-      }
-    } finally {
-      if (fs.existsSync(tmpChapters)) fs.unlinkSync(tmpChapters);
-    }
+        const checkLoan = validateChaptersFile(tmpChapters, '10');
+        assert.strictEqual(checkLoan.ok, true, `Valid loanwords must be exempted, got: ${JSON.stringify(checkLoan.fails)}`);
 
-    console.log('  ✓ chapters.json schema, canonical labels, parity, typography, glossary, and loanword exemptions verified');
-  } finally {
-    fs.writeFileSync(v4ChaptersPath, origV4);
-    fs.writeFileSync(v10ChaptersPath, origV10);
-  }
+        for (const badDere of ['Rusça Cilve ya da Kısaca Açığa Çıkan Aşk', 'Rus Deresi ya da Kısaca Açığa Çıkan Aşk']) {
+          validLoanwords.titles['1'] = badDere;
+          validLoanwords.chapters[0].title = badDere;
+          fs.writeFileSync(tmpChapters, JSON.stringify(validLoanwords, null, 2));
+          const checkBadDere = validateChaptersFile(tmpChapters, '10');
+          assert.strictEqual(checkBadDere.ok, false, `Mistranslated Dere ("${badDere}") must fail QC`);
+          assert(
+            checkBadDere.fails.some((f) => f.label === 'chapters.json sözlük/terminoloji ihlali'),
+            `Must flag "${badDere}" as glossary/terminology violation`
+          );
+        }
+      } finally {
+        if (fs.existsSync(tmpChapters)) fs.unlinkSync(tmpChapters);
+      }
+
+      console.log('  ✓ chapters.json schema, canonical labels, parity, typography, glossary, and loanword exemptions verified');
+    });
+  });
 }
 
 function createMockDocument() {
@@ -452,7 +456,28 @@ function testRussianDialogueDomRendering() {
   assert.strictEqual(pThought.childNodes[0].nodeType, 3);
   assert.strictEqual(pThought.textContent, '(Ondan hiç nefret etmiyordum.)');
 
-  // 7. Manifest + cilt parçaları bütünlüğü
+  // 7. Kanonik data*/paragraphs_final.json + (varsa) manifest ve cilt parçaları bütünlüğü
+  const { VOLUME_KEYS, VOLUMES: REGISTRY } = require(path.join(ROOT, 'scripts', 'lib', 'volumes.js'));
+  const v4Canonical = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'paragraphs_final.json'), 'utf8'));
+  const flatV4Canonical = Object.values(v4Canonical).flat();
+  assert(
+    flatV4Canonical.some((x) => String(x).includes('{Denizanasından korkuyorum! Masa-kun, yardım et!}')),
+    'data/paragraphs_final.json must contain repaired 149.4'
+  );
+  assert(
+    flatV4Canonical.some((x) => String(x).includes('{Sen daha güzelsin.}')),
+    'data/paragraphs_final.json must contain repaired 267.2'
+  );
+  for (const vk of VOLUME_KEYS) {
+    const canBook = JSON.parse(fs.readFileSync(REGISTRY[vk].finalFile, 'utf8'));
+    for (const [pg, lines] of Object.entries(canBook)) {
+      for (const line of lines) {
+        assert(!/[『』「」]/.test(line), `C${vk} p.${pg} paragraphs_final.json must not contain corner brackets`);
+        assert(!/\p{Script=Cyrillic}/u.test(line), `C${vk} p.${pg} paragraphs_final.json must not contain Cyrillic`);
+      }
+    }
+  }
+
   const bundleContent = fs.readFileSync(path.join(ROOT, 'public', 'bundle.js'), 'utf8');
   const manifestMatch = bundleContent.match(/window\.ALYA_BUNDLE=(\{.*\});/);
   assert(manifestMatch, 'bundle.js must define window.ALYA_BUNDLE manifest');
@@ -464,26 +489,25 @@ function testRussianDialogueDomRendering() {
   const booksDir = path.join(ROOT, 'public', 'books');
   if (!fs.existsSync(booksDir)) {
     console.log('  (books/ yok — parça denetimi atlandı, npm run build:bundle ile üretilir)');
-  }
-  const volFiles = fs.existsSync(booksDir)
-    ? fs.readdirSync(booksDir).filter((f) => f.endsWith('.json') && !f.startsWith('art-'))
-    : [];
-  if (fs.existsSync(booksDir)) assert(volFiles.length >= 11, 'public/books must contain one chunk per volume');
+  } else {
+    const volFiles = fs.readdirSync(booksDir).filter((f) => f.endsWith('.json') && !f.startsWith('art-'));
+    assert(volFiles.length >= 11, 'public/books must contain one chunk per volume');
 
-  const vol4 = JSON.parse(fs.readFileSync(path.join(booksDir, 'v4.json'), 'utf8'));
-  const flat4 = vol4.pages.flatMap((p) => p.tr);
-  assert(flat4.some((x) => String(x).includes('{Denizanasından korkuyorum! Masa-kun, yardım et!}')), 'v4.json must contain repaired 149.4');
-  assert(flat4.some((x) => String(x).includes('{Sen daha güzelsin.}')), 'v4.json must contain repaired 267.2');
+    const vol4 = JSON.parse(fs.readFileSync(path.join(booksDir, 'v4.json'), 'utf8'));
+    const flat4 = vol4.pages.flatMap((p) => p.tr);
+    assert(flat4.some((x) => String(x).includes('{Denizanasından korkuyorum! Masa-kun, yardım et!}')), 'v4.json must contain repaired 149.4');
+    assert(flat4.some((x) => String(x).includes('{Sen daha güzelsin.}')), 'v4.json must contain repaired 267.2');
 
-  const art4 = JSON.parse(fs.readFileSync(path.join(booksDir, 'art-4.json'), 'utf8'));
-  assert(Object.keys(art4).length > 0 && art4['004'].startsWith('data:image/webp'), 'art-4.json must embed WebP data URIs');
+    const art4 = JSON.parse(fs.readFileSync(path.join(booksDir, 'art-4.json'), 'utf8'));
+    assert(Object.keys(art4).length > 0 && art4['004'].startsWith('data:image/webp'), 'art-4.json must embed WebP data URIs');
 
-  for (const file of volFiles) {
-    const book = JSON.parse(fs.readFileSync(path.join(booksDir, file), 'utf8'));
-    for (const pg of book.pages) {
-      for (const line of pg.tr) {
-        assert(!/[『』「」]/.test(line), `${file} p.${pg.n} tr must not contain corner brackets`);
-        assert(!/\p{Script=Cyrillic}/u.test(line), `${file} p.${pg.n} tr must not contain Cyrillic`);
+    for (const file of volFiles) {
+      const book = JSON.parse(fs.readFileSync(path.join(booksDir, file), 'utf8'));
+      for (const pg of book.pages) {
+        for (const line of pg.tr) {
+          assert(!/[『』「」]/.test(line), `${file} p.${pg.n} tr must not contain corner brackets`);
+          assert(!/\p{Script=Cyrillic}/u.test(line), `${file} p.${pg.n} tr must not contain Cyrillic`);
+        }
       }
     }
   }
@@ -495,8 +519,7 @@ function testIntentionalUnbalancedDelimiters() {
   console.log('Testing unbalanced {…} and […] delimiter checks in CLI and patch validator...');
   const { validatePatches } = require(PATCH_SCRIPT);
   const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v4Path, 'utf8');
-  try {
+  withExactFileRestore(v4Path, (orig) => {
     const baseData = JSON.parse(orig);
 
     // 1. Unbalanced {…}
@@ -522,17 +545,14 @@ function testIntentionalUnbalancedDelimiters() {
     assert.strictEqual(validatePatches({ '14.0': ']Ters köşeli[' }, baseData).ok, false);
 
     console.log('  ✓ Unbalanced {…} and […] delimiters caught with code 1');
-  } finally {
-    fs.writeFileSync(v4Path, orig);
-  }
+  });
 }
 
 function testIntentionalCornerQuotesAndCyrillic() {
   console.log('Testing leaked 『』「」 corner brackets and Cyrillic checks...');
   const { validatePatches } = require(PATCH_SCRIPT);
   const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v4Path, 'utf8');
-  try {
+  withExactFileRestore(v4Path, (orig) => {
     const baseData = JSON.parse(orig);
 
     // 1. Leaked Japanese corner brackets 『…』
@@ -557,16 +577,13 @@ function testIntentionalCornerQuotesAndCyrillic() {
     assert.strictEqual(validatePatches({ '14.0': '“Привет”' }, baseData).ok, false);
 
     console.log('  ✓ Leaked 『』「」 and Cyrillic text caught with code 1');
-  } finally {
-    fs.writeFileSync(v4Path, orig);
-  }
+  });
 }
 
 function testIntentionalNestedQuotesAndRegisterViolations() {
   console.log('Testing nested double quotes and sen/siz register violation checks in CLI...');
   const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v5Path, 'utf8');
-  try {
+  withExactFileRestore(v5Path, (orig) => {
     // 1. Nested double quotes “... “...” ...”
     const dNested = JSON.parse(orig);
     dNested['16'][0] = '“Merhaba, “iç içe” çift tırnak hatası.”';
@@ -592,16 +609,13 @@ function testIntentionalNestedQuotesAndRegisterViolations() {
     assert(resColl.out.includes('hitap kipi ihlali (sen/siz)'), 'Must report single-utterance sen/siz collision');
 
     console.log('  ✓ Nested double quotes and sen/siz register violations caught with code 1');
-  } finally {
-    fs.writeFileSync(v5Path, orig);
-  }
+  });
 }
 
 function testIntentionalRoshidereTerminologyAndSlangLeaks() {
   console.log('Testing Roshidere terminology and English slang leak checks in CLI...');
   const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v5Path, 'utf8');
-  try {
+  withExactFileRestore(v5Path, (orig) => {
     // 1. English slang leak (amirite / N-whoa)
     const dSlang = JSON.parse(orig);
     dSlang['16'][0] = '“Bu gerçekten tuhaf oldu, amirite?”';
@@ -628,16 +642,13 @@ function testIntentionalRoshidereTerminologyAndSlangLeaks() {
     assert(resMore.out.includes('bozuk ek / kök birleşimi'), 'Must report broken suffix');
 
     console.log('  ✓ Roshidere terminology, English slang leaks, and broken suffixes caught with code 1');
-  } finally {
-    fs.writeFileSync(v5Path, orig);
-  }
+  });
 }
 
 function testZeroToleranceWatermarksFootnotesGarbleAndStretchedSlang() {
   console.log('Testing 3+-letter stretched slang, fan watermarks, promo URLs, [n]: footnotes, and OCR garble gates...');
   const v95Path = path.join(ROOT, 'data95', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v95Path, 'utf8');
-  try {
+  withExactFileRestore(v95Path, (orig) => {
     // 1. Stretched 3+-letter English slang & inflected English noun leaks
     for (const sample of [
       '“Bu gerçekten harika oldu, amiriiiite?”',
@@ -710,16 +721,13 @@ function testZeroToleranceWatermarksFootnotesGarbleAndStretchedSlang() {
     );
 
     console.log('  ✓ 3+-letter stretched slang, fan watermarks, promo URLs, [n]: footnotes, and OCR garble gates verified');
-  } finally {
-    fs.writeFileSync(v95Path, orig);
-  }
+  });
 }
 
 function testUnbalancedParensAndBrokenSingleQuotesGates() {
   console.log('Testing zero-tolerance balanced parentheses and inverted/unbalanced single-quote gates...');
   const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
-  const orig = fs.readFileSync(v5Path, 'utf8');
-  try {
+  withExactFileRestore(v5Path, (orig) => {
     // 1. Unbalanced parentheses must fail --strict CLI
     for (const badParen of [
       '(Şu ilerideki köşe de saklambaç oynarken hep saklandığım yerdi…',
@@ -758,9 +766,7 @@ function testUnbalancedParensAndBrokenSingleQuotesGates() {
     assert(resValid.out.includes('✓ Tüm eşikler içinde'), 'Valid paired single quotes & contractions must pass');
 
     console.log('  ✓ Balanced parentheses and single-quote zero-tolerance gates verified');
-  } finally {
-    fs.writeFileSync(v5Path, orig);
-  }
+  });
 }
 
 function testInnerSingleQuoteMaskingAndKnownExceptionAudit() {
@@ -826,37 +832,66 @@ function testInnerSingleQuoteMaskingAndKnownExceptionAudit() {
 
   // Verify CLI --strict rejects greedyTrapCollision
   const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
-  const origV5 = fs.readFileSync(v5Path, 'utf8');
-  try {
+  withExactFileRestore(v5Path, (origV5) => {
     const d = JSON.parse(origV5);
     d['16'][0] = greedyTrapCollision;
     fs.writeFileSync(v5Path, JSON.stringify(d));
     const res = runCLI(['--volume', '5', '--strict'], false);
     assert.strictEqual(res.code, 1, 'CLI --strict must reject unmasked sen/siz collision after ‘A’nın');
     assert(res.out.includes('hitap kipi ihlali (sen/siz)'), 'CLI diagnostics must report hitap kipi ihlali');
-  } finally {
-    fs.writeFileSync(v5Path, origV5);
-  }
+  });
 
   // 3. Audit all KNOWN_PAGE_SPLIT_QUOTES, KNOWN_NESTED_QUOTES, and KNOWN_REGISTER_EXCEPTIONS against paragraphs_final.json
+  let splitQuoteCount = 0;
+  for (const set of Object.values(KNOWN_PAGE_SPLIT_QUOTES)) {
+    splitQuoteCount += set.size;
+  }
+  assert.strictEqual(splitQuoteCount, 0, 'KNOWN_PAGE_SPLIT_QUOTES must contain 0 stale keys');
+
+  // Verify all 40 formerly exempted in-bounds split-quote keys are actively checked by findUnclosedQuotes and --strict CLI
+  const { findUnclosedQuotes } = require(path.join(ROOT, 'scripts', 'qc', 'cli.js'));
+  const formerInBoundsSplitKeys = {
+    '4': [
+      '31.1', '36.0', '54.13', '115.14', '156.5', '172.9', '173.4', '175.14',
+      '190.13', '196.13', '197.7', '217.8', '233.6', '234.6', '235.1', '254.14',
+    ],
+    '4.5': [
+      '12.2', '25.7', '32.5', '33.2', '47.3', '50.3', '67.4', '122.0',
+      '127.2', '133.0', '159.4', '173.1', '175.4', '197.4', '237.4', '237.5',
+      '239.5', '283.2', '317.3', '317.4', '323.0', '323.1', '337.4', '337.5',
+    ],
+  };
   assert.strictEqual(
-    KNOWN_PAGE_SPLIT_QUOTES['4'] && KNOWN_PAGE_SPLIT_QUOTES['4'].has('55.14'),
-    false,
-    'Stale out-of-bounds 55.14 index must not remain in KNOWN_PAGE_SPLIT_QUOTES["4"]'
+    formerInBoundsSplitKeys['4'].length + formerInBoundsSplitKeys['4.5'].length,
+    40,
+    'Must verify all 40 in-bounds keys formerly listed in KNOWN_PAGE_SPLIT_QUOTES'
   );
-  for (const [vol, set] of Object.entries(KNOWN_PAGE_SPLIT_QUOTES)) {
-    const data = JSON.parse(fs.readFileSync(REGISTRY[vol].finalFile, 'utf8'));
-    for (const key of set) {
+  for (const [vol, keys] of Object.entries(formerInBoundsSplitKeys)) {
+    const baseData = JSON.parse(fs.readFileSync(REGISTRY[vol].finalFile, 'utf8'));
+    for (const key of keys) {
       const [pg, idxStr] = key.split('.');
-      const text = data[pg] && data[pg][Number(idxStr)];
-      assert.strictEqual(typeof text, 'string', `KNOWN_PAGE_SPLIT_QUOTES[${vol}] stale index ${key} does not exist`);
-      assert.strictEqual(
-        (text.match(/[“”]/g) || []).length % 2,
-        1,
-        `KNOWN_PAGE_SPLIT_QUOTES[${vol}] ${key} does not have an odd quote count`
-      );
+      const idx = Number(idxStr);
+      assert.strictEqual(typeof baseData[pg][idx], 'string', `Expected ${vol} ${key} to exist in paragraphs_final.json`);
+      const clone = { ...baseData, [pg]: [...baseData[pg]] };
+      clone[pg][idx] = clone[pg][idx] + ' “Kapanmamış test tırnağı.';
+      const found = findUnclosedQuotes(clone, vol);
+      assert(found.some((u) => u.key === key), `findUnclosedQuotes must flag formerly exempted key ${vol}:${key}`);
     }
   }
+  withExactFileRestore(REGISTRY['4'].finalFile, (orig4) => {
+    const d4 = JSON.parse(orig4);
+    d4['31'][1] += ' “Kapanmamış tırnak.';
+    fs.writeFileSync(REGISTRY['4'].finalFile, JSON.stringify(d4));
+    const r4 = runCLI(['--volume', '4', '--strict'], false);
+    assert.strictEqual(r4.code, 1, 'CLI --strict must exit 1 on unclosed quote at formerly exempted Vol 4 key 31.1');
+  });
+  withExactFileRestore(REGISTRY['4.5'].finalFile, (orig45) => {
+    const d45 = JSON.parse(orig45);
+    d45['12'][2] += ' “Kapanmamış tırnak.';
+    fs.writeFileSync(REGISTRY['4.5'].finalFile, JSON.stringify(d45));
+    const r45 = runCLI(['--volume', '4.5', '--strict'], false);
+    assert.strictEqual(r45.code, 1, 'CLI --strict must exit 1 on unclosed quote at formerly exempted Vol 4.5 key 12.2');
+  });
   for (const [vol, set] of Object.entries(KNOWN_NESTED_QUOTES)) {
     const data = JSON.parse(fs.readFileSync(REGISTRY[vol].finalFile, 'utf8'));
     for (const key of set) {
@@ -883,6 +918,74 @@ function testInnerSingleQuoteMaskingAndKnownExceptionAudit() {
   console.log('  ✓ Apostrophe-aware inner single-quote masking and KNOWN_* exception audit verified');
 }
 
+function testCanonicalCorpusNotesAndChapterGates() {
+  console.log('Testing canonical corpus retirement of data/quality, insert_notes --check, and clean-checkout chapter gates...');
+  const { VOLUME_KEYS, VOLUMES: REGISTRY } = require(path.join(ROOT, 'scripts', 'lib', 'volumes.js'));
+  const { chaptersOf } = require(path.join(ROOT, 'scripts', 'qc', 'chapters.js'));
+
+  // 1. Shadow data/quality/ and retired scripts must not exist
+  assert.strictEqual(fs.existsSync(path.join(ROOT, 'data', 'quality')), false, 'data/quality/ must be retired');
+  assert.strictEqual(fs.existsSync(path.join(ROOT, 'scripts', 'fix_quality.js')), false, 'scripts/fix_quality.js must be retired');
+  assert.strictEqual(fs.existsSync(path.join(ROOT, 'scripts', 'apply_tn_notes.js')), false, 'scripts/apply_tn_notes.js must be retired');
+
+  // 2. insert_notes.js --check passes on canonical corpus and exits 1 when a required ÇN: note is missing
+  const insertNotesScript = path.join(ROOT, 'scripts', 'insert_notes.js');
+  const notesOk = execFileSync(process.execPath, [insertNotesScript, '--check'], { cwd: ROOT, encoding: 'utf8' });
+  assert(notesOk.includes('eksiksiz'), 'insert_notes.js --check must pass on canonical corpus');
+
+  withExactFileRestore(REGISTRY['4'].finalFile, (orig4) => {
+    const d4 = JSON.parse(orig4);
+    d4['15'] = d4['15'].filter((p) => !String(p).startsWith('ÇN:'));
+    fs.writeFileSync(REGISTRY['4'].finalFile, JSON.stringify(d4));
+    let exitedOne = false;
+    try {
+      execFileSync(process.execPath, [insertNotesScript, '--check'], { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' });
+    } catch (err) {
+      exitedOne = (err.status || 1) === 1;
+    }
+    assert.strictEqual(exitedOne, true, 'insert_notes.js --check must exit 1 when a required ÇN: note is missing');
+  });
+
+  // 3. Canonical 147 chapters resolve without public/books/ and invalid --bolum exits 1
+  const totalChapters = VOLUME_KEYS.reduce((sum, k) => sum + chaptersOf(k).length, 0);
+  assert.strictEqual(totalChapters, 147, `Expected 147 canonical chapters across 11 volumes, got ${totalChapters}`);
+
+  const argoPass = execFileSync(
+    process.execPath,
+    [path.join(ROOT, 'scripts', 'qc', 'argo.js'), '--vol', '10', '--bolum', 'Bölüm 8', '--check'],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
+  assert(argoPass.includes('✓ Argo sadakati'), 'argo.js --vol 10 --bolum "Bölüm 8" --check must succeed');
+
+  const capsPass = execFileSync(
+    process.execPath,
+    [path.join(ROOT, 'scripts', 'qc', 'caps.js'), '--vol', '9', '--bolum', '3', '--check'],
+    { cwd: ROOT, encoding: 'utf8' }
+  );
+  assert(capsPass.includes('✓ Büyük harf sadakati'), 'caps.js --vol 9 --bolum 3 --check must succeed');
+
+  for (const [scriptName, extraArgs] of [
+    ['argo.js', ['--vol', '10', '--bolum', 'Olmayan Bölüm', '--check']],
+    ['caps.js', ['--vol', '9', '--bolum', 'Olmayan Bölüm', '--check']],
+    ['deep.js', ['--vol', '4', '--bolum', 'Olmayan Bölüm']],
+    ['clean.js', ['--vol', '4', '--bolum', 'Olmayan Bölüm']],
+  ]) {
+    let failed = false;
+    try {
+      execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'qc', scriptName), ...extraArgs], {
+        cwd: ROOT,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    } catch (err) {
+      failed = (err.status || 1) === 1;
+    }
+    assert.strictEqual(failed, true, `${scriptName} must exit 1 when --bolum does not match any chapter`);
+  }
+
+  console.log('  ✓ Shadow overrides retired, ÇN: footnote gate verified, and 147-chapter QC tools verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -903,6 +1006,7 @@ function runAll() {
   testSchemaValidation();
   testCleanHeadingParserFixes();
   testChaptersJsonQualityGate();
+  testCanonicalCorpusNotesAndChapterGates();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 

@@ -25,28 +25,20 @@ const only = args.includes('--vol') ? args[args.indexOf('--vol') + 1] : null;
 const md = args.includes('--md');
 const nextMode = args.includes('--next');
 
+const { chaptersOf } = require('./chapters.js');
+
 const trWords = (arr) => String(arr.join(' ')).split(/\s+/).filter((w) => /\p{L}/u.test(w)).length;
 
-function chaptersOf(vol) {
-  const p = path.join(ROOT, 'public', 'books', `v${vol}.json`);
-  if (!fs.existsSync(p)) return null;
-  const b = JSON.parse(fs.readFileSync(p, 'utf8'));
-  const list = (b.chapters || []).slice().sort((a, b2) => a.page - b2.page);
-  const total = Math.max(1, Number(b.total) || (list.length ? list[list.length - 1].page : 1));
-  return list.map((c, i) => ({
-    n: i,
-    label: c.label || `Bölüm ${i}`,
-    title: c.title || '',
-    from: c.page,
-    to: i + 1 < list.length ? list[i + 1].page - 1 : Number(b.total) || c.page,
-  }));
+if (only && !BOOKS[only]) {
+  console.error(`✗ Bilinmeyen cilt: ${only}`);
+  process.exit(1);
 }
 
 const rows = [];
 for (const vol of VOLS) {
   if (only && vol !== only) continue;
   const chs = chaptersOf(vol);
-  if (!chs) continue;
+  if (!chs || !chs.length) continue;
   const an = analyze(vol);
   if (!an) continue;
   const tr = JSON.parse(fs.readFileSync(path.join(ROOT, BOOKS[vol]), 'utf8'));

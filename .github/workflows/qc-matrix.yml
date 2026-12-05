@@ -9,6 +9,8 @@ on:
       - 'data*/**'
       - 'public/**'
       - 'scripts/**'
+      - 'test/**'
+      - 'server.js'
       - '.github/workflows/**'
       - 'package.json'
   pull_request:
@@ -18,6 +20,40 @@ on:
   workflow_dispatch:
 
 jobs:
+  test-suite:
+    name: Core Tests, Fidelity & Corpus Gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Ensure all 11 canonical source files remain read-only
+        run: |
+          chmod 444 data/source.json data45/source.json data5/source.json data6/source.json data7/source.json data8/source.json data9/source.json data95/source.json data10/source.json data11/source.json data12/source.json
+
+      - name: Run QC verification & pipeline unit/integration suites
+        run: |
+          node test/qc-verification.test.js
+          node test/ingest-and-pipeline.test.js
+          node test/fidelity.test.js
+
+      - name: Run slang, capitalization, and ÇN footnote gates
+        run: |
+          node scripts/qc/argo.js --check
+          node scripts/qc/caps.js --check
+          node scripts/insert_notes.js --check
+
+      - name: Verify canonical source files and working tree were untouched
+        run: |
+          git diff --exit-code data/source.json data45/source.json data5/source.json data6/source.json data7/source.json data8/source.json data9/source.json data95/source.json data10/source.json data11/source.json data12/source.json
+          git diff --exit-code
+
   qc-matrix:
     name: QC Matrix (Cilt ${{ matrix.volume }})
     runs-on: ubuntu-latest
@@ -35,17 +71,23 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Ensure canonical source files remain read-only
+      - name: Ensure all 11 canonical source files remain read-only
         run: |
-          chmod 444 data/source.json data45/source.json
+          chmod 444 data/source.json data45/source.json data5/source.json data6/source.json data7/source.json data8/source.json data9/source.json data95/source.json data10/source.json data11/source.json data12/source.json
 
       - name: Dry-run patch regression test (Volume 4)
         if: matrix.volume == '4'
         run: node scripts/patch.js --dry-run
+
+      - name: Run per-volume slang, capitalization, and ÇN footnote checks (${{ matrix.volume }})
+        run: |
+          node scripts/qc/argo.js --vol ${{ matrix.volume }} --check
+          node scripts/qc/caps.js --vol ${{ matrix.volume }} --check
+          node scripts/insert_notes.js --vol ${{ matrix.volume }} --check
 
       - name: Run Unified QC CLI (${{ matrix.volume }})
         run: node scripts/qc/cli.js --volume ${{ matrix.volume }} --strict --check-regression
 
       - name: Verify canonical source files were untouched
         run: |
-          git diff --exit-code data/source.json data45/source.json
+          git diff --exit-code data/source.json data45/source.json data5/source.json data6/source.json data7/source.json data8/source.json data9/source.json data95/source.json data10/source.json data11/source.json data12/source.json

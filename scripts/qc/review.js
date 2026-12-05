@@ -17,19 +17,15 @@ const BOOKS = {
   '11': 'data11/paragraphs_final.json',
   '12': 'data12/paragraphs_final.json',
 };
-const CHAPTERS = (v) => `public/books/v${v}.json`;
+const { chaptersOf } = require('./chapters.js');
 
 const args = process.argv.slice(2);
 const vol = args.includes('--vol') ? args[args.indexOf('--vol') + 1] : '4';
 const onlyCh = args.includes('--chapter') ? Number(args[args.indexOf('--chapter') + 1]) : null;
 
 const book = JSON.parse(fs.readFileSync(path.join(ROOT, BOOKS[vol]), 'utf8'));
-let chapters = null;
-const chFile = path.join(ROOT, CHAPTERS(vol));
-if (fs.existsSync(chFile)) {
-  const meta = JSON.parse(fs.readFileSync(chFile, 'utf8'));
-  chapters = meta.chapters || null;
-}
+const chList = chaptersOf(vol);
+const chapters = chList.length ? chList : null;
 
 // Metni kalınlaştırılmış işaretlerden arındır
 function plain(t) {

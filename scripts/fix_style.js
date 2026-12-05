@@ -1,23 +1,23 @@
 // Mekanik dil/noktalama onarımı: yazım birleşikleri, kesme, çift noktalama,
 // üç nokta, tırnak bitişikliği ve noktalama öncesi boşluk.
-// Hem paragraphs_final.json hem data/quality/v*.json üzerinde çalışır (ikisi tutarlı kalsın).
+// Doğrudan kanonik data*/paragraphs_final.json dosyaları üzerinde çalışır.
 // node scripts/fix_style.js [--dry] [--vol 4]
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const TARGETS = {
-  '4': ['data/paragraphs_final.json', 'data/quality/v4.json'],
-  '4.5': ['data45/paragraphs_final.json', 'data/quality/v4.5.json'],
-  '5': ['data5/paragraphs_final.json', 'data/quality/v5.json'],
-  '6': ['data6/paragraphs_final.json', 'data/quality/v6.json'],
-  '7': ['data7/paragraphs_final.json', 'data/quality/v7.json'],
-  '8': ['data8/paragraphs_final.json', 'data/quality/v8.json'],
-  '9': ['data9/paragraphs_final.json', 'data/quality/v9.json'],
-  '9.5': ['data95/paragraphs_final.json', 'data/quality/v9.5.json'],
-  '10': ['data10/paragraphs_final.json', 'data/quality/v10.json'],
-  '11': ['data11/paragraphs_final.json', 'data/quality/v11.json'],
-  '12': ['data12/paragraphs_final.json', 'data/quality/v12.json'],
+  '4': ['data/paragraphs_final.json'],
+  '4.5': ['data45/paragraphs_final.json'],
+  '5': ['data5/paragraphs_final.json'],
+  '6': ['data6/paragraphs_final.json'],
+  '7': ['data7/paragraphs_final.json'],
+  '8': ['data8/paragraphs_final.json'],
+  '9': ['data9/paragraphs_final.json'],
+  '9.5': ['data95/paragraphs_final.json'],
+  '10': ['data10/paragraphs_final.json'],
+  '11': ['data11/paragraphs_final.json'],
+  '12': ['data12/paragraphs_final.json'],
 };
 
 const args = process.argv.slice(2);

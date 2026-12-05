@@ -268,37 +268,6 @@ function main() {
       console.log(`Cilt ${vol} (s.${minPage}+): ${changed} paragraf iyileştirildi`);
       totalChanged += changed;
     }
-
-    // data/quality/v{vol}.json içindeki olası çakışan sayfa kayıtlarını da senkronize et
-    const qFile = path.join(ROOT, 'data', 'quality', `v${vol}.json`);
-    if (fs.existsSync(qFile)) {
-      const qData = JSON.parse(fs.readFileSync(qFile, 'utf8'));
-      const pagesObj = qData.pages || qData;
-      let qChanged = 0;
-      for (const [pg, val] of Object.entries(pagesObj)) {
-        if (!/^\d+$/.test(pg) || Number(pg) < minPage) continue;
-        const arr = Array.isArray(val) ? val : (val && Array.isArray(val.paragraphs) ? val.paragraphs : null);
-        if (!arr || !data[pg]) continue;
-        // Eğer paragraphs_final.json'da bu sayfa değiştiyse v{vol}.json'ı da güncel tut
-        let same = arr.length === data[pg].length && arr.every((x, idx) => x === data[pg][idx]);
-        if (!same) {
-          for (let i = 0; i < arr.length; i++) {
-            const key = `${pg}.${i}`;
-            let next = arr[i];
-            if (exact[key]) next = exact[key](next);
-            next = fixGeneric(next);
-            if (next !== arr[i]) {
-              arr[i] = next;
-              qChanged++;
-            }
-          }
-        }
-      }
-      if (qChanged > 0) {
-        fs.writeFileSync(qFile, JSON.stringify(qData, null, 2) + '\n');
-        console.log(`  -> data/quality/v${vol}.json senkronize edildi (${qChanged} paragraf)`);
-      }
-    }
   }
 
   console.log(`\nToplam: ${totalChanged} paragraf iyileştirildi.`);

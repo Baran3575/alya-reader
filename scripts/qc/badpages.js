@@ -2,6 +2,7 @@
 // node scripts/qc/badpages.js --vol 4 [--chapter 6] [--top 8]
 const fs = require('fs');
 const path = require('path');
+const { chaptersOf } = require('./chapters.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const BOOKS = {
@@ -24,9 +25,7 @@ const only = args.includes('--chapter') ? Number(args[args.indexOf('--chapter') 
 const top = args.includes('--top') ? Number(args[args.indexOf('--top') + 1]) : 8;
 
 const book = JSON.parse(fs.readFileSync(path.join(ROOT, BOOKS[vol]), 'utf8'));
-const metaPath = path.join(ROOT, `public/books/v${vol}.json`);
-const meta = fs.existsSync(metaPath) ? JSON.parse(fs.readFileSync(metaPath, 'utf8')) : {};
-const chapters = meta.chapters || [];
+const chapters = chaptersOf(vol);
 
 const WEIGHTS = [
   [/\b(senin|benim|onun)\b/gu, 2],

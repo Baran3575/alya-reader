@@ -55,9 +55,16 @@ const { range } = require('./chapters.js');
 const args = process.argv.slice(2);
 const only = args.includes('--vol') ? args[args.indexOf('--vol') + 1] : null;
 const pageArg = args.includes('--page') ? Number(args[args.indexOf('--page') + 1]) : null;
-const chArg = args.includes('--bolum') ? args[args.indexOf('--bolum') + 1] : args.includes('--chapter') ? args[args.indexOf('--chapter') + 1] : null;
+const hasChFlag = args.includes('--bolum') || args.includes('--chapter');
+const chIdx = args.includes('--bolum') ? args.indexOf('--bolum') : args.indexOf('--chapter');
+const chArg = hasChFlag ? (args[chIdx + 1] && !args[chIdx + 1].startsWith('--') ? args[chIdx + 1] : '') : null;
 const md = args.includes('--md');
 const topN = args.includes('--top') ? Number(args[args.indexOf('--top') + 1]) : 12;
+
+if (only && !MAP[only]) {
+  console.error(`✗ Bilinmeyen cilt: ${only}`);
+  process.exit(1);
+}
 
 function unwrapEN(t) {
   return String(t || '')
@@ -92,13 +99,15 @@ for (const [vol, [sf, tf]] of Object.entries(MAP)) {
   const src = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
   const srcArr = Array.isArray(src) ? src : Object.values(src);
   const tr = JSON.parse(fs.readFileSync(trPath, 'utf8'));
+  const cr = hasChFlag ? range(vol, chArg) : null;
+  if (hasChFlag && !cr) {
+    console.error(`✗ Bölüm bulunamadı (Cilt ${vol}): "${chArg}"`);
+    process.exit(1);
+  }
   for (let i = 0; i < srcArr.length; i++) {
     const page = i + 1;
     if (pageArg && page !== pageArg) continue;
-    if (chArg) {
-      const r = range(vol, chArg);
-      if (!r || page < r.from || page > r.to) continue;
-    }
+    if (cr && (page < cr.from || page > cr.to)) continue;
     const en = unwrapEN(srcArr[i] && srcArr[i].text).replace(/\(TN:[\s\S]*?(?:\)|$)/gu, ' ');
     if (!en) continue;
     const arr = tr[String(page)] || [];

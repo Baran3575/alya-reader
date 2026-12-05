@@ -29,11 +29,26 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run Strict QC Gate Across All Volumes
-        run: node scripts/qc/cli.js --strict --check-regression
+      - name: Ensure all 11 canonical source files remain read-only
+        run: |
+          chmod 444 data/source.json data45/source.json data5/source.json data6/source.json data7/source.json data8/source.json data9/source.json data95/source.json data10/source.json data11/source.json data12/source.json
+
+      - name: Run Read-Only Test Suites and Strict QC Gates Across All Volumes
+        run: |
+          node test/qc-verification.test.js
+          node test/ingest-and-pipeline.test.js
+          node test/fidelity.test.js
+          node scripts/qc/argo.js --check
+          node scripts/qc/caps.js --check
+          node scripts/insert_notes.js --check
+          node scripts/qc/cli.js --strict --check-regression
 
       - name: Build Static GitHub Pages Bundle
         run: npm run build:site
+
+      - name: Verify canonical source files were untouched
+        run: |
+          git diff --exit-code data/source.json data45/source.json data5/source.json data6/source.json data7/source.json data8/source.json data9/source.json data95/source.json data10/source.json data11/source.json data12/source.json
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
