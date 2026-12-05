@@ -131,11 +131,12 @@ for (const k of VOLUME_KEYS) {
   for (const p of book.pages) {
     const pad = String(p.n).padStart(3, '0');
     const hasEmbedded = Boolean(art[k] && art[k][pad]);
-    if (p.img || hasEmbedded) {
+    if (p.img || (p.art && hasEmbedded)) {
       p.img = cfg.relImgPrefix + pad + '.webp';
       p.hasImg = true;
     } else {
       p.img = null;
+      if (hasEmbedded) p.hasImg = true;
     }
     if (p.scan) {
       p.scan = String(p.scan).replace(/^\/+/, '');

@@ -7,6 +7,7 @@ const {
   ART_SEED_PATH,
   getSeedArtPack,
   hasSeedArtPage,
+  isSeedIllustrationPage,
   getSeedArtWebpBuffer,
 } = require('./scripts/lib/art_seed');
 
@@ -435,16 +436,18 @@ function buildBook(opt = {}) {
     const hasScanFile = scanImg2 ? fs.existsSync(path.join(PUB, scanImg2.replace(/^\/+/, ''))) : false;
     const hasDiskImg = fs.existsSync(path.join(PUB, imgUrl.replace(/^\/+/, '')));
     const hasSeedArt = seedVolKey ? hasSeedArtPage(seedVolKey, p.page) : false;
+    const isSeedIllust = seedVolKey ? isSeedIllustrationPage(seedVolKey, p.page) : true;
     const hasImgAsset = hasScanFile || hasDiskImg || hasSeedArt;
     const art =
       !watermarkPage &&
       hasImgAsset &&
+      isSeedIllust &&
       p.page > 3 &&
       (cleanLen < 220 || !usable || trParas.length === 0);
 
     return {
       n: p.page,
-      img: hasImgAsset ? imgUrl : null,
+      img: art ? imgUrl : null,
       tr: usable ? trParas : [],
       en: usable ? enParas : [],
       art,

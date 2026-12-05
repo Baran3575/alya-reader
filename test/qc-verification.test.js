@@ -309,7 +309,7 @@ function testChaptersJsonQualityGate() {
       badV10.chapters[2].title = 'Ayano &rsquo; Normie Donna Ore-sama';
       badV10.titles['38'] = badV10.chapters[2].title;
       badV10.chapters[8].title = 'Meryem Ana, Hizmetçi ve Yarık-paisen';
-      badV10.titles['172'] = badV10.chapters[8].title;
+      badV10.titles[String(badV10.chapters[8].startPage)] = badV10.chapters[8].title;
       fs.writeFileSync(v10ChaptersPath, JSON.stringify(badV10, null, 2));
 
       const resV10 = runCLI(['--volume', '10', '--strict'], false);

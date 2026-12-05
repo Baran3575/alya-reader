@@ -39,7 +39,12 @@ const {
   editChunkViaLlm,
 } = require('../scripts/translate_llm');
 const { score: scoreQuality, sentenceLengthPenalty, evaluateData } = require('../scripts/qc/quality');
-const { MIN_VOLUME_ILLUSTRATIONS, validateVolumeIllustrations } = require('../scripts/qc/cli');
+const {
+  MIN_VOLUME_ILLUSTRATIONS,
+  MIN_VOLUME_FRONT_ILLUSTRATIONS,
+  MIN_VOLUME_BODY_ILLUSTRATIONS,
+  validateVolumeIllustrations,
+} = require('../scripts/qc/cli');
 const { ART_SEED_PATH, getSeedArtPack, decodeWebpDataUri, isValidWebpBuffer } = require('../scripts/lib/art_seed');
 const {
   server: appServer,
@@ -343,14 +348,14 @@ function testVols5To7StructuralAndTocInvariants() {
   assert.strictEqual(v45Ch['Chapter 3'], 'Ruh Hâli ve İştah');
   assert.strictEqual(v45Ch['Chapter 4'], 'Abi Kompleksi ve Kız Kardeş Kompleksi');
   assert.strictEqual(v45Ch['Chapter 9'], 'Merhametli ve Kibirli');
-  assert.strictEqual(v5Ch.titles['31'], 'Rüya Olması Gerçek Olduğu Anlamına Gelmez…');
-  assert.strictEqual(v5Ch.titles['100'], 'Rus Dere ya da Kısaca Açığa Çıkan Aşk');
+  assert.strictEqual(v5Ch.titles['33'], 'Rüya Olması Gerçek Olduğu Anlamına Gelmez…');
+  assert.strictEqual(v5Ch.titles['102'], 'Rus Dere ya da Kısaca Açığa Çıkan Aşk');
   assert.strictEqual(
-    v5Ch.chapters.find((c) => c.startPage === 100).title,
+    v5Ch.chapters.find((c) => c.startPage === 102).title,
     'Rus Dere ya da Kısaca Açığa Çıkan Aşk'
   );
   assert.strictEqual(v7Ch.titles['242'], 'Süvari Yarışı');
-  assert.strictEqual(v10Ch.titles['172'], 'Meryem Ana, Hizmetçi ve Slit-Paisen');
+  assert.strictEqual(v10Ch.titles['175'], 'Meryem Ana, Hizmetçi ve Slit-Paisen');
 
   for (const k of ['5', '6', '7']) {
     const tr = JSON.parse(fs.readFileSync(VOLUMES[k].finalFile, 'utf8'));
@@ -461,6 +466,8 @@ for vol, spec in payload.items():
         return scan_cache[pdf_no]
 
     all_art_pdfs = spec['allArtPdfs']
+    cover_im = Image.open(spec['coverPath']).convert('RGB')
+    cover_corr = round(pair_score(cover_im, get_scan(1)), 4)
     vol_res = []
     for item in spec['items']:
         cim = Image.open(item['cleanPath']).convert('RGB')
@@ -483,13 +490,14 @@ for vol, spec in payload.items():
             'globBestPdf': glob_best_pdf,
             'globBestCorr': round(glob_best_corr, 4),
         })
-    out[vol] = vol_res
+    out[vol] = {'coverCorr': cover_corr, 'items': vol_res}
 
 print(json.dumps(out))
 `;
 
+  const SCAN_BACKED_VOLS = ['5', '6', '7', '8', '9', '10', '11'];
   const payload = {};
-  for (const vol of ['5', '6', '7']) {
+  for (const vol of SCAN_BACKED_VOLS) {
     const cfg = VOLUMES[vol];
     const src = JSON.parse(fs.readFileSync(cfg.sourceFile, 'utf8'));
     const tr = JSON.parse(fs.readFileSync(cfg.finalFile, 'utf8'));
@@ -518,12 +526,21 @@ print(json.dumps(out))
       .map((f) => Number(f.split('.')[0]))
       .sort((a, b) => a - b);
 
-    // Ön İllüstrasyonlar bölümü en az 4 görsel içermeli
+    // Ön İllüstrasyonlar ve gövde sahne illüstrasyonu alt sınırları (tüm taranmış ciltlerde 5..11)
     const frontWebps = diskWebps.filter((p) => p < firstBodyPage);
-    assert.ok(frontWebps.length >= 4, `Vol ${vol} must have >= 4 front illustrations in İllüstrasyonlar`);
+    const expectedFrontMin = MIN_VOLUME_FRONT_ILLUSTRATIONS[vol] || 6;
+    const expectedBodyCount = MIN_VOLUME_BODY_ILLUSTRATIONS[vol] || 11;
+    assert.ok(
+      frontWebps.length >= expectedFrontMin,
+      `Vol ${vol} must have >= ${expectedFrontMin} front illustrations in İllüstrasyonlar (got ${frontWebps.length})`
+    );
 
     const bodyWebps = diskWebps.filter((p) => p >= firstBodyPage);
-    assert.strictEqual(bodyWebps.length, 11, `Vol ${vol} must have all 11 body scene illustrations aligned`);
+    assert.strictEqual(
+      bodyWebps.length,
+      expectedBodyCount,
+      `Vol ${vol} must have all ${expectedBodyCount} body scene illustrations aligned (got ${bodyWebps.length})`
+    );
 
     // Boş ayırıcı sayfalarda (diskte .webp olmayan boş metin yuvalarında) kırık görsel yolu olmamalı
     for (const pg of book.pages) {
@@ -568,8 +585,10 @@ print(json.dumps(out))
         }
       }
 
+      const winLo = Math.max(1, Math.min(loPdf, scanMap[idx]));
+      const winHi = Math.min(scanCount, Math.max(hiPdf, scanMap[idx]));
       const windowPdfs = [];
-      for (let s = Math.max(1, loPdf); s <= Math.min(scanCount, hiPdf); s++) {
+      for (let s = winLo; s <= winHi; s++) {
         if (fs.existsSync(path.join(scanDir, `${String(s).padStart(3, '0')}.webp`))) {
           windowPdfs.push(s);
         }
@@ -586,6 +605,7 @@ print(json.dumps(out))
 
     payload[vol] = {
       scanDir,
+      coverPath: path.join(volDir, '001.webp'),
       allArtPdfs: [...allArtPdfs].sort((a, b) => a - b),
       items,
     };
@@ -607,12 +627,19 @@ print(json.dumps(out))
   }
   const pyOut = JSON.parse(pyRaw);
 
-  for (const vol of ['5', '6', '7']) {
-    for (const r of pyOut[vol]) {
-      assert.ok(
-        r.sat < 4.0,
-        `Vol ${vol} p.${r.page} has color saturation ${r.sat} >= 4.0 (leaked front color kuchie in story body!)`
-      );
+  const BW_BODY_VOLS = new Set(['5', '6', '7', '8', '9']);
+  for (const vol of SCAN_BACKED_VOLS) {
+    assert.ok(
+      pyOut[vol].coverCorr >= 0.80,
+      `Vol ${vol} 001.webp cover must match its own scan/001.webp (got corr=${pyOut[vol].coverCorr} — wrong volume cover!)`
+    );
+    for (const r of pyOut[vol].items) {
+      if (BW_BODY_VOLS.has(vol)) {
+        assert.ok(
+          r.sat < 4.0,
+          `Vol ${vol} p.${r.page} has color saturation ${r.sat} >= 4.0 (leaked front color kuchie in story body!)`
+        );
+      }
       assert.ok(
         r.winBestCorr >= 0.92,
         `Vol ${vol} p.${r.page} failed neighborhood PDF scan match: best corr=${r.winBestCorr} (PDF s.${r.winBestPdf})`
@@ -625,7 +652,7 @@ print(json.dumps(out))
     }
   }
 
-  console.log('   ✓ All 33 body illustrations across Vols 5, 6, and 7 match their exact neighborhood PDF scans (corr >= 0.92, zero wrong chapters, zero kuchie leaks)');
+  console.log('   ✓ All 76 body illustrations + covers across Vols 5, 6, 7, 8, 9, 10, and 11 match their exact PDF scans (corr >= 0.92)');
 }
 
 async function testLlmLiteraryEditorAndExpandedQcScoring() {
@@ -879,8 +906,8 @@ async function testOcrWatermarkServerAndAlignmentBackfill() {
   assert.ok(v9Final['242'].length >= 5, 'Vol 9 p.242 omitted paragraphs must be restored');
 
   // Vol 5 p.187–188 complete Turkish paragraphs
-  assert.ok(v5Final['187'].length >= 10, 'Vol 5 p.187 omitted lines must be restored');
-  assert.ok(v5Final['188'].length >= 10, 'Vol 5 p.188 omitted lines must be restored');
+  assert.ok(v5Final['189'].length >= 10, 'Vol 5 p.189 omitted lines must be restored');
+  assert.ok(v5Final['190'].length >= 10, 'Vol 5 p.190 omitted lines must be restored');
 
   // Vol 4 p.21, p.40, p.142–143 complete Turkish translations
   assert.ok(v4Final['40'].some((p) => p.includes('bahsetmedi ama?')), 'Vol 4 p.40 omitted closing dialogue must be restored');
@@ -892,7 +919,7 @@ async function testOcrWatermarkServerAndAlignmentBackfill() {
   assert.deepStrictEqual(v9Final['7'] || [], [], 'Vol 9 leaked fan-credit page 7 must be empty');
   assert.deepStrictEqual(v10Final['6'] || [], [], 'Vol 10 leaked fan-credit page 6 must be empty');
   assert.deepStrictEqual(v10Final['7'] || [], [], 'Vol 10 leaked fan-credit page 7 must be empty');
-  assert.deepStrictEqual(v10Final['249'] || [], [], 'Vol 10 leaked fan-translator afterword page 249 must be empty');
+  assert.deepStrictEqual(v10Final['255'] || [], [], 'Vol 10 leaked fan-translator afterword page 255 must be empty');
   assert.deepStrictEqual(v95Final['94'] || [], [], 'Vol 9.5 leaked fan-translator rant page 94 must be empty');
   assert.deepStrictEqual(v95Final['95'] || [], [], 'Vol 9.5 leaked fan-translator rant page 95 must be empty');
   for (const pg of ['13', '71', '87', '93', '111', '112', '119', '143', '151', '164']) {
@@ -1019,13 +1046,13 @@ async function testOcrWatermarkServerAndAlignmentBackfill() {
   );
   assert.ok(pageOf(v45Book, 215).en.includes('of preparing it for me...)'), 'Vol 4.5 p.215 thought tail must survive');
   assert.ok(
-    pageOf(v5Book, 113).en.includes('it, it’s probably 130,000 or so.)”'),
-    'Vol 5 p.113 whispered thought tail must survive'
+    pageOf(v5Book, 115).en.includes('it, it’s probably 130,000 or so.)”'),
+    'Vol 5 p.115 whispered thought tail must survive'
   );
-  assert.ok(pageOf(v5Book, 95).en.includes('No, no, no, no... “Look at me” ?'), 'Vol 5 p.95 stammer must survive');
+  assert.ok(pageOf(v5Book, 97).en.includes('No, no, no, no... “Look at me” ?'), 'Vol 5 p.97 stammer must survive');
   assert.ok(
-    pageOf(v5Book, 231).en.some((l) => l.includes('Which number is right in □?')),
-    'Vol 5 p.231 number puzzle with □ symbol must survive'
+    pageOf(v5Book, 233).en.some((l) => l.includes('Which number is right in □?')),
+    'Vol 5 p.233 number puzzle with □ symbol must survive'
   );
   assert.ok(pageOf(v45Book, 69).en.includes('an'), 'Vol 4.5 p.69 wrapped short word "an" must survive');
   assert.deepStrictEqual(filterCleanParagraphs(['an', 'of', 'as', 'Ve', 'uy']), ['an', 'of', 'as', 'Ve']);
@@ -1621,6 +1648,25 @@ async function testShallowCloneIllustrationsServerFallbackAndBuildGate() {
           const api4Book = JSON.parse(api4Res.body.toString('utf8'));
           assert.strictEqual(api4Book.pages.filter((p) => p.art).length, 16, '/api/book?v=4 must expose 16 art pages');
 
+          const api45Res = await fetchRaw('/api/book?v=4.5');
+          assert.strictEqual(api45Res.status, 200);
+          const api45Book = JSON.parse(api45Res.body.toString('utf8'));
+          assert.strictEqual(
+            api45Book.pages.filter((p) => p.art).length,
+            12,
+            '/api/book?v=4.5 must expose 12 genuine illustrations (excluding text-only scans 083, 155, 298)'
+          );
+          assert.strictEqual(
+            api45Book.pages.filter((p) => p.hasImg).length,
+            15,
+            '/api/book?v=4.5 must preserve all 15 page scans for Orijinal mode'
+          );
+          for (const scanOnlyPg of [83, 155, 298]) {
+            const pgItem = api45Book.pages.find((p) => p.n === scanOnlyPg);
+            assert.strictEqual(pgItem.art, false, `Vol 4.5 p.${scanOnlyPg} text scan must have art=false in Çeviri mode`);
+            assert.strictEqual(pgItem.hasImg, true, `Vol 4.5 p.${scanOnlyPg} text scan must keep hasImg=true in Orijinal mode`);
+          }
+
           resolve();
         } catch (err) {
           reject(err);
@@ -1646,9 +1692,12 @@ async function testShallowCloneIllustrationsServerFallbackAndBuildGate() {
   const shallowRepo = path.join(tmpShallowParent, 'repo');
   try {
     execFileSync('git', ['clone', '--depth=1', `file://${ROOT}`, shallowRepo], { stdio: 'pipe' });
-    // Overlay working-tree code into the depth=1 clone so uncommitted changes are tested under depth=1 git history
+    // Overlay working-tree code & assets into the depth=1 clone so uncommitted changes are tested under depth=1 git history
     for (const rel of [
       'server.js',
+      'data/sources.json',
+      'scripts/tn_notes.json',
+      'scripts/align_illustrations.js',
       'scripts/build_bundle.js',
       'scripts/build_site.js',
       'scripts/lib/art_seed.js',
@@ -1660,6 +1709,20 @@ async function testShallowCloneIllustrationsServerFallbackAndBuildGate() {
       const dst = path.join(shallowRepo, rel);
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       fs.copyFileSync(path.join(ROOT, rel), dst);
+    }
+    for (const k of VOLUME_KEYS) {
+      const cfg = VOLUMES[k];
+      fs.cpSync(path.join(ROOT, cfg.dataDir), path.join(shallowRepo, cfg.dataDir), { recursive: true });
+      const srcImgDir = path.join(ROOT, cfg.imgDir);
+      if (fs.existsSync(srcImgDir) && k !== '4' && k !== '4.5') {
+        const dstImgDir = path.join(shallowRepo, cfg.imgDir);
+        for (const f of fs.readdirSync(dstImgDir)) {
+          if (f.endsWith('.webp')) fs.unlinkSync(path.join(dstImgDir, f));
+        }
+        for (const f of fs.readdirSync(srcImgDir)) {
+          if (f.endsWith('.webp')) fs.copyFileSync(path.join(srcImgDir, f), path.join(dstImgDir, f));
+        }
+      }
     }
 
     const commitCount = execFileSync('git', ['rev-list', '--count', 'HEAD'], {

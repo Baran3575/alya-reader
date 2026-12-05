@@ -6,14 +6,14 @@
     "32": "Yalan",
     "60": "Saflık",
     "86": "İfşa",
-    "106": "Kaos",
-    "139": "Oyun",
-    "180": "Müzik",
-    "212": "Dostluk",
-    "230": "Lütuf",
-    "249": "İtiraf",
-    "262": "Tövbe",
-    "265": "Yazarın Notu"
+    "107": "Kaos",
+    "140": "Oyun",
+    "181": "Müzik",
+    "213": "Dostluk",
+    "231": "Lütuf",
+    "250": "İtiraf",
+    "263": "Tövbe",
+    "266": "Yazarın Notu"
   },
   "chapters": [
     {
@@ -56,49 +56,49 @@
       "label": "Bölüm 5",
       "title": "Kaos",
       "enTitle": "Chaos",
-      "startPage": 106
+      "startPage": 107
     },
     {
       "label": "Bölüm 6",
       "title": "Oyun",
       "enTitle": "Game",
-      "startPage": 139
+      "startPage": 140
     },
     {
       "label": "Bölüm 7",
       "title": "Müzik",
       "enTitle": "Music",
-      "startPage": 180
+      "startPage": 181
     },
     {
       "label": "Bölüm 8",
       "title": "Dostluk",
       "enTitle": "Friendship",
-      "startPage": 212
+      "startPage": 213
     },
     {
       "label": "Bölüm 9",
       "title": "Lütuf",
       "enTitle": "Blessing",
-      "startPage": 230
+      "startPage": 231
     },
     {
       "label": "Bölüm 10",
       "title": "İtiraf",
       "enTitle": "Confession",
-      "startPage": 249
+      "startPage": 250
     },
     {
       "label": "Sonsöz",
       "title": "Tövbe",
       "enTitle": "Repentance",
-      "startPage": 262
+      "startPage": 263
     },
     {
       "label": "Yazarın Notu",
       "title": "Yazarın Notu",
       "enTitle": "Afterword",
-      "startPage": 265
+      "startPage": 266
     }
   ]
 }
