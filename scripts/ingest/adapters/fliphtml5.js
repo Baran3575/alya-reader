@@ -174,18 +174,21 @@ function isCreditsOrTocPage(rawText) {
   ) {
     return true;
   }
-  if (/Glucose Translations/i.test(t) && t.replace(/Glucose\s+Translations\s*\d*/gi, '').trim().length < 220) {
+  if (/Glucose\s+Translations/i.test(t) && t.replace(/Glucose\s+Translations\s*\d*/gi, '').trim().length < 220) {
     return true;
   }
   if (
-    /(?:Translated by|Proofread by|Edited by|Cover art by|All rights reserved|KADOKAWA CORPORATION|Fan\s+Translation|Translation\s*&|Editing\s*&|solely\s+non-profit)/i.test(
+    /(?:Translated\s+by|Proofread\s+by|Edited\s+by|Cover\s+art\s+by|All\s+rights\s+reserved|KADOKAWA\s+CORPORATION|Fan\s+Translation|Translation\s*,\s*(?:EPUB|PDF)|Translation\s*&|Editing\s*&|solely\s+non-profit)/i.test(
       t
-    ) &&
-    t.length < 1200
+    )
   ) {
     return true;
   }
-  if (/(?:join\s+our\s+discord|Our\s+discord|ko-fi\.com|glucosetl\.xyz|wordpress\.com)/i.test(t) && t.length < 1200) {
+  if (
+    /(?:join\s+our\s+discord|Our\s+discord|fandom\s+discord|ko-fi(?:\.com|\s+links?)|glucosetl\.xyz|wordpress\.com|do\s+not\s+reupload|reprint\s+or\s+resell|ad-link\s+shorteners|other\s+series\s+we\s+fan\s+translate|novel\s+updates)/i.test(
+      t
+    )
+  ) {
     return true;
   }
   return false;
@@ -205,6 +208,7 @@ function cleanFlipPageText(rawText) {
     // Sayfa üst/alt numarası veya "Glucose Translations 35" altbilgisi
     if (/^(?:Page\s+)?\d{1,3}$/i.test(ln) && (i === 0 || i === lines.length - 1)) continue;
     if (/^Glucose\s+Translations(?:\s+\d+)?$/i.test(ln)) continue;
+    if (/(?:glucosetl\.xyz|discord\.gg\/|ko-fi\.com\/|patreon\.com\/)/i.test(ln)) continue;
     ln = ln.replace(/\s*Glucose\s+Translations(?:\s+\d+)?\s*$/i, '').trim();
     if (!ln) continue;
 

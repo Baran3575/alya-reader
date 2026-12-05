@@ -98,37 +98,81 @@ function spanCount(text, open = '“', close = '”') {
   return count;
 }
 
+const SOURCE_WATERMARK_PAGE_RE =
+  /(?:^(?:About\s+the\s+Translators|Fan\s+Translator['’]?s?\s+Note|References|Translation\s+Notes?)\b|TLed\s+and\s+Edited\s+by\s*:\s*NaCl|I['’]m\s+NaCl,\s+one\s+of\s+the\s+fan\s+translators|Translation\s*,\s*(?:EPUB|PDF)\s*:\s*NaCl|solely\s+non-profit|do\s+not\s+reupload|reprint\s+or\s+resell|ad-link\s+shorteners|other\s+series\s+we\s+fan\s+translate|fandom\s+discord|KADOKAWA\s+CORPORATION|All\s+rights\s+reserved)/imu;
+
+function isWatermarkSourcePage(rawText) {
+  return SOURCE_WATERMARK_PAGE_RE.test(String(rawText || ''));
+}
+
+function stripNonStoryLines(t) {
+  return String(t || '')
+    .split(/\n+/)
+    .filter((ln) => {
+      const s = ln.trim();
+      if (!s) return false;
+      if (/^\[\d+\]\s*:/.test(s) || /^(?:TN|T\/N|TL\s*Note)\s*:/i.test(s)) return false;
+      if (/^(?:HEMERE|HMERE)\s+TIS\s+S+/i.test(s) || /^MMLC\s+S+/i.test(s)) return false;
+      // Çok kelimeli illüstrasyon çizgisi OCR çöp satırlarını ele (kısa replikleri koru)
+      const toks = s.split(/\s+/).filter(Boolean);
+      const weirdSymbols = (s.match(/[\\/|<>+=@^_§«»]/g) || []).length;
+      const unmatchedParen = (s.match(/\(/g) || []).length !== (s.match(/\)/g) || []).length;
+      const letters = (s.match(/[\p{L}]/gu) || []).length;
+      if (toks.length >= 4 && (weirdSymbols >= 2 || (unmatchedParen && letters / s.length < 0.55))) {
+        return false;
+      }
+      return true;
+    })
+    .join('\n\n');
+}
+
+function countPairedSingleQuotes(text) {
+  const normalized = String(text || '').replace(
+    /\u2018(?=(?:cause|em|kay|til|bout|tis|twas|scuse)\b)/giu,
+    '\u2019'
+  );
+  return (normalized.match(/\u2018[^\u2018\u2019\n]{1,280}\u2019/gu) || []).length;
+}
+
 function scorePage(enRaw, trRaw) {
-  // Çevirmen notları (kapansın ya da kapanmasın) sadakat hesabına girmez.
+  // Çevirmen notları ve OCR çöp/dipnot satırları sadakat hesabına girmez.
+  const enStory = stripNonStoryLines(enRaw);
   const en = unwrapEN(enRaw)
     .replace(/\(TN:[\s\S]*?\)/giu, ' ')
-    .replace(/\(TN:[\s\S]*$/giu, ' ');
+    .replace(/\(TN:[\s\S]*$/giu, ' ')
+    .replace(/\s*\[\d+\]\s*:\s+[^\n]+$/gu, ' ');
   const tr = trRaw.replace(/\{[^}]*\}/gu, (m) => m);
   const notes = [];
 
-  // Diyalog sayısı: açılan tırnak sayısı. OCR bozuk kapanışlar ve iç içe
-  // geçen başlıklar yüzünden ±2 tolerans uygulanır.
+  // Diyalog sayısı: eksik replik tırnağında (enDlg > trDlg) tolerans sıfırdır;
+  // TR'de fazladan açılan iç/vurgu tırnakları için en fazla +2 esneklik tanınır.
   // OCR'da tekrarlanan tırnak dizileri (“““““) tek tırnak sayılır.
-  const enQ = en.replace(/[\u201c\u201d"\u2018\u2019]{2,}/gu, (m) => m[0]);
+  const enForQuotes = unwrapEN(enStory)
+    .replace(/\(TN:[\s\S]*?\)/giu, ' ')
+    .replace(/\(TN:[\s\S]*$/giu, ' ')
+    .replace(/\s*\[\d+\]\s*:\s+[^\n]+$/gu, ' ')
+    .replace(/([—–~\-])\u201c(?=\s|$|[.,!?…)~\]])/gu, '$1\u201d');
+  const enQ = enForQuotes.replace(/[\u201c\u201d"\u2018\u2019]{2,}/gu, (m) => m[0]);
   const trQ = tr.replace(/[\u201c\u201d]{2,}/gu, (m) => m[0]);
-  const singles = (t) => (t.match(/\u2018/gu) || []).length;
+  const enSingles = countPairedSingleQuotes(enQ);
   const enDlg = Math.max(
-    (enQ.match(/\u201c/gu) || []).length + singles(enQ),
-    Math.round((enQ.match(/"/gu) || []).length / 2) + singles(enQ),
+    (enQ.match(/\u201c/gu) || []).length + enSingles,
+    Math.round((enQ.match(/"/gu) || []).length / 2) + enSingles,
     (enQ.match(/『/gu) || []).length,
     (enQ.match(/「/gu) || []).length
   );
-  // TR'de iç içe alıntılar tek tırnakla verildiği için onlar da sayılır.
+  // TR'de iç içe alıntılar eşleşmiş kıvrık tek tırnakla (‘…’) verildiği için onlar da sayılır.
   const trDlg =
-    (trQ.match(/\u201c/gu) || []).length + (trQ.match(/\u2018/gu) || []).length;
-  const dlgDelta = Math.max(0, Math.abs(enDlg - trDlg) - 2);
+    (trQ.match(/\u201c/gu) || []).length + countPairedSingleQuotes(trQ);
+  const dlgDelta = enDlg > trDlg ? enDlg - trDlg : Math.max(0, trDlg - enDlg - 2);
 
   const enRu = Math.max(
     (en.match(/\{[^}]{1,200}\}/gu) || []).length,
     (en.match(/【[^】]{1,200}】/gu) || []).length,
     (en.match(/\{/gu) || []).length,
-    // Kaynakta süslü parantez yoksa Kiril alfabesindeki uzun bloklar sayılır.
-    (en.match(/[\u0400-\u04FF][\u0400-\u04FF\s,.!?\u2026-]{7,}/gu) || []).length
+    // Kaynakta süslü parantez yoksa Kiril alfabesindeki uzun bloklar sayılır
+    // (OCR'da Kiril kelimelerin arasına tek tük Latin benzer harf [Сaкун] karışabilir).
+    (en.match(/[\u0400-\u04FF][\u0400-\u04FFaaceopxyABCEHKMOPTXY\s,.!?\u2026-]{7,}/gu) || []).length
   );
   const trRu = (tr.match(/\{[^}]{1,200}\}/gu) || []).length;
   // Fazla Rusça blok kusur değil (ev stili); yalnızca eksik olan cezalanır.
@@ -150,13 +194,9 @@ function scorePage(enRaw, trRaw) {
 
   const ew = words(enClean);
   const tw = words(tr);
-  // OCR çöpü: kaynak sayfa taranmış görsel artıkları içeriyorsa uzunluk oranı güvenilmez.
-  const tokens = enClean.split(/\s+/).filter(Boolean);
-  const junk = tokens.filter((t) => t.length <= 2 && !/[\p{L}\p{N}]{2}/u.test(t)).length;
-  const junkPage = tokens.length > 20 && junk / tokens.length > 0.2;
-  let ratio = ew ? tw / ew : 1;
+  const ratio = ew ? tw / ew : 1;
 
-  const enParas = unwrapEN(enRaw).split(/\n{2,}/).filter(Boolean).length;
+  const enParas = unwrapEN(enStory).split(/\n{2,}/).filter(Boolean).length;
   const trParas = tr.split('\n').filter((s) => s.trim()).length;
   const paraRatio = enParas ? trParas / enParas : 1;
 
@@ -165,26 +205,20 @@ function scorePage(enRaw, trRaw) {
   s -= Math.min(30, ruDelta * 10);
   s -= Math.min(30, missingNames.length * 6);
   s -= Math.min(12, missingNums.length * 4);
-  if (!junkPage) {
-    if (ratio < 0.4 || ratio > 1.9) s -= 30;
-    else if (ratio < 0.55 || ratio > 1.5) s -= 15;
-    else if (ratio < 0.65 || ratio > 1.35) s -= 6;
-  }
+  if (ratio < 0.4 || ratio > 1.9) s -= 30;
+  else if (ratio < 0.55 || ratio > 1.5) s -= 15;
+  else if (ratio < 0.65 || ratio > 1.35) s -= 6;
   // Paragraf oranı yalnızca kaynakta gerçek paragraf yapısı varsa anlamlıdır.
   // Taranmış/OCR kaynaklarda satırlar tek blok hâlinde geldiği için (enParas <= 1)
   // TR'deki meşru paragraf bölmeleri cezalandırılmamalı.
   if (enParas >= 3 && (paraRatio < 0.25 || paraRatio > 4)) s -= 10;
 
-  if (junkPage) {
-    notes.push('ocr-boş');
-    ratio = null;
-  }
   if (dlgDelta) notes.push(`diyalog -${dlgDelta}`);
   if (ruDelta) notes.push(`rusça -${ruDelta}`);
   if (missingNames.length) notes.push(`ad yok: ${missingNames.join('/')}`);
   if (missingNums.length) notes.push(`sayı yok: ${missingNums.join('/')}`);
-  if (ratio !== null && ratio < 0.65) notes.push(`kısa x${ratio.toFixed(2)}`);
-  if (ratio !== null && ratio > 1.35) notes.push(`uzun x${ratio.toFixed(2)}`);
+  if (ratio < 0.65) notes.push(`kısa x${ratio.toFixed(2)}`);
+  if (ratio > 1.35) notes.push(`uzun x${ratio.toFixed(2)}`);
 
   return { score: Math.max(0, Math.round(s)), notes, ratio, enDlg, trDlg, ew, tw };
 }
@@ -200,11 +234,19 @@ function analyze(vol) {
   const rows = [];
   for (let i = 0; i < srcArr.length; i++) {
     const enRaw = srcArr[i] && srcArr[i].text;
-    if (!enRaw || unwrapEN(enRaw).length < 20) continue;
+    if (!enRaw || isWatermarkSourcePage(enRaw)) continue;
+    const stripped = unwrapEN(stripNonStoryLines(enRaw))
+      .replace(/\(TN:[\s\S]*?\)/giu, ' ')
+      .replace(/\(TN:[\s\S]*$/giu, ' ')
+      .trim();
+    if (stripped.length < 20) continue;
+    // Salt okunur kaynaklarda tamamen OCR çöpünden ibaret olan (ör. C4 s.3) kapak sayfalarını atla
+    const cleaned = cleanLines(enRaw);
+    if (!cleaned && words(stripped) < 8) continue;
     const pageKey = String(i + 1);
     const trPage = tr[pageKey];
     if (!trPage) {
-      rows.push({ page: i + 1, score: 0, notes: ['TR sayfa yok'], ratio: 0 });
+      rows.push({ page: i + 1, score: 0, notes: ['TR sayfa yok'], ratio: 0, enDlg: 0, trDlg: 0 });
       continue;
     }
     rows.push({ page: i + 1, ...scorePage(enRaw, trText(trPage)) });

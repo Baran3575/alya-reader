@@ -12,11 +12,14 @@ const fs = require('fs');
 const path = require('path');
 const {
   runVerify,
+  findEnResidueMatches,
+  findEnSlangMatches,
   hasUnbalancedDelim,
   hasNestedDoubleQuotes,
   hasSamaSenMismatch,
   hasSenSizCollision,
 } = require('./verify');
+const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph } = require('./en_ads');
 const { evaluateData, score } = require('./quality');
 const { validatePatches } = require('../patch');
 const { ROOT, VOLUME_KEYS, VOLUMES: REGISTRY } = require('../lib/volumes');
@@ -88,6 +91,9 @@ const ZERO_TOLERANCE = [
   'Roshidere terminoloji/hitap ihlali',
   'bozuk ek / kök birleşimi',
   'çevirmen notu',
+  'filigran / reklam sızıntısı',
+  'köşeli dipnot kalıntısı',
+  'OCR çöp / bozuk dizgi',
 ];
 
 function parseArgs() {
@@ -374,14 +380,37 @@ function findRegisterViolations(data, vol) {
 }
 
 function findEnglishResidueDetails(data) {
-  const re = /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which)(?!\p{L})/gui;
   const matches = [];
   for (const [pg, arr] of Object.entries(data)) {
     arr.forEach((text, i) => {
-      const clean = text.replace(/https?:\s*\/\/[^\n]+/gi, '');
-      const m = clean.match(re);
-      if (m && m.length > 0) {
+      const m = findEnResidueMatches(text);
+      if (m.length > 0) {
         matches.push({ key: `${pg}.${i}`, words: m, text: text.slice(0, 100) });
+      }
+    });
+  }
+  return matches;
+}
+
+function findEnglishSlangDetails(data) {
+  const matches = [];
+  for (const [pg, arr] of Object.entries(data)) {
+    arr.forEach((text, i) => {
+      const m = findEnSlangMatches(text);
+      if (m.length > 0) {
+        matches.push({ key: `${pg}.${i}`, matches: m, text: text.slice(0, 100) });
+      }
+    });
+  }
+  return matches;
+}
+
+function findPredicateDetails(data, pred) {
+  const matches = [];
+  for (const [pg, arr] of Object.entries(data)) {
+    arr.forEach((text, i) => {
+      if (pred(text)) {
+        matches.push({ key: `${pg}.${i}`, text: text.slice(0, 100) });
       }
     });
   }
@@ -528,11 +557,17 @@ function main() {
         } else if (row[2].includes('Kiril kalıntısı')) {
           details = findPatternDetails(data, /\p{Script=Cyrillic}+/gu);
         } else if (row[2].includes('İngilizce argo kalıntısı')) {
-          details = findPatternDetails(data, /(?<!\p{L})(?:amirite|n-whoa|welp|kii+nda|li’l|lil’|ain’t|gonna|wanna|gotta|yardım\s+edemedi\s+ama|Sağ\s*[?!])(?!\p{L})/gui);
+          details = findEnglishSlangDetails(data);
         } else if (row[2].includes('Roshidere terminoloji/hitap ihlali')) {
-          details = findPatternDetails(data, /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen)(?!\p{L})/gui);
+          details = findPatternDetails(data, /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|Rus\s+Deresi|Rusça\s+Cilve)(?!\p{L})/gui);
         } else if (row[2].includes('bozuk ek / kök birleşimi')) {
           details = findPatternDetails(data, /(?<!\p{L})(?:sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))/gu);
+        } else if (row[2].includes('filigran / reklam sızıntısı')) {
+          details = findPredicateDetails(data, (t) => AD_RE.test(t));
+        } else if (row[2].includes('köşeli dipnot kalıntısı')) {
+          details = findPredicateDetails(data, (t) => LEAKED_FOOTNOTE_RE.test(t));
+        } else if (row[2].includes('OCR çöp / bozuk dizgi')) {
+          details = findPredicateDetails(data, isOcrGarbleParagraph);
         }
         hardFails.push({ label: row[2], value: row[1], details });
       }

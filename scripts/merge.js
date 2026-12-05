@@ -45,9 +45,30 @@ function loadGlossary() {
   return DEFAULT_GLOSSARY;
 }
 
-function balanceCurlyQuotes(text) {
-  let t = String(text || '')
+function preservePairedSingleQuotes(str) {
+  const OPEN_TOK = '\uE000';
+  const CLOSE_TOK = '\uE001';
+  let s = String(str || '')
+    // Kısaltma kesmesi olarak yanlış basılmış sol tek tırnakları sağ kesmeye çevir
+    .replace(/\u2018(?=(?:cause|em|kay|til|bout|tis|twas|scuse)\b)/giu, '\u2019')
+    // Dalga/üç nokta/tire sonrasındaki yanlış sol tek tırnak kapanışlarını düzelt
+    .replace(/([…~—–-])\u2018(?=(?:\p{L}{1,6})?(?:[\s\u201d)\].,!?;:…—~-]|$))/gu, '$1\u2019')
+    // Halihazırda eşleşmiş ‘…’ iç alıntılarını (Türkçe çekim ekleriyle birlikte) koru
+    .replace(/\u2018([^\u2018\u2019\n]{1,280})\u2019/gu, `${OPEN_TOK}$1${CLOSE_TOK}`)
+    // Kelime sınırındaki düz '...' veya düzleştirilmiş ’...’ tek tırnaklı iç alıntıları kıvrık ‘…’ çiftine çevir
+    .replace(
+      /(^|[\s\u201c(\[{…—~])['\u2019](?!(?:cause|em|kay|til|bout|tis|twas|scuse)\b)([^'\u2018\u2019\n]{1,140}?)['\u2019](?=(?:\p{L}{1,6})?(?:[\s\u201d)\].,!?;:…—~-]|$))/gimu,
+      `$1${OPEN_TOK}$2${CLOSE_TOK}`
+    );
+  s = s
     .replace(/['\u2018\u02bc`]/g, '\u2019')
+    .replaceAll(OPEN_TOK, '\u2018')
+    .replaceAll(CLOSE_TOK, '\u2019');
+  return s;
+}
+
+function balanceCurlyQuotes(text) {
+  let t = preservePairedSingleQuotes(text)
     .replace(/[\u201e\u00ab]/g, '\u201c')
     .replace(/\u00bb/g, '\u201d');
 
@@ -160,6 +181,7 @@ if (require.main === module) {
 module.exports = {
   polish,
   balanceCurlyQuotes,
+  preservePairedSingleQuotes,
   loadGlossary,
   preferGoogle,
 };
