@@ -39,7 +39,11 @@ const SIGNS = [
   ['kalıp: fark etmeden', /(?<!\p{L})(?:farkında\s+olmadan|fark\s+etmeden)(?!\p{L})/gui, 1],
   ['edilgen: -ilmektedir', /(?<!\p{L})\p{L}+[ıiuü]lm(?:aktadır|ektedir|ıştır|iştir|uştur|üştür)(?!\p{L})/gui, 3],
   ['edilgen zinciri', /(?:ildi|ıldı|uldu|üldü)(?!\p{L})[^.!?]{0,120}?(?:ildi|ıldı|uldu|üldü)(?!\p{L})/gu, 2],
-  ['bozuk yeniden yazım izi', /(?<!\p{L})(?:bildiknden|bu\s+bu|o\s+olan|o\s+olmadığı\p{L}*)(?!\p{L})/gui, 4],
+  [
+    'bozuk yeniden yazım izi',
+    /(?<!\p{L})(?:[bB]ildiknden|[bB]u\s+bu|[oO]\s+olan|[oO]\s+olmadığı\p{L}*|[nN]edense\s+tuhaf|[iİ]ronik\s+bir\s+cilveyle|[tT]uhaf\s+bir\s+h[aâ]lde|(?:[hH]iç\s+)?(?:[bB]eklenmedik|[uU]mmadık)\s+anda|(?:[çÇ]ok|[hH]iç|[tT]amamen)\s+hiç|[kK]ısa\s+ve\s+kısaca|[eE]ğilerek\s+eğil\p{L}*|[şŞ]aka\s+dolaylı\s+yoldan|[vV]ücudunu\s+kıvranmasına|(?:[oO]lmayan|[bB]ambaşka)\s+bir\s+yolla|\p{L}*[aıouAIOUâÂûÛ]\s+(?:mi|misin|misiniz|miyiz|miyim|miydi|Mİ|MİSİN|MİSİNİZ|MİYİZ|MİYİM|MİYDİ)|\p{L}*[eiöüEİÖÜîÎ]\s+(?:mı|mısın|mısınız|mıyız|mıyım|mıydı|MI|MISIN|MISINIZ|MIYIZ|MIYIM|MIYDI))(?!\p{L})/gu,
+    4,
+  ],
   ['İngilizce kalıntı', /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which)(?!\p{L})/gui, 3],
   ['çevirmen notu', /(?<!\p{L})TN\s*:/gu, 5],
   ['düz tırnak', /["']/g, 2],

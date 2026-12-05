@@ -30,7 +30,7 @@ const {
   buildLlmEditMessages,
   editChunkViaLlm,
 } = require('../scripts/translate_llm');
-const { score: scoreQuality, sentenceLengthPenalty } = require('../scripts/qc/quality');
+const { score: scoreQuality, sentenceLengthPenalty, evaluateData } = require('../scripts/qc/quality');
 const { buildBook } = require('../server');
 
 function testVolumeRegistry() {
@@ -646,11 +646,26 @@ async function testLlmLiteraryEditorAndExpandedQcScoring() {
   assert.ok(scoreQuality('0', 0, 'Yuki’nin sesi neşeli duruyordu.').score >= 3, 'Auditory duruyordu misuse must be penalized');
   assert.ok(scoreQuality('0', 0, 'Alisa biraz şaşırmış duruyordu.').score >= 2, 'Participial copula duruyordu must be penalized');
   assert.ok(scoreQuality('0', 0, 'Masachika bildiknden daha sessizdi ve bu bu o olan hataydı.').score >= 4, 'Rewrite scars must be heavily penalized');
+  assert.ok(scoreQuality('0', 0, 'Nonoa nedense tuhaf neşeli bir ifadeye sahipti.').score >= 4, 'nedense tuhaf scar must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Masachika ironik bir cilveyle gülümsedi.').score >= 4, 'ironik bir cilveyle scar must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Alisa kendini tuhaf bir halde tuhaf hissetti.').score >= 4, 'tuhaf bir halde scar must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Çok hiç beklenmedik anda sahneye çıktı.').score >= 4, 'çok hiç / beklenmedik anda scars must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Maria hiç hiç istifini bozmadan gülümsedi.').score >= 4, 'hiç hiç scar must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Sayaka kısa ve kısaca yanıt verdi.').score >= 4, 'kısa ve kısaca scar must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Aoi özür dileyerek eğilerek eğildi.').score >= 4, 'eğilerek eğil- scar must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Teklifini şaka dolaylı yoldan reddetti.').score >= 4, 'şaka dolaylı yoldan scar must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Masachika’nın vücudunu kıvranmasına neden oldu.').score >= 4, 'vücudunu kıvranmasına scar must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Az öncekinden bambaşka bir yolla gülümsedi.').score >= 4, 'bambaşka bir yolla scar must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Yenilgiyi vakarla mi karşılayacaksın?').score >= 4, 'Back-vowel + mi mismatch must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Neredeyse kış olsa da mi?').score >= 4, 'da mi mismatch must be penalized');
+  assert.ok(scoreQuality('0', 0, 'Eve erken geldi mı?').score >= 4, 'Front-vowel + mı mismatch must be penalized');
 
   // Legitimate Turkish constructions must NOT trigger false positives
   assert.strictEqual(scoreQuality('0', 0, 'Ayano kapının yanında sessizce ayakta duruyordu.').score, 0);
   assert.strictEqual(scoreQuality('0', 0, 'Masachika yeni anime hakkında heyecanla konuştu.').score, 0);
   assert.strictEqual(scoreQuality('0', 0, 'Alisa pencereden dışarı bakıp duruyordu.').score, 0);
+  assert.strictEqual(scoreQuality('0', 0, 'Başka bir isteğin var mı, yoksa hemen gidelim mi?').score, 0);
+  assert.strictEqual(scoreQuality('0', 0, 'SEN DE BAŞKA MI DÜŞÜNÜYORSUN?').score, 0);
 
   // 4) Graduated sentence length scoring (no 32-word cliff)
   assert.strictEqual(sentenceLengthPenalty(27), 0);
@@ -667,6 +682,8 @@ async function testLlmLiteraryEditorAndExpandedQcScoring() {
   const calqueSignMap = Object.fromEntries(require('../scripts/qc/quality').SIGNS.map(([n, r]) => [n, r]));
   for (const k of VOLUME_KEYS) {
     const book = JSON.parse(fs.readFileSync(VOLUMES[k].finalFile, 'utf8'));
+    const qcEval = evaluateData(book);
+    assert.ok(qcEval.avg <= 0.11, `Expected Vol ${k} QC avg <= 0.11, got ${qcEval.avg}`);
     for (const [pg, arr] of Object.entries(book)) {
       arr.forEach((p, idx) => {
         const loc = `C${k} ${pg}.${idx}`;
@@ -675,6 +692,22 @@ async function testLlmLiteraryEditorAndExpandedQcScoring() {
         assert.ok(!/(?<!\p{L})o\s+olan(?!\p{L})/gui.test(p), `Zero "o olan" violated at ${loc}`);
         assert.ok(!/(?<!\p{L})o\s+olmadığı\p{L}*(?!\p{L})/gui.test(p), `Zero "o olmadığı" violated at ${loc}`);
         assert.ok(!/(?<!\p{L})[iİ]ş\s+oraya\s+gelince(?!\p{L})/gui.test(p), `Zero "iş oraya gelince" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})[nN]edense\s+tuhaf(?!\p{L})/gu.test(p), `Zero "nedense tuhaf" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})[iİ]ronik\s+bir\s+cilveyle(?!\p{L})/gu.test(p), `Zero "ironik bir cilveyle" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})[tT]uhaf\s+bir\s+h[aâ]lde(?!\p{L})/gu.test(p), `Zero "tuhaf bir halde" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})(?:[hH]iç\s+)?(?:[bB]eklenmedik|[uU]mmadık)\s+anda(?!\p{L})/gu.test(p), `Zero "(hiç) beklenmedik/ummadık anda" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})(?:[çÇ]ok|[hH]iç|[tT]amamen)\s+hiç(?!\p{L})/gu.test(p), `Zero "çok/hiç/tamamen hiç" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})[vV]ücudunu\s+kıvranmasına(?!\p{L})/gu.test(p), `Zero "vücudunu kıvranmasına" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})[şŞ]aka\s+dolaylı\s+yoldan(?!\p{L})/gu.test(p), `Zero "şaka dolaylı yoldan" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})[eE]ğilerek\s+eğil\p{L}*(?!\p{L})/gu.test(p), `Zero "eğilerek eğil-" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})[kK]ısa\s+ve\s+kısaca(?!\p{L})/gu.test(p), `Zero "kısa ve kısaca" violated at ${loc}`);
+        assert.ok(!/(?<!\p{L})(?:[oO]lmayan|[bB]ambaşka)\s+bir\s+yolla(?!\p{L})/gu.test(p), `Zero "olmayan/bambaşka bir yolla" violated at ${loc}`);
+        assert.ok(
+          !/(?<!\p{L})(?:\p{L}*[aıouAIOUâÂûÛ]\s+(?:mi|misin|misiniz|miyiz|miyim|miydi|Mİ|MİSİN|MİSİNİZ|MİYİZ|MİYİM|MİYDİ)|\p{L}*[eiöüEİÖÜîÎ]\s+(?:mı|mısın|mısınız|mıyız|mıyım|mıydı|MI|MISIN|MISINIZ|MIYIZ|MIYIM|MIYDI))(?!\p{L})/gu.test(p),
+          `Zero vowel-harmony question clitic mismatch violated at ${loc}`
+        );
+        calqueSignMap['bozuk yeniden yazım izi'].lastIndex = 0;
+        assert.ok(!calqueSignMap['bozuk yeniden yazım izi'].test(p), `Zero "bozuk yeniden yazım izi" violated at ${loc}`);
         calqueSignMap['kalıp: -ma/-me hakkında'].lastIndex = 0;
         assert.ok(!calqueSignMap['kalıp: -ma/-me hakkında'].test(p), `Zero "-ma/-me hakkında" violated at ${loc}`);
         birBicimdeCount += (p.match(/(?<!\p{L})bir\s+biçimde(?!\p{L})/gui) || []).length;
