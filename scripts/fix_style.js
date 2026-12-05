@@ -1,5 +1,5 @@
 // Mekanik dil/noktalama onarımı: yazım birleşikleri, kesme, çift noktalama,
-// üç nokta, tırnak bitişikliği, "diye" öncesi virgül, noktalama öncesi boşluk.
+// üç nokta, tırnak bitişikliği ve noktalama öncesi boşluk.
 // Hem paragraphs_final.json hem data/quality/v*.json üzerinde çalışır (ikisi tutarlı kalsın).
 // node scripts/fix_style.js [--dry] [--vol 4]
 const fs = require('fs');
@@ -26,29 +26,34 @@ const show = args.includes('--show') ? Number(args[args.indexOf('--show') + 1]) 
 let shown = 0;
 const only = args.includes('--vol') ? args[args.indexOf('--vol') + 1] : null;
 
-// [ad, regex, yerine] — sıra önemli
+function matchCase(rep, orig) {
+  if (!orig || !rep) return rep;
+  const f = orig.charAt(0);
+  if (f === f.toLocaleUpperCase('tr') && f !== f.toLocaleLowerCase('tr')) {
+    return rep.charAt(0).toLocaleUpperCase('tr') + rep.slice(1);
+  }
+  return rep;
+}
+
+// [regex, yerine] — Unicode kelime sınırları (?<!\p{L})...(?!\p{L}), bağlamdan bağımsız anlam değişimi yok
 const FIXES = [
-  // yazım: birleşik yazılması gerekenler
-  [/\bbirşey\b/gu, 'bir şey'],
-  [/\bbirşeyler\b/gu, 'bir şeyler'],
-  [/\bherşey\b/gu, 'her şey'],
-  [/\bhiçbirşey\b/gu, 'hiçbir şey'],
-  [/\bbirçok\b/gu, 'birçok'],
-  [/\bbir çok\b/gu, 'birçok'],
-  [/\bbirkaç\b/gu, 'birkaç'],
-  [/\bbir kaç\b/gu, 'birkaç'],
-  [/\bhiç bir\b/gu, 'hiçbir'],
-  [/\bherkez\b/gu, 'herkes'],
-  [/\byanlız\b/gu, 'yalnız'],
-  [/\bhala\b/gu, 'hâlâ'],
-  [/\bbirdaha\b/gu, 'bir daha'],
-  [/\bfarketmez\b/gu, 'fark etmez'],
-  [/\bfarkında\b/gu, 'farkında'],
+  // yazım: ayrı/birleşik yazılması gerekenler
+  [/(?<!\p{L})birşey(?!\p{L})/gui, (m) => matchCase('bir şey', m)],
+  [/(?<!\p{L})birşeyler(?!\p{L})/gui, (m) => matchCase('bir şeyler', m)],
+  [/(?<!\p{L})herşey(?!\p{L})/gui, (m) => matchCase('her şey', m)],
+  [/(?<!\p{L})hiçbirşey(?!\p{L})/gui, (m) => matchCase('hiçbir şey', m)],
+  [/(?<!\p{L})bir\s+çok(?!\p{L})/gui, (m) => matchCase('birçok', m)],
+  [/(?<!\p{L})bir\s+kaç(?!\p{L})/gui, (m) => matchCase('birkaç', m)],
+  [/(?<!\p{L})hiç\s+bir(?!\p{L})/gui, (m) => matchCase('hiçbir', m)],
+  [/(?<!\p{L})herkez(?!\p{L})/gui, (m) => matchCase('herkes', m)],
+  [/(?<!\p{L})yanlız(?!\p{L})/gui, (m) => matchCase('yalnız', m)],
+  [/(?<!\p{L})birdaha(?!\p{L})/gui, (m) => matchCase('bir daha', m)],
+  [/(?<!\p{L})farketmez(?!\p{L})/gui, (m) => matchCase('fark etmez', m)],
   // noktalama: boşluklar
   [/\s+([,.!?;:])/gu, '$1'],
   [/([^\s]) {2,}([^\s])/gu, '$1 $2'],
   [/[ \t]+$/gmu, ''],
-  // kesme işareti: boşluk ve eğik kesme
+  // kesme işareti: boşluk ve düz kesme
   [/\s+’/gu, '’'],
   [/([A-Za-zÇĞİÖŞÜçğıöşü])'(?=[A-Za-zÇĞİÖŞÜçğıöşü])/gu, '$1’'],
   // üç nokta
@@ -66,7 +71,7 @@ const FIXES = [
   [/([.!?])”\s*\./gu, '$1”'],
 ];
 
-let totals = [];
+const totals = [];
 for (const [vol, files] of Object.entries(TARGETS)) {
   if (only && vol !== only) continue;
   const counts = new Map();
