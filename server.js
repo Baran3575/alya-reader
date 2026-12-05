@@ -72,14 +72,140 @@ const VOLUMES = Object.fromEntries(
   })
 );
 
-const PAGE_WATERMARK_RE =
-  /(?:^(?:About\s+the\s+Translators|Fan\s+Translator['’]?s?\s+Note|Çevirmen\s+Hakkında|Hayran\s+Çevirmen\p{L}*\s+Notu)\b|TLed\s+and\s+Edited\s+by\s*:\s*NaCl|I['’]m\s+NaCl,\s+one\s+of\s+the\s+fan\s+translators|ben\s+NaCl|Translation\s*,\s*(?:EPUB|PDF)\s*:\s*NaCl|solely\s+non-profit|do\s+not\s+reupload|reprint\s+or\s+resell|ad-link\s+shorteners|other\s+series\s+we\s+fan\s+translate|fandom\s+discord|join\s+our\s+discord|victim\s+mentality\s+bullshit|emulate\s+the\s+attitude\s+and\s+personality\s+of\s+this\s+chapter|bölümün\s+anlatıcısının\s+tavrını\s+ve\s+kişiliğini\s+taklit|KADOKAWA\s+CORPORATION|All\s+rights\s+reserved)/imu;
+const GOLDENAGATO_FOOTER_RE =
+  /Page\s+\d+\s*Goldenagato[^\n]*|Goldenagato\s*\|\s*mp4directs\s*\.\s*com/giu;
+
+const CHAPTER_HEADING_START_RE =
+  /^\s*(?:Prologue|Epilogue|Afterword|Interlude|Side\s+Story|Short\s+Story|Bonus|Chapter\s+\d+)\s*(?:[:–—-]|\r?\n|$)/iu;
+
+const TN_OPEN_AT_START_RE = /^[(\uff08]\s*(?:TN|T\/N|TL\s*Note)\s*:/iu;
+
+const ANCHORED_PAGE_WATERMARK_RE =
+  /^\s*(?:About\s+the\s+Translators|Fan\s+Translator['’]?s?\s+Note|Çevirmen\s+Hakkında|Hayran\s+Çevirmen\p{L}*\s+Notu|TLed\s+and\s+Edited\s+by\s*:\s*NaCl|(?:Hello\s*,\s*)?I['’]m\s+NaCl,\s+one\s+of\s+the\s+fan\s+translators|(?:Merhaba\s*,\s*)?ben\s+NaCl\b|(?:Translation|Çeviri)\s*,\s*(?:EPUB|PDF)\s*:\s*NaCl)\b/imu;
+
+const PAGE_WATERMARK_SIGNAL_RES = [
+  /(?<!\p{L})TLed\s+and\s+Edited\s+by\s*:\s*NaCl(?!\p{L})/iu,
+  /(?<!\p{L})(?:I['’]m\s+NaCl,\s+one\s+of\s+the\s+fan\s+translators|ben\s+NaCl)(?!\p{L})/iu,
+  /(?<!\p{L})(?:Translation|Çeviri)\s*,\s*(?:EPUB|PDF)\s*:\s*NaCl(?!\p{L})/iu,
+  /(?<!\p{L})(?:solely|strictly)\s+non-profit(?!\p{L})/iu,
+  /(?<!\p{L})do\s+not\s+reupload(?!\p{L})/iu,
+  /(?<!\p{L})reprint\s+or\s+resell(?!\p{L})/iu,
+  /(?<!\p{L})ad-link\s+shorteners(?!\p{L})/iu,
+  /(?<!\p{L})other\s+series\s+we\s+fan\s+translate(?!\p{L})/iu,
+  /(?<!\p{L})(?:fandom\s+discord|join\s+our\s+discord|discord\.gg\/)/iu,
+  /(?<!\p{L})(?:ko-fi(?:\.com|\s+links?)|patreon\.com)/iu,
+  /(?<!\p{L})(?:victim\s+mentality\s+bullshit|mağdur\s+edebiyatı\s+(?:zırvası|palavrası))(?!\p{L})/iu,
+  /(?<!\p{L})(?:emulate\s+the\s+attitude\s+and\s+personality\s+of\s+this\s+chapter|bölümün\s+anlatıcısının\s+tavrını\s+ve\s+kişiliğini\s+taklit)/iu,
+  /(?<!\p{L})KADOKAWA\s+CORPORATION(?!\p{L})/iu,
+  /(?<!\p{L})(?:All\s+rights\s+reserved|Tüm\s+hakları\s+saklıdır)(?!\p{L})/iu,
+  /(?<!\p{L})(?:lightnovelreader\s*\.\s*me|glucosetl\.(?:xyz|wordpress\.com))/iu,
+];
 
 const LINE_WATERMARK_OR_NOTE_RE =
-  /(?:^\s*\[\d+\]\s*:|(?<!\p{L})(?:TN|T\/N|TL\s*Note)\s*:|Glucose\s+Translations?|Glikoz\s+Çeviri\p{L}*|glucosetl\.xyz|glucosetl\.wordpress\.com|discord\.gg\/|ko-fi\.com|patreon\.com|zerobooks|mp4directs\s*\.\s*com|Goldenagato|lightnovelreader|victim\s+mentality\s+bullshit|emulate\s+the\s+attitude\s+and\s+personality\s+of\s+this\s+chapter|bölümün\s+anlatıcısının\s+tavrını\s+ve\s+kişiliğini\s+taklit|mağdur\s+edebiyatı\s+(?:zırvası|palavrası))/iu;
+  /(?:^\s*\[\d+\]\s*:|^\s*[(\uff08]?\s*(?:TN|T\/N|TL\s*Note)\s*:|Glucose\s+Translations?|Glikoz\s+Çeviri\p{L}*|glucosetl\.xyz|glucosetl\.wordpress\.com|discord\.gg\/|ko-fi\.com|patreon\.com|zerobooks|mp4directs\s*\.\s*com|Goldenagato|lightnovelreader)/iu;
+
+const LINE_UNANCHORED_RANT_RE =
+  /(?:victim\s+mentality\s+bullshit|emulate\s+the\s+attitude\s+and\s+personality\s+of\s+this\s+chapter|bölümün\s+anlatıcısının\s+tavrını\s+ve\s+kişiliğini\s+taklit|mağdur\s+edebiyatı\s+(?:zırvası|palavrası))/iu;
 
 const RUNTIME_SCENE_DIVIDER_OCR_RE =
   /^(?:\{?\d*\s*)?(?:wh\s*ok|we\s*ok|wr\s*ok|wt\s*wk|wf\s*k|wT\s*k|aw\s*Sek|wae\s*ponnn|WTk|Vay\s+ponnn)(?:\s+\d+\)?)?$/iu;
+
+const BALANCED_KAOMOJI_RE =
+  /(?:¯\\_\([ツシ]\)_\/¯|[(\uff08](?:\s*(?:[\^><;:*~°¬´`'-.][_.ωд▽□﹏~oO0-][\^><;:*~°¬´`'-.]|[TToOxXvV°][_.ωд▽□﹏~-][TToOxXvV°]|(?=\s*\S\s*\S)[\^*•°≧≦⁄╯︵┻━´`▽ωд□﹏~\s]{2,12})\s*)[)\uff09][╯ﾉ/\\]?)/gu;
+
+function stripQuotedDialogueSpans(text) {
+  return String(text || '')
+    .replace(/“[^”]*”|"[^"]*"|(?<!\p{L})‘[^’]*’|\{[^}]*\}|«[^»]*»|「[^」]*」|『[^』]*』/gu, ' ')
+    .replace(/^\s*[“"«「『][^”"»」』\r\n]*$/gmu, ' ');
+}
+
+function isWatermarkPage(rawText) {
+  const raw = String(rawText || '').trim();
+  if (!raw) return false;
+  if (ANCHORED_PAGE_WATERMARK_RE.test(raw)) return true;
+  const unquoted = stripQuotedDialogueSpans(raw);
+  let hits = 0;
+  for (const re of PAGE_WATERMARK_SIGNAL_RES) {
+    if (re.test(unquoted)) {
+      hits += 1;
+      if (hits >= 2) return true;
+    }
+  }
+  return false;
+}
+
+function isLineWatermarkOrNote(line) {
+  const s = String(line || '').trim();
+  if (!s) return false;
+  if (LINE_WATERMARK_OR_NOTE_RE.test(s)) return true;
+  const unquoted = stripQuotedDialogueSpans(s).trim();
+  if (!unquoted) return false;
+  return LINE_UNANCHORED_RANT_RE.test(unquoted);
+}
+
+function stripBalancedTranslatorNotes(rawText, state = { depth: 0, carryPages: 0 }, isChapterStart = false) {
+  const s = String(rawText || '').replace(GOLDENAGATO_FOOTER_RE, '');
+  if (isChapterStart || CHAPTER_HEADING_START_RE.test(s)) {
+    state.depth = 0;
+    state.carryPages = 0;
+  }
+
+  let out = '';
+  let strippedJustClosed = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (state.depth > 0) {
+      if (ch === '(' || ch === '（') {
+        state.depth += 1;
+      } else if (ch === ')' || ch === '）') {
+        state.depth -= 1;
+        if (state.depth === 0) {
+          state.carryPages = 0;
+          strippedJustClosed = true;
+        }
+      }
+      continue;
+    }
+
+    if ((ch === '(' || ch === '（') && TN_OPEN_AT_START_RE.test(s.slice(i))) {
+      state.depth = 1;
+      state.carryPages = 0;
+      strippedJustClosed = false;
+      continue;
+    }
+
+    if (strippedJustClosed) {
+      if (ch === ' ' || ch === '\t') {
+        let j = i;
+        while (j < s.length && (s[j] === ' ' || s[j] === '\t')) j++;
+        const next = s[j] || '';
+        if (next && /[,.;:!?…)”"’\]}]/.test(next)) {
+          out = out.replace(/[ \t]+$/, '');
+          i = j - 1;
+          strippedJustClosed = false;
+          continue;
+        }
+      } else if (/[,.;:!?…)”"’\]}]/.test(ch)) {
+        out = out.replace(/[ \t]+$/, '');
+      } else if (out.length > 0 && /[^\s([“"‘{«「『]/.test(out[out.length - 1]) && /[^\s,.;:!?…)”"’\]}]/.test(ch)) {
+        out += ' ';
+      }
+      strippedJustClosed = false;
+    }
+
+    out += ch;
+  }
+
+  if (state.depth > 0) {
+    state.carryPages += 1;
+    if (state.carryPages > 1) {
+      state.depth = 0;
+      state.carryPages = 0;
+    }
+  }
+
+  return out;
+}
 
 function isRuntimeOcrGarbleParagraph(line) {
   const ln = String(line || '').trim();
@@ -93,35 +219,73 @@ function isRuntimeOcrGarbleParagraph(line) {
   if (/^(?:1\s+enel™?|ies\s+ato!|cases\s*;|i\)|on\s+ee|1S|ay\s+88|88\s+ay|nM|2a|2P|I\s+y|‘\s*e\s+I\s+laws\s+S)$/i.test(ln)) {
     return true;
   }
-  if (/^[,;:.~*\-—–_\\/|()[\]{}@£™®©0-9\s]+$/.test(ln) && !/^(?:\.{3}|…)$/.test(ln)) return true;
-  if (/^(?:an|of|as|uy|Ve)$/.test(ln)) return true;
+  const withoutKaomoji = ln.replace(BALANCED_KAOMOJI_RE, ' ');
+  const hasKaomoji = withoutKaomoji !== ln;
+  if (
+    !hasKaomoji &&
+    !/\d\s*\/\s*\d/.test(ln) &&
+    /^[,;:.~*\-—–_\\/|()[\]{}@£™®©0-9\s]+$/.test(ln) &&
+    !/^(?:\.{3}|…|\(\s*(?:\.{3}|…)\s*\))$/.test(ln)
+  ) {
+    return true;
+  }
+  if (/^uy$/.test(ln)) return true;
 
   const toks = ln.split(/\s+/).filter(Boolean);
   const letters = (ln.match(/\p{L}/gu) || []).length;
-  const weirdSymbols = (ln.match(/[\\/|<>+=@^_§«»]/g) || []).length;
-  const unmatchedParen = (ln.match(/\(/g) || []).length !== (ln.match(/\)/g) || []).length;
+  const weirdSymbols = (withoutKaomoji.match(/[\\|<>@^_§«»]/g) || []).length;
+  const unmatchedParen =
+    (withoutKaomoji.match(/\(/g) || []).length !== (withoutKaomoji.match(/\)/g) || []).length;
   const shortToks = toks.filter((w) => w.replace(/[^\p{L}\p{N}]/gu, '').length <= 2).length;
 
-  if (/^[“"‘{].*[”"’}]$/u.test(ln) && weirdSymbols === 0 && !unmatchedParen) {
+  if (/^[“"‘{].*[”"’}]$/u.test(ln) && weirdSymbols === 0) {
     return false;
   }
   if (toks.length >= 4) {
-    if ((weirdSymbols >= 1 || unmatchedParen) && letters / ln.length < 0.55) return true;
-    if (shortToks / toks.length >= 0.58 && (weirdSymbols >= 2 || unmatchedParen)) return true;
+    if (weirdSymbols >= 1 && letters / ln.length < 0.55) return true;
+    if (shortToks / toks.length >= 0.58 && (weirdSymbols >= 2 || (weirdSymbols >= 1 && unmatchedParen))) {
+      return true;
+    }
     if (weirdSymbols >= 3) return true;
+    if (
+      letters >= 2 &&
+      toks.length >= 6 &&
+      toks.filter((w) => w === 'I').length >= 3 &&
+      shortToks / toks.length >= 0.85 &&
+      letters / ln.length <= 0.52
+    ) {
+      return true;
+    }
   }
-  if (toks.length >= 2 && letters / ln.length < 0.42 && (weirdSymbols >= 1 || unmatchedParen)) return true;
+  if (toks.length >= 2 && letters / ln.length < 0.42 && weirdSymbols >= 1) return true;
   return false;
 }
 
+function collectPageFootnoteIds(paras) {
+  const ids = new Set();
+  for (const raw of paras || []) {
+    const s = String(raw || '');
+    const re = /(?:^\s*|\s)\[(\d+)\]\s*:\s+\S/gmu;
+    let m;
+    while ((m = re.exec(s)) !== null) {
+      ids.add(m[1]);
+    }
+  }
+  return ids;
+}
+
 function filterCleanParagraphs(paras) {
+  const footnoteIds = collectPageFootnoteIds(paras);
   const out = [];
   for (const raw of paras) {
-    let p = String(raw || '')
-      .replace(/Page\s+\d+\s*Goldenagato[^\n]*/giu, '')
-      .replace(/Goldenagato\s*\|\s*mp4directs\s*\.\s*com/giu, '')
+    let p = stripBalancedTranslatorNotes(String(raw || ''))
       .replace(/\s*\[\d+\]\s*:\s+[^\n]+$/gu, '')
-      .replace(/(?<!^)\[\d+\](?!\s*:)/g, '')
+      .replace(/[ \t]*\[(\d+)\](?!\s*:)/g, (match, id, offset, str) => {
+        if (!footnoteIds.has(id)) return match;
+        const next = str[offset + match.length] || '';
+        if (next && /[,.;:!?…)”"’\]}]/.test(next)) return '';
+        return /^[ \t]/.test(match) ? ' ' : '';
+      })
       .replace(/\s+/g, ' ')
       .trim();
     if (!p) continue;
@@ -129,7 +293,7 @@ function filterCleanParagraphs(paras) {
       out.push('⋆⋅☆⋅⋆');
       continue;
     }
-    if (LINE_WATERMARK_OR_NOTE_RE.test(p)) continue;
+    if (isLineWatermarkOrNote(p)) continue;
     if (isRuntimeOcrGarbleParagraph(p)) continue;
     out.push(p);
   }
@@ -139,7 +303,7 @@ function filterCleanParagraphs(paras) {
 function isUsableSourcePage(rawText, cleanEnParas, isLegacy = false) {
   const raw = String(rawText || '').trim();
   if (!raw) return false;
-  if (PAGE_WATERMARK_RE.test(raw)) return false;
+  if (isWatermarkPage(raw)) return false;
   if (!cleanEnParas.length) return false;
 
   const joined = cleanEnParas.join(' ').replace(/\s+/g, ' ').trim();
@@ -183,15 +347,25 @@ function buildBook(opt = {}) {
     scanMap = JSON.parse(fs.readFileSync(path.join(ROOT, dataDir, 'scan_map.json'), 'utf8'));
   } catch {}
 
+  const chapterStartPages = new Set(
+    hasStructuredChapters ? titlesMeta.chapters.map((c) => c.startPage || c.page).filter(Boolean) : []
+  );
+  const tnState = { depth: 0, carryPages: 0 };
+
   const pages = source.map((p) => {
     const key = String(p.page);
     const isPending = Boolean(p.pending);
     const rawTrParas = Array.isArray(tr[key]) ? tr[key].filter(Boolean) : [];
-    const rawEnParas = String(p.text || '')
+    const cleanedSourceText = stripBalancedTranslatorNotes(
+      String(p.text || ''),
+      tnState,
+      chapterStartPages.has(p.page)
+    );
+    const rawEnParas = cleanedSourceText
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean);
-    const watermarkPage = PAGE_WATERMARK_RE.test(String(p.text || '')) || PAGE_WATERMARK_RE.test(rawTrParas.join('\n'));
+    const watermarkPage = isWatermarkPage(String(p.text || '')) || isWatermarkPage(rawTrParas.join('\n'));
     const enParas = watermarkPage ? [] : filterCleanParagraphs(rawEnParas);
     const trParas = watermarkPage ? [] : filterCleanParagraphs(rawTrParas);
 
@@ -437,6 +611,9 @@ if (require.main === module) start();
 module.exports = {
   VOLUMES,
   VOLUME_KEYS,
+  stripBalancedTranslatorNotes,
+  isRuntimeOcrGarbleParagraph,
+  isWatermarkPage,
   filterCleanParagraphs,
   isUsableSourcePage,
   buildBook,

@@ -37,7 +37,14 @@ const {
   editChunkViaLlm,
 } = require('../scripts/translate_llm');
 const { score: scoreQuality, sentenceLengthPenalty, evaluateData } = require('../scripts/qc/quality');
-const { buildBook, filterCleanParagraphs, isUsableSourcePage } = require('../server');
+const {
+  buildBook,
+  stripBalancedTranslatorNotes,
+  isRuntimeOcrGarbleParagraph,
+  isWatermarkPage,
+  filterCleanParagraphs,
+  isUsableSourcePage,
+} = require('../server');
 
 function testVolumeRegistry() {
   console.log('1. Testing shared volume registry (4 through 12)...');
@@ -846,7 +853,191 @@ async function testOcrWatermarkServerAndAlignmentBackfill() {
     assert.ok(Array.isArray(v95Final[pg]) && v95Final[pg].length > 0, `Vol 9.5 p.${pg} must contain clean Turkish paragraphs`);
   }
 
-  console.log('   ✓ OCR cleaning, >1,200-char credit detection, server filtering, paragraph alignment/backfill, and target pages verified');
+  // 6) Balanced multiline/nested/cross-page translator notes, tightened garble filters, [n] brackets, kaomoji, and watermark safety
+  const v4Book = buildBook(VOLUMES['4']);
+  const v45Book = buildBook(VOLUMES['4.5']);
+  const v5Book = buildBook(VOLUMES['5']);
+  const v12Book = buildBook(VOLUMES['12']);
+  const pageOf = (book, n) => book.pages.find((p) => p.n === n);
+
+  // All 9 restored Vol 4 inline-note prose & Cyrillic lines (plus normalized punctuation spacing on p.137 & p.149)
+  const expectedVol4Lines = [
+    [78, 'Do you have the guts to do something to me?'],
+    [110, 'anthropophobia."'],
+    [125, '"While on the other hand ... bakki-mekki-bokkii*."'],
+    [137, 'water fight that stopped being turn-based. The'],
+    [142, '"Ah, but if I do that and become like a seal, I might be saved?"'],
+    [149, '"Ааа! Помогии! Она меня ужалила!"'],
+    [149, "Not by Maria's motherly aura... but the sea, of course."],
+    [198, 'his forehead.'],
+    [202, 'just said was a direct denial of the look of love that Maria had shown him.'],
+  ];
+  for (const [pg, expectedLine] of expectedVol4Lines) {
+    const enLines = pageOf(v4Book, pg).en;
+    assert.ok(
+      enLines.includes(expectedLine),
+      `Vol 4 p.${pg} must restore clean prose/Cyrillic line: ${JSON.stringify(expectedLine)} (got: ${JSON.stringify(enLines)})`
+    );
+  }
+  assert.ok(
+    !pageOf(v4Book, 132).en.some((l) => l.includes('like that)')),
+    'Vol 4 p.131-132 cross-page (TN:) tail must be stripped cleanly'
+  );
+  assert.ok(
+    pageOf(v4Book, 132).en.some((l) => l.startsWith('Five people shouted happily.')),
+    'Vol 4 p.132 prose immediately after cross-page (TN:) tail must survive'
+  );
+
+  // 0 (TN:) / (T/N:) / (TL Note:) leaks and 0 orphan note tails across all built volumes (and public/books/v*.json when present)
+  const knownOrphanSubstrings = [
+    'into such a prestigious surrounding)',
+    'parents without the “O” part)',
+    'English which can directly convey that slang)',
+    'a comedy skit or some shit. I tried TLing it as best as I could)',
+    'referring to oneself)',
+    'predicting what’s she’s thinking)',
+    'overwrite the hickey on this neck with her own)',
+    'a sound effect or smth?)',
+    'like that)',
+    'and became a popular tourist hotspot)',
+    'going to sting me!)',
+    'random gibberish)',
+    'as in what she was talking about, not that she loves him)',
+    'usually isolates themselves, either voluntarily or involuntarily.)',
+    'tradition is also seen in other Asian religions such as Buddhism.)',
+    'kimono or yukata)',
+    'melted and is leaking out of her nose)',
+    'was purely based on a google search).)',
+    'hierarchy of formal to informal)',
+    'that of fire and wind.)',
+    'hairstyle and ends every sentence with “desuwa”.)',
+    'surface of the ground.)',
+    'I guess you can understand it)',
+    'partner in Yuri relationships)',
+  ];
+  for (const k of VOLUME_KEYS) {
+    const built = buildBook(VOLUMES[k]);
+    for (const pg of built.pages) {
+      for (const ln of pg.en) {
+        assert.ok(
+          !/(?<!\p{L})(?:TN|T\/N|TL\s*Note)\s*:/iu.test(ln),
+          `Vol ${k} p.${pg.n} leaked translator note marker: ${ln}`
+        );
+        for (const tail of knownOrphanSubstrings) {
+          assert.ok(!ln.includes(tail), `Vol ${k} p.${pg.n} leaked orphan (TN:) tail "${tail}": ${ln}`);
+        }
+      }
+    }
+    const bundleBookFile = path.join(ROOT, 'public', 'books', `v${k}.json`);
+    if (fs.existsSync(bundleBookFile)) {
+      const bundled = JSON.parse(fs.readFileSync(bundleBookFile, 'utf8'));
+      for (const pg of bundled.pages) {
+        for (const ln of pg.en) {
+          assert.ok(
+            !/(?<!\p{L})(?:TN|T\/N|TL\s*Note)\s*:/iu.test(ln),
+            `Bundled v${k}.json p.${pg.n} leaked translator note marker: ${ln}`
+          );
+          for (const tail of knownOrphanSubstrings) {
+            assert.ok(!ln.includes(tail), `Bundled v${k}.json p.${pg.n} leaked orphan (TN:) tail "${tail}": ${ln}`);
+          }
+        }
+      }
+    }
+  }
+
+  // Unclosed (TN: cross-page safety: reset after 1 continuation page and at chapter headings
+  const tnCarryState = { depth: 0, carryPages: 0 };
+  assert.strictEqual(stripBalancedTranslatorNotes('Lead prose. (TN: unclosed note on page 1', tnCarryState, false), 'Lead prose. ');
+  assert.strictEqual(tnCarryState.depth, 1);
+  assert.strictEqual(stripBalancedTranslatorNotes('Continuation without closing paren on page 2', tnCarryState, false), '');
+  assert.strictEqual(tnCarryState.depth, 0, 'Unclosed (TN: depth must reset after one continuation page');
+  assert.strictEqual(
+    stripBalancedTranslatorNotes('Page 3 prose survives intact.', tnCarryState, false),
+    'Page 3 prose survives intact.'
+  );
+
+  const tnHeadingState = { depth: 0, carryPages: 0 };
+  stripBalancedTranslatorNotes('(TN: unclosed note before chapter boundary', tnHeadingState, false);
+  assert.strictEqual(tnHeadingState.depth, 1);
+  assert.strictEqual(
+    stripBalancedTranslatorNotes('Chapter 5: New Beginning\nOpening paragraph.', tnHeadingState, false),
+    'Chapter 5: New Beginning\nOpening paragraph.',
+    'Unclosed (TN: depth must reset at chapter headings'
+  );
+
+  // All 4 restored wrapped closing-parenthesis thoughts + Vol 4.5 p.69 wrapped "an"
+  assert.ok(pageOf(v4Book, 183).en.includes('yosh, I can do it!)'), 'Vol 4 p.183 thought tail must survive');
+  assert.ok(
+    pageOf(v4Book, 262).en.includes('to be rejected ... No, it was a misunderstanding, though)'),
+    'Vol 4 p.262 thought tail must survive'
+  );
+  assert.ok(pageOf(v45Book, 215).en.includes('of preparing it for me...)'), 'Vol 4.5 p.215 thought tail must survive');
+  assert.ok(
+    pageOf(v5Book, 113).en.includes('it, it’s probably 130,000 or so.)”'),
+    'Vol 5 p.113 whispered thought tail must survive'
+  );
+  assert.ok(pageOf(v5Book, 95).en.includes('No, no, no, no... “Look at me” ?'), 'Vol 5 p.95 stammer must survive');
+  assert.ok(
+    pageOf(v5Book, 231).en.some((l) => l.includes('Which number is right in □?')),
+    'Vol 5 p.231 number puzzle with □ symbol must survive'
+  );
+  assert.ok(pageOf(v45Book, 69).en.includes('an'), 'Vol 4.5 p.69 wrapped short word "an" must survive');
+  assert.deepStrictEqual(filterCleanParagraphs(['an', 'of', 'as', 'Ve', 'uy']), ['an', 'of', 'as', 'Ve']);
+
+  // Per-page [n]: matching, preserved [n] brackets, math, slashes, and balanced kaomoji
+  assert.deepStrictEqual(
+    filterCleanParagraphs([
+      'Select option [1] or [2] to continue.',
+      '1 + 1 = 2',
+      '10 / 10',
+      '(^_^)',
+      'Wait for me! (>_<)',
+      '¯\\_(ツ)_/¯',
+    ]),
+    ['Select option [1] or [2] to continue.', '1 + 1 = 2', '10 / 10', '(^_^)', 'Wait for me! (>_<)', '¯\\_(ツ)_/¯']
+  );
+  assert.deepStrictEqual(
+    filterCleanParagraphs([
+      '“Daily routine [1] and option [2].”',
+      '[1]: Japanese pun explanation on the same page.',
+    ]),
+    ['“Daily routine and option [2].”'],
+    'Only inline [n] markers with a matching [n]: definition on the same page should be stripped'
+  );
+  assert.strictEqual(isRuntimeOcrGarbleParagraph('I I : py I 1 I gies)'), true, 'Genuine multi-token OCR garble must still be rejected');
+  assert.strictEqual(isRuntimeOcrGarbleParagraph('\\ (% J a I y )'), true, 'Symbol-heavy OCR garble must still be rejected');
+
+  // Multi-signal / anchored watermarks & quoted dialogue protection
+  const singleSignalStory = 'The student council bazaar is solely non-profit, Masachika explained calmly to the class.';
+  assert.strictEqual(isWatermarkPage(singleSignalStory), false, 'Single unanchored phrase must not flag story page as watermark');
+  assert.strictEqual(
+    isUsableSourcePage(singleSignalStory, [singleSignalStory], false),
+    true,
+    'Story page with single unanchored phrase must remain usable'
+  );
+
+  const enDialogueRant = '“Stop with that victim mentality bullshit! Don’t emulate the attitude and personality of this chapter’s villain!”';
+  const trDialogueRant = '“Böyle mağdur edebiyatı zırvası dinlemek istemiyorum, bölümün anlatıcısının tavrını ve kişiliğini taklit etme!” dedi Alya.';
+  assert.strictEqual(isWatermarkPage(enDialogueRant), false, 'Quoted EN dialogue must not trigger page watermark wipe');
+  assert.strictEqual(isWatermarkPage(trDialogueRant), false, 'Quoted TR dialogue must not trigger page watermark wipe');
+  assert.deepStrictEqual(filterCleanParagraphs([enDialogueRant]), [enDialogueRant], 'Quoted EN dialogue must survive line filter');
+  assert.deepStrictEqual(filterCleanParagraphs([trDialogueRant]), [trDialogueRant], 'Quoted TR dialogue must survive line filter');
+
+  // Existing fan-credit filtering on Vol 4.5 p.7 & p.347, ÇN: footnotes, and Vol 12 pending flags remain intact
+  assert.deepStrictEqual(pageOf(v45Book, 7).en, [], 'Vol 4.5 p.7 fan-credit page must remain filtered');
+  assert.deepStrictEqual(pageOf(v45Book, 7).tr, [], 'Vol 4.5 p.7 fan-credit TR must remain filtered');
+  assert.deepStrictEqual(pageOf(v45Book, 347).en, [], 'Vol 4.5 p.347 fan-translator note page must remain filtered');
+  assert.deepStrictEqual(pageOf(v45Book, 347).tr, [], 'Vol 4.5 p.347 fan-translator note TR must remain filtered');
+  assert.ok(
+    v4Book.pages.some((p) => p.tr.some((line) => line.startsWith('ÇN:'))),
+    'Standalone ÇN: footnotes must remain intact in buildBook output'
+  );
+  assert.ok(
+    v12Book.pages.some((p) => p.pending === true && p.en.length === 0 && p.tr.length === 0),
+    'Volume 12 pending flags and empty pending arrays must remain intact'
+  );
+
+  console.log('   ✓ OCR cleaning, balanced (TN:) scanner, garble/bracket/kaomoji rules, dialogue-safe watermarks, and target pages verified');
 }
 
 async function run() {
