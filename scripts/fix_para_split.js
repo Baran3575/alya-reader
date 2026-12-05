@@ -90,35 +90,43 @@ function splitParagraph(t) {
   return res.length ? res : [t];
 }
 
-let total = 0;
-for (const [vol, rel] of Object.entries(VOLS)) {
-  if (only && vol !== only) continue;
-  const p = path.join(ROOT, rel);
-  if (!fs.existsSync(p)) continue;
-  const book = JSON.parse(fs.readFileSync(p, 'utf8'));
-  let n = 0;
-  for (const page of Object.keys(book)) {
-    const entry = book[page];
-    const paras = Array.isArray(entry) ? entry : entry.p || entry.paragraphs;
-    if (!Array.isArray(paras)) continue;
-    const out = [];
-    for (const t of paras) {
-      const parts = splitParagraph(String(t));
-      if (parts.length > 1) {
-        n++;
-        if (verbose) {
-          console.log(`  s.${page}:`);
-          parts.forEach((x) => console.log('    • ' + x.slice(0, 90)));
+if (require.main === module) {
+  let total = 0;
+  for (const [vol, rel] of Object.entries(VOLS)) {
+    if (only && vol !== only) continue;
+    const p = path.join(ROOT, rel);
+    if (!fs.existsSync(p)) continue;
+    const book = JSON.parse(fs.readFileSync(p, 'utf8'));
+    let n = 0;
+    for (const page of Object.keys(book)) {
+      const entry = book[page];
+      const paras = Array.isArray(entry) ? entry : entry.p || entry.paragraphs;
+      if (!Array.isArray(paras)) continue;
+      const out = [];
+      for (const t of paras) {
+        const parts = splitParagraph(String(t));
+        if (parts.length > 1) {
+          n++;
+          if (verbose) {
+            console.log(`  s.${page}:`);
+            parts.forEach((x) => console.log('    • ' + x.slice(0, 90)));
+          }
         }
+        out.push(...parts);
       }
-      out.push(...parts);
+      if (Array.isArray(entry)) book[page] = out;
+      else if (entry.p) entry.p = out;
+      else entry.paragraphs = out;
     }
-    if (Array.isArray(entry)) book[page] = out;
-    else if (entry.p) entry.p = out;
-    else entry.paragraphs = out;
+    if (n && !dry) fs.writeFileSync(p, JSON.stringify(book, null, 2) + '\n');
+    total += n;
+    console.log(`Cilt ${vol}: ${n} paragraf bölündü${dry ? ' (deneme)' : ''}`);
   }
-  if (n && !dry) fs.writeFileSync(p, JSON.stringify(book, null, 2) + '\n');
-  total += n;
-  console.log(`Cilt ${vol}: ${n} paragraf bölündü${dry ? ' (deneme)' : ''}`);
+  console.log('toplam:', total);
 }
-console.log('toplam:', total);
+
+module.exports = {
+  splitParagraph,
+  splitSentences,
+  balance,
+};

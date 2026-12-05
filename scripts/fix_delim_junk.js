@@ -30,10 +30,12 @@ const bal = (s, o, c) => {
 
 // harf oranı düşük, simge yığını satırlar (illüstrasyon üzerindeki OCR artıkları)
 function isNoise(text) {
-  const t = text.trim();
+  const t = String(text || '').trim();
+  if (/\{[^}\n]+\}/u.test(t)) return false;
   if (t.length < 12) return false;
   const letters = (t.match(/\p{L}/gu) || []).length;
   const ratio = letters / t.length;
+  if (/[\u201c\u201d]/u.test(t) && ratio >= 0.5) return false;
   if (ratio < 0.25 && t.length > 30) return true;
   // hece üretmeyen, tek/iki harfli token yığını
   const words = t.split(/\s+/).filter((w) => /\p{L}/u.test(w));
@@ -41,7 +43,7 @@ function isNoise(text) {
   return words.length >= 8 && short / words.length > 0.55;
 }
 
-
+if (require.main === module) {
 // 0) elle yazılmış düzeltmeler (indeksler kaymadan önce) (kaynağa sadık yeniden yazım)
 const handPath = path.join(ROOT, 'data', 'handfix_delim.json');
 if (fs.existsSync(handPath)) {
@@ -152,3 +154,9 @@ for (const f of fixes.slice(0, 40)) {
   else console.log('    ', f.before);
 }
 console.log('\ntoplam düzeltme:', fixes.length);
+}
+
+module.exports = {
+  isNoise,
+  bal,
+};

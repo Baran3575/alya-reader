@@ -510,24 +510,58 @@ async function editChunkViaLlm(enTexts, trDrafts, nearbyContext = {}, glossary =
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function googleBatchTranslate(texts) {
+function extractGoogleBatchItemText(item, from = 'en') {
+  if (typeof item === 'string') return item;
+  if (!Array.isArray(item) || item.length === 0) return '';
+  if (
+    item.length === 2 &&
+    typeof item[0] === 'string' &&
+    typeof item[1] === 'string' &&
+    /^[a-z]{2,3}(?:-[A-Za-z]{2,4})?$/.test(item[1]) &&
+    (from === 'auto' || item[1].toLowerCase() === String(from).toLowerCase())
+  ) {
+    return item[0];
+  }
+  if (item.every((x) => typeof x === 'string')) {
+    return item
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  if (item.every((x) => Array.isArray(x))) {
+    return item
+      .map((seg) => (typeof seg[0] === 'string' ? seg[0].trim() : extractGoogleBatchItemText(seg, from)))
+      .filter(Boolean)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+  return typeof item[0] === 'string' ? item[0] : extractGoogleBatchItemText(item[0], from);
+}
+
+async function googleBatchTranslate(texts, from = 'en', to = 'tr') {
   const body = new URLSearchParams();
   for (const t of texts) body.append('q', t);
 
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      const res = await fetch('https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=tr', {
-        method: 'POST',
-        headers: {
-          'User-Agent': UA,
-          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-          Referer: 'https://translate.google.com/',
-        },
-        body: body.toString(),
-      });
+      const res = await fetch(
+        `https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}`,
+        {
+          method: 'POST',
+          headers: {
+            'User-Agent': UA,
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            Referer: 'https://translate.google.com/',
+          },
+          body: body.toString(),
+        }
+      );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const flat = data.map((d) => (typeof d === 'string' ? d : Array.isArray(d) ? d[0] : ''));
+      const flat = data.map((d) => extractGoogleBatchItemText(d, from));
       if (flat.length === texts.length) return flat;
     } catch {
       await sleep(500 * (attempt + 1));
@@ -1233,7 +1267,8 @@ function detectPageAlignmentIssues(enRawText, trParas, neighborCtx = {}) {
     0
   );
   const hasQuoteDeficit = Math.max(0, fidelity.enDlg - absorbedQuotePairs) > fidelity.trDlg;
-  const hasRatioDeficit = fidelity.ratio !== null && fidelity.ratio < 0.65;
+  const hasRatioDeficit = fidelity.ratio !== null && fidelity.ratio < 0.58;
+  const hasWhisperDeficit = (fidelity.enRu || 0) > (fidelity.trRu || 0);
   const hasEllipsisDrop = enEllipsisCount > trEllipsisCount;
   const truncatedEnding =
     cleanEnParas.length > 0 &&
@@ -1250,9 +1285,9 @@ function detectPageAlignmentIssues(enRawText, trParas, neighborCtx = {}) {
     if (hasQuoteDeficit && (f.quotes > 0 || f.singleQuotes > 0)) return true;
     if (hasEllipsisDrop && f.ellipsisStart) return true;
     if (hasRatioDeficit && f.wordCount >= 4) return true;
-    if (f.whispers > 0) return true;
+    if (f.whispers > 0 && hasWhisperDeficit) return true;
     if (f.quotes > 0 && f.wordCount >= 5 && cleanEnParas.length >= storyTr.length + 1) return true;
-    if (f.wordCount >= 12 && fidelity.ratio < 0.78 && cleanEnParas.length >= storyTr.length + 1) return true;
+    if (f.wordCount >= 12 && fidelity.ratio < 0.72 && cleanEnParas.length >= storyTr.length + 1) return true;
     return false;
   });
 
@@ -1615,15 +1650,18 @@ async function translateVolume(volKey, opts = {}) {
   const glossary = loadGlossary();
   const sourcePages = JSON.parse(fs.readFileSync(volCfg.sourceFile, 'utf8'));
   const finalOut = {};
+  const sourceParasByPage = {};
   const pageEntries = [];
 
   for (const p of sourcePages) {
     const key = String(p.page);
     if (p.pending || !p.text || !String(p.text).trim()) {
       finalOut[key] = [];
+      sourceParasByPage[key] = [];
       continue;
     }
     const paras = extractSourceParagraphs(p.text);
+    sourceParasByPage[key] = paras;
     finalOut[key] = new Array(paras.length).fill('');
     paras.forEach((txt, idx) => {
       pageEntries.push({ pageKey: key, paraIdx: idx, text: txt });
@@ -1674,9 +1712,16 @@ async function translateVolume(volKey, opts = {}) {
   await Promise.all(workers);
   if (chunks.length) process.stdout.write('\n');
 
-  // Boş kalan satırları temizle
+  // Boş kalan yuvaları sessizce silmek yerine yeniden dene; hâlâ boşsa açık hata fırlat
   for (const k of Object.keys(finalOut)) {
-    finalOut[k] = finalOut[k].map((x) => String(x || '').trim()).filter(Boolean);
+    const srcSlots = sourceParasByPage[k] || [];
+    if (srcSlots.length === 0) {
+      finalOut[k] = [];
+      continue;
+    }
+    finalOut[k] = await resolveEmptyTranslationSlots(k, finalOut[k], srcSlots, async (retryTexts) =>
+      translateChunk(retryTexts, [], glossary, volCfg.slug || '4', opts)
+    );
   }
 
   ensureDir(path.dirname(volCfg.finalFile));
@@ -1735,6 +1780,53 @@ if (require.main === module) {
   })();
 }
 
+async function resolveEmptyTranslationSlots(pageKey, translatedSlots, sourceSlots = [], retryTranslateFn = null) {
+  const normalized = (Array.isArray(translatedSlots) ? translatedSlots : []).map((x) => String(x || '').trim());
+  const expectedLen = Array.isArray(sourceSlots) && sourceSlots.length > 0 ? sourceSlots.length : normalized.length;
+  while (normalized.length < expectedLen) normalized.push('');
+
+  const emptyIndices = [];
+  for (let idx = 0; idx < expectedLen; idx++) {
+    const srcText =
+      Array.isArray(sourceSlots) && sourceSlots[idx] !== undefined ? String(sourceSlots[idx] || '').trim() : ' ';
+    if (srcText && !normalized[idx]) {
+      emptyIndices.push(idx);
+    }
+  }
+
+  if (emptyIndices.length > 0 && typeof retryTranslateFn === 'function') {
+    const retrySources = emptyIndices.map((idx) => String(sourceSlots[idx] || '').trim());
+    const retried = await retryTranslateFn(retrySources, emptyIndices);
+    if (Array.isArray(retried)) {
+      emptyIndices.forEach((slotIdx, rIdx) => {
+        const candidate = String(retried[rIdx] || '').trim();
+        if (candidate) normalized[slotIdx] = candidate;
+      });
+    }
+  }
+
+  const stillEmpty = [];
+  for (let idx = 0; idx < expectedLen; idx++) {
+    const srcText =
+      Array.isArray(sourceSlots) && sourceSlots[idx] !== undefined ? String(sourceSlots[idx] || '').trim() : ' ';
+    if (srcText && !normalized[idx]) {
+      stillEmpty.push(idx);
+    }
+  }
+
+  if (stillEmpty.length > 0) {
+    throw new Error(
+      `Boş çeviri yuvası tespit edildi (sayfa ${pageKey}, paragraf indeksleri: ${stillEmpty.join(', ')}) — sessiz silme engellendi`
+    );
+  }
+
+  return normalized.filter((_, idx) => {
+    const srcText =
+      Array.isArray(sourceSlots) && sourceSlots[idx] !== undefined ? String(sourceSlots[idx] || '').trim() : ' ';
+    return Boolean(srcText);
+  });
+}
+
 module.exports = {
   CHARACTER_VOICE_GUIDE,
   FIXED_CHAPTER_TR,
@@ -1750,6 +1842,9 @@ module.exports = {
   detectPageAlignmentIssues,
   syncVolumePersistence,
   backfillVolume,
+  extractGoogleBatchItemText,
+  googleBatchTranslate,
+  resolveEmptyTranslationSlots,
   translateChunk,
   buildLlmMessages,
   buildLlmEditMessages,

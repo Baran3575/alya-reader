@@ -177,8 +177,24 @@ function preservePairedSingleQuotes(str) {
     .replaceAll(CLOSE_TOK, '\u2019');
 }
 
+function collapseUnisonQuotes(text) {
+  const raw = String(text || '');
+  if (!raw.trim()) return raw;
+  if (/^[ \t]*["\u201c\u201d\u201e\u00ab\u00bb]+[ \t]*$/u.test(raw)) return '';
+  // Koro / çoklu konuşmacı repliklerindeki bitişik veya boşluklu tırnak kümelerini
+  // (““...””, """...""", ”“... That cat!””, " " " It's the sea!" " ", ““?””) tek tırnağa indirge;
+  // aynı satırdaki iki ayrı ardışık repliği ("Merhaba." "Selam.") koru.
+  return raw
+    .replace(/^([ \t]*)(?:["\u201c\u201d\u201e\u00ab\u00bb][ \t]+)+["\u201c\u201d\u201e\u00ab\u00bb][ \t]*/gu, '$1"')
+    .replace(/[ \t]*(?:["\u201c\u201d\u201e\u00ab\u00bb][ \t]+)+["\u201c\u201d\u201e\u00ab\u00bb]([ \t]*)$/gu, '"$1')
+    .replace(/(?:["\u201c\u201d\u201e\u00ab\u00bb][ \t]+){2,}["\u201c\u201d\u201e\u00ab\u00bb]/gu, '"')
+    .replace(/["\u201c\u201d\u201e\u00ab\u00bb]{2,}/gu, '"');
+}
+
 function balanceCurlyQuotes(text, opts = {}) {
-  let t = preservePairedSingleQuotes(text)
+  const collapsed = collapseUnisonQuotes(text);
+  if (!collapsed) return '';
+  let t = preservePairedSingleQuotes(collapsed)
     .replace(/[\u201e\u00ab]/g, '\u201c')
     .replace(/\u00bb/g, '\u201d');
 
@@ -302,6 +318,7 @@ if (require.main === module) {
 
 module.exports = {
   polish,
+  collapseUnisonQuotes,
   balanceCurlyQuotes,
   preservePairedSingleQuotes,
   loadGlossary,

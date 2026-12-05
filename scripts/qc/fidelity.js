@@ -50,17 +50,22 @@ function unwrapEN(t) {
     .trim();
 }
 
-// OCR çöp satırlarını (sembol yığını, yarım kelimeler) ayıklar.
+// OCR çöp satırlarını (sembol yığını, yarım kelimeler) ayıklar; kısa replikleri ve {…} fısıltılarını korur.
 function cleanLines(t) {
   return String(t)
     .split(/\n+/)
     .filter((line) => {
-      const toks = line.split(/\s+/).filter(Boolean);
-      if (toks.length < 4) return false;
-      const letters = (line.match(/[\p{L}]/gu) || []).length;
-      const symbols = (line.match(/[^\p{L}\p{N}\s.,!?;:'"’”‘“(){}\[\]\/~—-]/gu) || []).length;
-      if (letters / line.length < 0.55) return false;
-      if (symbols / line.length > 0.15) return false;
+      const s = line.trim();
+      if (!s) return false;
+      const toks = s.split(/\s+/).filter(Boolean);
+      const letters = (s.match(/[\p{L}]/gu) || []).length;
+      const symbols = (s.match(/[^\p{L}\p{N}\s.,!?;:'"’”‘“(){}\[\]\/~—–…『』「」【】♪]/gu) || []).length;
+      const isDlgOrWhisper = /[\u201c\u201d"\u2018\u2019『』「」{}【】]/u.test(s);
+      if (toks.length < 4) {
+        return isDlgOrWhisper && (letters >= 1 || /[?!…]/u.test(s)) && symbols / s.length <= 0.35;
+      }
+      if (letters / s.length < 0.55) return false;
+      if (symbols / s.length > 0.15) return false;
       const short = toks.filter((w) => w.length <= 2).length / toks.length;
       return short < 0.4;
     })
@@ -134,23 +139,98 @@ function countPairedSingleQuotes(text) {
   return (normalized.match(/\u2018[^\u2018\u2019\n]{1,280}\u2019/gu) || []).length;
 }
 
+const TR_ONES = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'];
+const TR_TENS = ['', 'on', 'yirmi', 'otuz', 'kırk', 'elli', 'altmış', 'yetmiş', 'seksen', 'doksan'];
+
+function turkishCardinalParts(num) {
+  if (!Number.isInteger(num) || num < 0 || num > 9999) return null;
+  if (num === 0) return ['sıfır'];
+  const parts = [];
+  const thousands = Math.floor(num / 1000);
+  const hundreds = Math.floor((num % 1000) / 100);
+  const tens = Math.floor((num % 100) / 10);
+  const ones = num % 10;
+  if (thousands > 0) {
+    if (thousands > 1) parts.push(TR_ONES[thousands]);
+    parts.push('bin');
+  }
+  if (hundreds > 0) {
+    if (hundreds > 1) parts.push(TR_ONES[hundreds]);
+    parts.push('yüz');
+  }
+  if (tens > 0) parts.push(TR_TENS[tens]);
+  if (ones > 0) parts.push(TR_ONES[ones]);
+  return parts;
+}
+
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function hasTurkishNumberMatch(trTextRaw, numStr) {
+  const tr = String(trTextRaw || '');
+  if (tr.includes(numStr)) return true;
+  const n = Number(numStr);
+  if (!Number.isInteger(n) || n < 0 || n > 9999) return false;
+  const lower = tr.toLocaleLowerCase('tr');
+
+  // Özel tekil/sıra/kesir/saat karşılıkları
+  if (n === 1 && /(?<!\p{L})(?:bir|ilk|tek|yarım|buçuk)(?:inci|er|i|isi|de|den|lik|li)?(?!\p{L})/u.test(lower)) {
+    return true;
+  }
+  if (n === 2 && /(?<!\p{L})(?:iki|çift)\p{L}*(?!\p{L})/u.test(lower)) return true;
+  if (n === 4 && /(?<!\p{L})(?:dört|dörd)\p{L}*(?!\p{L})/u.test(lower)) return true;
+  if (n === 30 && /(?<!\p{L})yarım\s+saat/u.test(lower)) return true;
+  if (n >= 1 && n <= 11 && tr.includes(String(n + 12))) return true;
+
+  const parts = turkishCardinalParts(n);
+  if (!parts || parts.length === 0) return false;
+
+  const last = parts[parts.length - 1];
+  const lastAlternates = last === 'dört' ? '(?:dört|dörd)' : escapeRegExp(last);
+  const prefix = parts.slice(0, -1).map(escapeRegExp);
+  const joinedPattern = [...prefix, lastAlternates].join('\\s*');
+
+  // "on" ve "üç" gibi kısa tekil köklerde yanlış pozitifleri önlemek için kontrollü ek sınırı
+  if (parts.length === 1 && last.length <= 2) {
+    const shortSuffixRe = new RegExp(
+      `(?<!\\p{L})${lastAlternates}(?:uncu|üncü|larca|lerce|lar|ler|ar|er|da|de|dan|den|ta|te|tan|ten|u|ü|un|ün|a|e|luk|lük|lu|lü)?(?!\\p{L})`,
+      'u'
+    );
+    return shortSuffixRe.test(lower);
+  }
+
+  const compoundRe = new RegExp(`(?<!\\p{L})${joinedPattern}\\p{L}*`, 'u');
+  return compoundRe.test(lower);
+}
+
 function scorePage(enRaw, trRaw) {
   // Çevirmen notları ve OCR çöp/dipnot satırları sadakat hesabına girmez.
+  const enWithoutHeading = String(enRaw || '').replace(
+    /^\s*(?:Chapter|Bölüm|Prologue|Epilogue)\s+[^\n]+/imu,
+    ' '
+  );
   const enStory = stripNonStoryLines(enRaw);
+  const enStoryNoHeading = stripNonStoryLines(enWithoutHeading);
   const en = unwrapEN(enRaw)
     .replace(/\(TN:[\s\S]*?\)/giu, ' ')
     .replace(/\(TN:[\s\S]*$/giu, ' ')
     .replace(/\s*\[\d+\]\s*:\s+[^\n]+$/gu, ' ');
-  const tr = trRaw.replace(/\{[^}]*\}/gu, (m) => m);
+  const tr = String(trRaw || '').replace(/\{[^}]*\}/gu, (m) => m);
   const notes = [];
 
-  // Diyalog sayısı: eksik replik tırnağında (enDlg > trDlg) tolerans sıfırdır;
-  // TR'de fazladan açılan iç/vurgu tırnakları için en fazla +2 esneklik tanınır.
-  // OCR'da tekrarlanan tırnak dizileri (“““““) tek tırnak sayılır.
+  const enTranslationGlosses =
+    (en.match(/\bThis translates to\s+[\u201c"][^\u201d"\n]{1,120}[\u201d"]/giu) || []).length;
+
+  // Diyalog sayısı: eksik replik tırnağında (enDlg > trDlg) tolerans sıfırdır.
+  // Ev stilinde Kiril alfabesindeki Rusça replikler (“Благодаря…”) ve “This translates to ‘…’”
+  // dipnotları TR'de tırnak yerine {…} süslü parantezle verildiğinden tırnak hesabından düşülür.
   const enForQuotes = unwrapEN(enStory)
     .replace(/\(TN:[\s\S]*?\)/giu, ' ')
     .replace(/\(TN:[\s\S]*$/giu, ' ')
     .replace(/\s*\[\d+\]\s*:\s+[^\n]+$/gu, ' ')
+    .replace(/[\u201c"][^\u201d"\n]*[\u0400-\u04FF][^\u201d"\n]*[\u201d"]/gu, ' ')
+    .replace(/\bThis translates to\s+[\u201c"][^\u201d"\n]{1,120}[\u201d"]\.?/giu, ' ')
     .replace(/([—–~\-])\u201c(?=\s|$|[.,!?…)~\]])/gu, '$1\u201d');
   const enQ = enForQuotes.replace(/[\u201c\u201d"\u2018\u2019]{2,}/gu, (m) => m[0]);
   const trQ = tr.replace(/[\u201c\u201d]{2,}/gu, (m) => m[0]);
@@ -164,36 +244,64 @@ function scorePage(enRaw, trRaw) {
   // TR'de iç içe alıntılar eşleşmiş kıvrık tek tırnakla (‘…’) verildiği için onlar da sayılır.
   const trDlg =
     (trQ.match(/\u201c/gu) || []).length + countPairedSingleQuotes(trQ);
-  const dlgDelta = enDlg > trDlg ? enDlg - trDlg : Math.max(0, trDlg - enDlg - 2);
+  const dlgLoss = Math.max(0, enDlg - trDlg);
+  const dlgExcess = Math.max(0, trDlg - enDlg - 3);
+  const dlgDelta = dlgLoss + dlgExcess;
 
   const enRu = Math.max(
     (en.match(/\{[^}]{1,200}\}/gu) || []).length,
     (en.match(/【[^】]{1,200}】/gu) || []).length,
     (en.match(/\{/gu) || []).length,
-    // Kaynakta süslü parantez yoksa Kiril alfabesindeki uzun bloklar sayılır
-    // (OCR'da Kiril kelimelerin arasına tek tük Latin benzer harf [Сaкун] karışabilir).
-    (en.match(/[\u0400-\u04FF][\u0400-\u04FFaaceopxyABCEHKMOPTXY\s,.!?\u2026-]{7,}/gu) || []).length
+    // Kaynakta süslü parantez yoksa Kiril alfabesindeki uzun bloklar veya fısıltı çeviri notu sayılır
+    (en.match(/[\u0400-\u04FF][\u0400-\u04FFaaceopxyABCEHKMOPTXY\s,.!?\u2026-]{7,}/gu) || []).length,
+    enTranslationGlosses
   );
   const trRu = (tr.match(/\{[^}]{1,200}\}/gu) || []).length;
-  // Fazla Rusça blok kusur değil (ev stili); yalnızca eksik olan cezalanır.
+  // Eksik {…} Rusça fısıltısında (trRu < enRu) tolerans sıfırdır; fazladan {…} (ev stili) kusur sayılmaz.
   const ruDelta = Math.max(0, enRu - trRu);
 
-  const enNames = NAMES.filter((n) => new RegExp(`\\b${n}`, 'u').test(en));
+  const enBodyForNames = unwrapEN(enStoryNoHeading)
+    .replace(/\(TN:[\s\S]*?\)/giu, ' ')
+    .replace(/\(TN:[\s\S]*$/giu, ' ')
+    .replace(/\s*\[\d+\]\s*:\s+[^\n]+$/gu, ' ');
+  const enNames = NAMES.filter((n) => new RegExp(`\\b${n}`, 'u').test(enBodyForNames));
   const missingNames = enNames.filter((n) => {
     const forms = VARIANTS[n] || [n];
     return !forms.some((f) => new RegExp(f, 'u').test(tr));
   });
 
-  const enClean = cleanLines(en) || en;
-  // "Chapter 8" / "Page 74" gibi başlık sayıları metin içeriği sayılmaz.
-  const enBody = en.replace(/\b(?:Chapter|Page|Volume|Bölüm|Sayfa)\s+\d{1,4}/giu, ' ');
+  // PDF satır kırmalarını (hard-wrap) birleştirdikten sonra temizle ki 1-3 kelimelik satır sonları düşmesin.
+  const enUnwrappedStory = unwrapEN(enStory)
+    .replace(/\(TN:[\s\S]*?\)/giu, ' ')
+    .replace(/\(TN:[\s\S]*$/giu, ' ')
+    .replace(/\s*\[\d+\]\s*:\s+[^\n]+$/gu, ' ');
+  const enClean = cleanLines(enUnwrappedStory) || cleanLines(en) || en;
+  // "Chapter 8" / "Page 74" gibi başlık sayıları ve "1'll" gibi OCR rakam-harf kaymaları sayı sayılmaz.
+  const enBody = enWithoutHeading
+    .replace(/\b(?:Chapter|Page|Volume|Bölüm|Sayfa)\s+\d{1,4}/giu, ' ')
+    .replace(/\(\d{1,2}\)/gu, ' ')
+    .replace(/\b1['’](?:ll|m|d|ve)\b/giu, ' ');
   const enNums = [...new Set((enBody.match(/\b\d{1,4}\b/g) || []))].filter((n) =>
     enClean.includes(n)
   );
-  const missingNums = enNums.filter((n) => !tr.includes(n));
+  const missingNums = enNums.filter((n) => !hasTurkishNumberMatch(tr, n));
 
   const ew = words(enClean);
   const tw = words(tr);
+  if (ew > 0 && tw === 0) {
+    return {
+      score: 0,
+      notes: ['TR metin boş'],
+      ratio: 0,
+      enDlg,
+      trDlg,
+      enRu,
+      trRu,
+      ruDelta,
+      ew,
+      tw,
+    };
+  }
   const ratio = ew ? tw / ew : 1;
 
   const enParas = unwrapEN(enStory).split(/\n{2,}/).filter(Boolean).length;
@@ -201,26 +309,26 @@ function scorePage(enRaw, trRaw) {
   const paraRatio = enParas ? trParas / enParas : 1;
 
   let s = 100;
-  s -= Math.min(40, dlgDelta * 8);
-  s -= Math.min(30, ruDelta * 10);
+  s -= Math.min(48, dlgLoss * 12 + dlgExcess * 8);
+  s -= Math.min(40, ruDelta * 20);
   s -= Math.min(30, missingNames.length * 6);
   s -= Math.min(12, missingNums.length * 4);
-  if (ratio < 0.4 || ratio > 1.9) s -= 30;
-  else if (ratio < 0.55 || ratio > 1.5) s -= 15;
-  else if (ratio < 0.65 || ratio > 1.35) s -= 6;
+  // Sondan eklemeli (aglütinatif) Türkçe kelime oranı kalibrasyonu
+  if (ratio < 0.4 || ratio > 2.1) s -= 30;
+  else if (ratio < 0.5 || ratio > 1.85) s -= 15;
+  else if (ratio < 0.58 || ratio > 1.65) s -= 6;
   // Paragraf oranı yalnızca kaynakta gerçek paragraf yapısı varsa anlamlıdır.
-  // Taranmış/OCR kaynaklarda satırlar tek blok hâlinde geldiği için (enParas <= 1)
-  // TR'deki meşru paragraf bölmeleri cezalandırılmamalı.
   if (enParas >= 3 && (paraRatio < 0.25 || paraRatio > 4)) s -= 10;
 
-  if (dlgDelta) notes.push(`diyalog -${dlgDelta}`);
+  if (dlgLoss) notes.push(`diyalog -${dlgLoss}`);
+  else if (dlgExcess) notes.push(`diyalog +${dlgExcess}`);
   if (ruDelta) notes.push(`rusça -${ruDelta}`);
   if (missingNames.length) notes.push(`ad yok: ${missingNames.join('/')}`);
   if (missingNums.length) notes.push(`sayı yok: ${missingNums.join('/')}`);
-  if (ratio < 0.65) notes.push(`kısa x${ratio.toFixed(2)}`);
-  if (ratio > 1.35) notes.push(`uzun x${ratio.toFixed(2)}`);
+  if (ratio < 0.58) notes.push(`kısa x${ratio.toFixed(2)}`);
+  if (ratio > 1.65) notes.push(`uzun x${ratio.toFixed(2)}`);
 
-  return { score: Math.max(0, Math.round(s)), notes, ratio, enDlg, trDlg, ew, tw };
+  return { score: Math.max(0, Math.round(s)), notes, ratio, enDlg, trDlg, enRu, trRu, ruDelta, ew, tw };
 }
 
 function analyze(vol) {
@@ -251,7 +359,19 @@ function analyze(vol) {
     const pageKey = String(i + 1);
     const trPage = tr[pageKey];
     if (!trPage) {
-      rows.push({ page: i + 1, score: 0, notes: ['TR sayfa yok'], ratio: 0, enDlg: 0, trDlg: 0 });
+      rows.push({
+        page: i + 1,
+        score: 0,
+        notes: ['TR sayfa yok'],
+        ratio: 0,
+        enDlg: 0,
+        trDlg: 0,
+        enRu: 0,
+        trRu: 0,
+        ruDelta: 0,
+        ew: words(cleaned || stripped),
+        tw: 0,
+      });
       continue;
     }
 
@@ -283,7 +403,16 @@ function analyze(vol) {
   return { vol, rows, avg, low: rows.filter((r) => r.score < 70).length };
 }
 
-module.exports = { analyze, scorePage, unwrapEN, trText, words, PAIRS };
+module.exports = {
+  analyze,
+  scorePage,
+  cleanLines,
+  hasTurkishNumberMatch,
+  unwrapEN,
+  trText,
+  words,
+  PAIRS,
+};
 
 if (require.main === module) {
   const lines = [];
