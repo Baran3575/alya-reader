@@ -130,7 +130,7 @@ for i, p1 in enumerate(clean_keys):
                     sc = corr(sub1, nvec(im2.crop((x0, y0, x1, y1))))
                     if sc > best_sub:
                         best_sub = sc
-        if best_sub >= 0.56:
+        if best_sub >= 0.85 and abs(c1['white'] - c2['white']) < 0.15:
             cover_dups.setdefault(str(p1), []).append([p2, round(best_sub, 4)])
 
 clean_out = {}
@@ -315,25 +315,38 @@ function alignVolume(volKey, { dryRun = false, verifyOnly = false } = {}) {
       continue;
     }
 
-    // Ön kısımdaki salt metin / iç başlık logosu sayfalarını (beyaz > %90 ve renksiz) sahne çizimi sayma
+    // Ön kısımdaki salt metin / iç başlık logosu sayfalarını (beyaz > %88 ve renksiz) sahne çizimi sayma
     const matchedFrontScan = info.bestCorr >= 0.88 && info.bestScan < firstBodyPdf ? info.bestScan : null;
-    if (info.white > 0.90 && info.sat < 0.5) {
+    if (info.white > 0.88 && info.sat < 0.5) {
       droppedNonArt.push({ origPage: info.page, reason: `iç başlık/boş sayfa (PDF s.${info.bestScan})` });
       continue;
     }
 
     if (info.page < firstBodyPage || matchedFrontScan !== null || info.sat >= 5.0) {
+      const [w, h] = info.size || [1000, 1420];
+      const rank =
+        info.page <= 2 || (matchedFrontScan !== null && matchedFrontScan <= 2)
+          ? 0
+          : w > h
+            ? 1
+            : info.white < 0.70 && info.sat >= 6.0
+              ? 2
+              : 3;
       frontCandidates.push({
         origPage: info.page,
         matchedScan: matchedFrontScan,
         corr: info.bestCorr,
         sat: info.sat,
+        white: info.white,
+        rank,
         buffer: buf,
       });
     } else {
       droppedNonArt.push({ origPage: info.page, reason: `eşleşmeyen görsel (en yakın PDF s.${info.bestScan}, corr=${info.bestCorr})` });
     }
   }
+
+  frontCandidates.sort((a, b) => a.rank - b.rank || a.origPage - b.origPage);
 
   // Ön İllüstrasyonlar bölümündeki mevcut boş yuvalar
   const frontEmptySlots = source
@@ -501,7 +514,7 @@ function alignVolume(volKey, { dryRun = false, verifyOnly = false } = {}) {
   // İstatistikleri ve değişiklik özetini hazırla
   const insertedPages = finalRecords.filter((r) => r.origPage === null).map((r) => ({ page: r.page, pdf: r.scanPdf }));
   const removedSeparators = finalRecords
-    .filter((r) => r.artSpec === null && r.origPage && origBuffers.has(r.origPage))
+    .filter((r) => r.page >= firstBodyPage && r.artSpec === null && r.origPage && origBuffers.has(r.origPage))
     .map((r) => r.page);
   const bodyArtAssignments = finalRecords
     .filter((r) => r.artSpec && r.artSpec.kind === 'body')

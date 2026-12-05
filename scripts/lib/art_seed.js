@@ -8,6 +8,12 @@ const zlib = require('zlib');
 const ART_SEED_PATH = path.join(__dirname, 'art_seed_v4_45.json.gz');
 const DATA_URI_PREFIX = 'data:image/webp;base64,';
 
+// Cilt 4.5 çekirdeğinde cleanLen < 220 nedeniyle yer alan ancak çizim olmayan düz İngilizce metin taramaları.
+// Orijinal görünümde sayfa taraması olarak korunur, Çeviri görünümünde illüstrasyon (art: true) sayılmaz.
+const SEED_TEXT_ONLY_SCAN_PAGES = {
+  '4.5': new Set(['083', '155', '298']),
+};
+
 const seedCache = new Map();
 
 function isValidWebpBuffer(buf) {
@@ -77,6 +83,15 @@ function hasSeedArtPage(volKey, pageNum, seedPath = ART_SEED_PATH) {
   return Boolean(pack[pad]);
 }
 
+function isSeedIllustrationPage(volKey, pageNum, seedPath = ART_SEED_PATH) {
+  const v = String(volKey);
+  const pad = String(pageNum).padStart(3, '0');
+  if (SEED_TEXT_ONLY_SCAN_PAGES[v] && SEED_TEXT_ONLY_SCAN_PAGES[v].has(pad)) {
+    return false;
+  }
+  return hasSeedArtPage(v, pageNum, seedPath);
+}
+
 function getSeedArtWebpBuffer(volKey, pageNum, seedPath = ART_SEED_PATH) {
   const resolved = path.resolve(seedPath);
   const pack = getSeedArtPack(volKey, resolved);
@@ -100,10 +115,12 @@ function getSeedArtWebpBuffer(volKey, pageNum, seedPath = ART_SEED_PATH) {
 module.exports = {
   ART_SEED_PATH,
   DATA_URI_PREFIX,
+  SEED_TEXT_ONLY_SCAN_PAGES,
   isValidWebpBuffer,
   decodeWebpDataUri,
   loadArtSeed,
   getSeedArtPack,
   hasSeedArtPage,
+  isSeedIllustrationPage,
   getSeedArtWebpBuffer,
 };

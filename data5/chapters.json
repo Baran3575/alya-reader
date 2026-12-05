@@ -1,20 +1,20 @@
 {
   "titles": {
     "1": "İllüstrasyonlar",
-    "5": "Karşılaşma",
-    "16": "Kavuşma ve Veda",
-    "31": "Rüya Olması Gerçek Olduğu Anlamına Gelmez…",
-    "53": "Bir Yandan Ne Yapacaktı?",
-    "77": "Bir Erkeğin Yüz Kızarmasını Kim Neylesin?",
-    "100": "Rus Dere ya da Kısaca Açığa Çıkan Aşk",
-    "122": "Bunda Gerçekten Suçum Olmadığını Düşünüyorum",
-    "147": "Özür Dilerim, Suçluyum",
-    "171": "Erkeklerin Yüzü İşte Bu Yüzden Kızarır…",
-    "187": "Bu Ekip Fazla Güçlü Değil mi?",
-    "205": "İrade ve Gurur",
-    "228": "Kazanan…",
-    "243": "Sonsöz",
-    "250": "Yazarın Notu"
+    "7": "Karşılaşma",
+    "18": "Kavuşma ve Veda",
+    "33": "Rüya Olması Gerçek Olduğu Anlamına Gelmez…",
+    "55": "Bir Yandan Ne Yapacaktı?",
+    "79": "Bir Erkeğin Yüz Kızarmasını Kim Neylesin?",
+    "102": "Rus Dere ya da Kısaca Açığa Çıkan Aşk",
+    "124": "Bunda Gerçekten Suçum Olmadığını Düşünüyorum",
+    "149": "Özür Dilerim, Suçluyum",
+    "173": "Erkeklerin Yüzü İşte Bu Yüzden Kızarır…",
+    "189": "Bu Ekip Fazla Güçlü Değil mi?",
+    "207": "İrade ve Gurur",
+    "230": "Kazanan…",
+    "245": "Sonsöz",
+    "252": "Yazarın Notu"
   },
   "chapters": [
     {
@@ -27,85 +27,85 @@
       "label": "Önsöz",
       "title": "Karşılaşma",
       "enTitle": "Encounter",
-      "startPage": 5
+      "startPage": 7
     },
     {
       "label": "Bölüm 1",
       "title": "Kavuşma ve Veda",
       "enTitle": "Reunion And Farewell",
-      "startPage": 16
+      "startPage": 18
     },
     {
       "label": "Bölüm 2",
       "title": "Rüya Olması Gerçek Olduğu Anlamına Gelmez…",
       "enTitle": "Just Because It’s A Dream Doesn’t Mean It’s Real…",
-      "startPage": 31
+      "startPage": 33
     },
     {
       "label": "Bölüm 3",
       "title": "Bir Yandan Ne Yapacaktı?",
       "enTitle": "What Was He Going To Do On The Side?",
-      "startPage": 53
+      "startPage": 55
     },
     {
       "label": "Bölüm 4",
       "title": "Bir Erkeğin Yüz Kızarmasını Kim Neylesin?",
       "enTitle": "Who Needs A Man’s Blush?",
-      "startPage": 77
+      "startPage": 79
     },
     {
       "label": "Bölüm 5",
       "title": "Rus Dere ya da Kısaca Açığa Çıkan Aşk",
       "enTitle": "Russian Dere, or Exposed Love For Short",
-      "startPage": 100
+      "startPage": 102
     },
     {
       "label": "Bölüm 6",
       "title": "Bunda Gerçekten Suçum Olmadığını Düşünüyorum",
       "enTitle": "I Really Think I’m Not Guilty of This",
-      "startPage": 122
+      "startPage": 124
     },
     {
       "label": "Bölüm 7",
       "title": "Özür Dilerim, Suçluyum",
       "enTitle": "I’m Sorry, I’m Guilty",
-      "startPage": 147
+      "startPage": 149
     },
     {
       "label": "Bölüm 8",
       "title": "Erkeklerin Yüzü İşte Bu Yüzden Kızarır…",
       "enTitle": "That’s Why Men Blush…",
-      "startPage": 171
+      "startPage": 173
     },
     {
       "label": "Bölüm 9",
       "title": "Bu Ekip Fazla Güçlü Değil mi?",
       "enTitle": "Aren’t These Guys Too Strong?",
-      "startPage": 187
+      "startPage": 189
     },
     {
       "label": "Bölüm 10",
       "title": "İrade ve Gurur",
       "enTitle": "Willpower and Pride",
-      "startPage": 205
+      "startPage": 207
     },
     {
       "label": "Bölüm 11",
       "title": "Kazanan…",
       "enTitle": "The Winner Is…",
-      "startPage": 228
+      "startPage": 230
     },
     {
       "label": "Sonsöz",
       "title": "Sonsöz",
       "enTitle": "Epilogue",
-      "startPage": 243
+      "startPage": 245
     },
     {
       "label": "Yazarın Notu",
       "title": "Yazarın Notu",
       "enTitle": "Afterword",
-      "startPage": 250
+      "startPage": 252
     }
   ]
 }

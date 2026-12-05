@@ -1152,7 +1152,7 @@
   });
   $('homeBtn').addEventListener('click', (e) => {
     e.preventDefault();
-    goChapter(1 < chapters().length ? 1 : 0);
+    goChapter(0);
   });
 
   const lbEl = $('lightbox');

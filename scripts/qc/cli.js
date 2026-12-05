@@ -29,16 +29,44 @@ const { buildBook } = require('../../server');
 
 const MIN_VOLUME_ILLUSTRATIONS = {
   '4': 16,
-  '4.5': 15,
-  '5': 15,
+  '4.5': 12,
+  '5': 17,
   '6': 17,
-  '7': 16,
-  '8': 18,
+  '7': 17,
+  '8': 17,
   '9': 17,
   '9.5': 12,
   '10': 18,
   '11': 17,
   '12': 28,
+};
+
+const MIN_VOLUME_FRONT_ILLUSTRATIONS = {
+  '4': 8,
+  '4.5': 3,
+  '5': 6,
+  '6': 6,
+  '7': 6,
+  '8': 6,
+  '9': 6,
+  '9.5': 7,
+  '10': 8,
+  '11': 6,
+  '12': 25,
+};
+
+const MIN_VOLUME_BODY_ILLUSTRATIONS = {
+  '4': 8,
+  '4.5': 9,
+  '5': 11,
+  '6': 11,
+  '7': 11,
+  '8': 11,
+  '9': 11,
+  '9.5': 5,
+  '10': 10,
+  '11': 11,
+  '12': 3,
 };
 
 const BASELINE_FILE = path.join(ROOT, 'data', 'qc_baseline.json');
@@ -376,6 +404,35 @@ function validateVolumeIllustrations(vol, options = {}) {
       baseline: minExpected,
       details: [`beklenen >= ${minExpected}, bulunan ${artPages.length}`],
     });
+  }
+
+  const firstStoryChapter = (book.chapters || []).find(
+    (c) => c.label !== 'İllüstrasyonlar' && c.label !== 'Başlangıç' && c.page > 1
+  );
+  const firstStoryPage = firstStoryChapter ? firstStoryChapter.page : 1;
+  const minFront = MIN_VOLUME_FRONT_ILLUSTRATIONS[vol] || 0;
+  const minBody = MIN_VOLUME_BODY_ILLUSTRATIONS[vol] || 0;
+  if (firstStoryPage > 1 && minFront > 0) {
+    const frontArtCount = artPages.filter((p) => p.n < firstStoryPage).length;
+    if (frontArtCount < minFront) {
+      fails.push({
+        label: 'eksik başlangıç (ön) illüstrasyonu sayısı',
+        value: frontArtCount,
+        baseline: minFront,
+        details: [`beklenen >= ${minFront} (s.1–${firstStoryPage - 1}), bulunan ${frontArtCount}`],
+      });
+    }
+  }
+  if (minBody > 0) {
+    const bodyArtCount = artPages.filter((p) => p.n >= firstStoryPage).length;
+    if (bodyArtCount < minBody) {
+      fails.push({
+        label: 'eksik bölüm içi (gövde) illüstrasyonu sayısı',
+        value: bodyArtCount,
+        baseline: minBody,
+        details: [`beklenen >= ${minBody} (s.${firstStoryPage}+), bulunan ${bodyArtCount}`],
+      });
+    }
   }
 
   const missingAssets = [];
@@ -898,6 +955,8 @@ if (require.main === module) {
 module.exports = {
   VOLUMES,
   MIN_VOLUME_ILLUSTRATIONS,
+  MIN_VOLUME_FRONT_ILLUSTRATIONS,
+  MIN_VOLUME_BODY_ILLUSTRATIONS,
   KNOWN_PAGE_SPLIT_QUOTES,
   KNOWN_NESTED_QUOTES,
   KNOWN_REGISTER_EXCEPTIONS,
