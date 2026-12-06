@@ -26,11 +26,12 @@ const holdout = sents.filter((_, i) => i % 12 === 0); // ~%8 ayrıldı
 const trainSet = sents.filter((_, i) => i % 12 !== 0);
 console.log('eğitim cümlesi:', trainSet.length, '| ayrılan:', holdout.length);
 
+const holdoutPath = path.join(__dirname, 'model.holdout.json');
 const { phrases, lm } = trainAll(trainSet);
-fs.writeFileSync(path.join(__dirname, 'model.holdout.json'), JSON.stringify({ phrases, lm }));
+fs.writeFileSync(holdoutPath, JSON.stringify({ phrases, lm }));
+process.env.ALYA_MT_MODEL = holdoutPath;
 
 const { translate } = require('./translate');
-const b = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'bilingual.json'), 'utf8'));
 
 // ayrılan cümleler için Google/DeepL adaylarını paralel metinden almak zor;
 // burada sadece NMT'yi referansa karşı ölçüp, aynı referansın "insan üstü tavan"
