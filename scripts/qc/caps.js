@@ -20,9 +20,9 @@ const MAP = {
 
 // Kısaltmalar ve özel adlar büyük harf kalabilir.
 const ACR = new Set([
-  'USB', 'NTR', 'BSS', 'TN', 'ÇN', 'ASK', 'DVD', 'TV', 'PC', 'SNS', 'CG', 'OK', 'NG',
-  'BGM', 'OP', 'ED', 'SS', 'HD', 'CM', 'PR', 'AI', 'ABD', 'DSÖ', 'MVP', 'VIP', 'FTL',
-  'SSCB', 'BM', 'NATO', 'JR', 'OL', 'IS', 'AT', 'WD', 'BT', 'NM', 'TL', 'MMLC', 'FTL',
+  'USB', 'NTR', 'BSS', 'TN', 'ÇN', 'DVD', 'TV', 'PC', 'SNS', 'CG', 'OK', 'NG',
+  'BGM', 'OP', 'ED', 'SS', 'HD', 'CM', 'PR', 'AI', 'ABD', 'DSÖ', 'MVP', 'VIP',
+  'SSCB', 'BM', 'NATO', 'JR', 'OL', 'IS', 'AT', 'WD', 'BT', 'TL',
 ]);
 
 const { range } = require('./chapters.js');

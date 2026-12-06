@@ -73,8 +73,8 @@ function findEnSlangMatches(text) {
 }
 const HYBRID_HONORIFIC_RE = /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|Rus\s+Deresi|Rusça\s+Cilve)(?!\p{L})/gui;
 const BROKEN_SUFFIX_RE = /(?<!\p{L})(?:sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))/gu;
-// Yalnızca İngilizce kısaltma (TN:) kusur sayılır; Türkçe "ÇN:" notları meşrudur.
-const TN_RE = /(?<!\p{L})TN\s*:/gu;
+// Yalnızca İngilizce kısaltma (TN:) ve köşeli dipnot ([1]:–[9]:) kusur sayılır; Türkçe "ÇN:" notları meşrudur.
+const TN_RE = /(?:(?<!\p{L})TN\s*:|\[\s*[1-9]\s*\]\s*:)/gu;
 const CN_RE = /(?<!\p{L})ÇN\s*:/gu;
 const CORNER_QUOTE_RE = /[『』「」]/g;
 const CYRILLIC_RE = /\p{Script=Cyrillic}+/gu;
@@ -383,6 +383,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  TN_RE,
   runVerify,
   collapseRepeatedLetters,
   findEnResidueMatches,
