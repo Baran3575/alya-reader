@@ -1,6 +1,6 @@
 {
   "name": "alya-reader",
-  "version": "2.0.0",
+  "version": "1.0.1",
   "description": "Alya Bazen Duygularını Rusça Saklar — Cilt 4 – 12 (4.5 ve 9.5 dahil) Türkçe web okuyucu",
   "main": "server.js",
   "scripts": {

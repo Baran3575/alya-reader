@@ -1,29 +1,180 @@
 # Değişiklik Günlüğü (Changelog)
 
-Bu belge, **Alya Bazen Duygularını Rusça Saklar — Türkçe Web Okuyucu** (`Baran3575/alya-reader`) deposunda ana dala (`master`) birleştirilen tüm Pull Request’leri ters kronolojik sırayla (en güncelden en eskiye) listeler. Her kayıt yalnızca *nelerin değiştiğini* değil, değişikliğin **neden yapıldığını** (hangi hata, çeviri kusuru, OCR/ligatür bozulması, ayrıştırıcı kısıtı veya mimari ihtiyaçtan doğduğunu) ve ardışık PR’lar arasındaki neden-sonuç zincirini açıklar.
+Bu belge, **Alya Bazen Duygularını Rusça Saklar — Türkçe Web Okuyucu** (`Baran3575/alya-reader`) deposunda ana dala (`master`) birleştirilen tüm Pull Request’leri **V1.0.1** (`#39`–`#32`) ve **V1 (`V1.0.0`)** (`#31`–`#4`) sürümleri altında ters kronolojik sırayla (en güncelden en eskiye) listeler. Her kayıt yalnızca *nelerin değiştiğini* değil, değişikliğin **neden yapıldığını** (hangi hata, çeviri kusuru, OCR/ligatür bozulması, görsel hizalama kayması, ayrıştırıcı kısıtı veya mimari ihtiyaçtan doğduğunu) ve ardışık PR’lar arasındaki neden-sonuç zincirini açıklar.
 
 ---
 
 ## Hızlı Bakış
 
-| PR | Tarih | Kapsam | Temel Sebep (Kök Neden Özeti) |
+| Sürüm | PR Aralığı | Tarih Aralığı | Özet Odak |
 |---|---|---|---|
-| [#31](https://github.com/Baran3575/alya-reader/pull/31) | `2026-12-05` | Önbellek & Orijinal Mod Aynaları | Bayat Service Worker / paket / `server.js` önbelleklerinin güncel paragrafları gizlemesi, `build_bundle.js` içinde `sources` aynalarının düşmesi ve mükerrer `<cilt>.json` üretimi |
-| [#30](https://github.com/Baran3575/alya-reader/pull/30) | `2026-12-05` | Komşu Sayfa Hizalama & Durumlu Ayrıştırma | PR #28’deki durumsuz satır ayrıştırması ve tek sayfalık hizalamanın karma `\n\n`+`\n` sayfalarını çökertmesi, sarmalanmış `(…)`/`“…”` bloklarını bölmesi, komşu sayfa devamlarını tekrar eklemesi ve iç tek tırnakları bozması |
-| [#29](https://github.com/Baran3575/alya-reader/pull/29) | `2026-12-05` | Çok Satırlı `(TN:)` & Çalışma Zamanı Filtreleri | PR #28’deki tek satır filtrelerinin satır içi `(TN:)` içeren geçerli düzyazı/Kiril satırlarını, sarmalanmış kapanış parantezli düşünceleri ve `"an"` kelimesini silmesi; çok satırlı `(TN:)` kuyruklarını ise kaçırması |
-| [#28](https://github.com/Baran3575/alya-reader/pull/28) | `2026-12-05` | Paragraf Hizalama, OCR/Filigran Temizliği & Sıkı QC | Cilt 4–12’de EN–TR paragraf/diyalog kaymaları, atlanmış replikler, sızan hayran filigranları/`[n]:` dipnotları/Tesseract OCR çöpleri ve uzatılmış İngilizce argonun QC’den kaçması |
-| [#27](https://github.com/Baran3575/alya-reader/pull/27) | `2026-12-05` | Çift Dilli LLM Edebî Düzeltme & Genişletilmiş QC | Kör eşanlamlı/regex değiştirme tablolarının (`LITERARY_REWRITES`, `LEX`, `EXACT_FIXES`) 1.583 paragrafta mekanik yeniden yazım izleri (`bildiknden`, `bu bu`, `o olan`, `bir biçimde`) ve kalklar üretmesi |
-| [#26](https://github.com/Baran3575/alya-reader/pull/26) | `2026-12-04` | Bölüm Başlıkları, `cleanHeading` & `chapters.json` QC | 30 bölüm başlığında MT/imla kusurları, `titles{}` ↔ `chapters[]` uyumsuzluğu, `Dere` özel teriminin yanlış yerelleştirilmesi, `cleanHeading` ASCII `\b` / tırnak kesme hatası ve `chapters.json` QC eksikliği |
-| [#25](https://github.com/Baran3575/alya-reader/pull/25) | `2026-12-03` | Cilt 5–12 *Roshidere* Terminolojisi & Hitap Kipi | Cilt 5–12 genelinde terim tutarsızlıkları (`Öğrenci Meclisi` vb.), `-sama`+`sen` / `sen–siz` çakışmaları, İngilizce argo/kekeleme kalıntıları (`amirite`, `H-Nasıl`) ve ham bölüm etiketleri |
-| [#21](https://github.com/Baran3575/alya-reader/pull/21) | `2026-11-21` | Cilt 5–7 Sahne İllüstrasyonu Hizalaması | `fliphtml5.js` sıralı boş sayfa atamasının boş bölüm ayırıcılarda görsel tüketerek sahne illüstrasyonlarını 1–4 bölüm kaydırması ve ön `kuchie`/karakter görsellerinin gövdeye sızması |
-| [#20](https://github.com/Baran3575/alya-reader/pull/20) | `2026-11-21` | Cilt 5–7 Çeviri Kalitesi & Yapısal Sadakat | Künye sızıntıları, Cilt 7 kopuk PDF `ff`/`ffi` ligatürlerinden doğan yanlış çeviriler, metne yapışık sahne ayraçları/`{...}`/`(...)`, hitap tutarsızlıkları ve sayfa geçişi bölünmeleri |
-| [#17](https://github.com/Baran3575/alya-reader/pull/17) | `2026-11-19` | Modüler İçe Aktarma CLI & Cilt 4–12 Okuyucu | Yalnızca Cilt 4/4.5 ve kopya `scripts45/` betikleriyle sınırlı yapının; 5 farklı kaynak formatındaki 11 cildi (`4`–`12`), parça bazlı LLM çevirisini ve statik GitHub Pages dağıtımını destekleyememesi |
-| [#10](https://github.com/Baran3575/alya-reader/pull/10) | `2026-11-19` | Güvenli `{…}` Rusça Diyalog Render & Ayraç QC | Sözlü `{…}` Rusça diyalogların `innerHTML` (XSS) riski olmadan `(…)` iç monologlardan ayrı, romanize ipuçlu italik DOM olarak çizilmesi ve sızan `「…」`/Kiril/bozuk ayraçların temizlenmesi ihtiyacı |
-| [#4](https://github.com/Baran3575/alya-reader/pull/4) | `2026-11-18` | Birleşik QC CLI, Yama Doğrulama & CI Matrisi | Elle yapılan çeviri/yama düzenlemelerinde CI regresyon kapısının bulunmaması ve ASCII `\b` sınırlarının Türkçe karakterlerde (`ı`, `ş`) yanlış pozitif hata üretmesi |
+| **[V1.0.1](#v101)** | `#39` – `#32` (8 PR) | `2026-12-05` – `2026-12-06` | Kanonik külliyat birleştirme ve salt okunur QC, 11 ciltte açılış/sahne illüstrasyonlarının kurtarılması ve piksel hizalaması, `{…}` fısıltı / birleşik tırnak ve sadakat kalibrasyonu, deterministik PDF ligatür ve kutupluluk/anlam kapıları, yerel MT trigram çözücüsü onarımı ve son OCR/dipnot/doxx/kalk temizliği |
+| **[V1 (`V1.0.0`)](#v1-v100)** | `#31` – `#4` (12 PR) | `2026-11-18` – `2026-12-05` | Birleşik QC CLI ve CI matrisi, güvenli `{…}` Rusça diyalog DOM mimarisi, 11 ciltlik (`Cilt 4–12`) modüler içe aktarma ve LLM çeviri hattı, *Roshidere* terminolojisi/bölüm başlıkları, çift dilli edebî düzeltme, durumlu kaynak ayrıştırma ve önbellek/ayna altyapısı |
+
+### V1.0.1 (`#39` – `#32`)
+
+| Sürüm | PR | Tarih | Kapsam | Temel Sebep (Kök Neden Özeti) |
+|---|---|---|---|---|
+| `V1.0.1` | [#39](https://github.com/Baran3575/alya-reader/pull/39) | `2026-12-06` | Külliyat Temizliği, Kalıp Onarımları & Sıkı QC | Cilt 9.5 Tesseract OCR çöpleri/`Biz iyiyiz` sahne ayraçları/`[1]:`–`[4]:` dipnotları, `data45` NaCl fan-kredi/doxxing sayfaları, 11 ciltte İngilizce eşsesli/deyimsel kalklar ve `caps`/`verify`/`en_ads` kör noktaları |
+| `V1.0.1` | [#38](https://github.com/Baran3575/alya-reader/pull/38) | `2026-12-06` | MT Trigram Çözücü, `{…}` Parantezleri & Asenkron `/api/mt` | `mt/translate.js` içinde ters `(l1, l2, w)` trigram bağlam sırası, ilk kelime unigram cezası ve kelime kekelemesi; `mt/tokenize.js`/`model.json` `{…}` kirliliği; `mt/eval.js` holdout sızıntısı ve senkron `/api/mt` yüklemesi |
+| `V1.0.1` | [#37](https://github.com/Baran3575/alya-reader/pull/37) | `2026-12-06` | PDF `f`-Ligatürleri, Anlamsal/Kutupluluk Kapıları & Edebî Onarım | `data7`–`data10` `source.json` içinde kalan 54 kopuk PDF `f`-ligatür sayfası, alaycı `hell` retlerinde (`Like hell`, `No way in hell`), `quote unquote`, `barely ... when` ve `much less` kalıplarında anlam/kutupluluk tersinmeleri |
+| `V1.0.1` | [#36](https://github.com/Baran3575/alya-reader/pull/36) | `2026-12-05` | `{…}` Fısıltı/Birleşik Tırnak Onarımı & Kalibre Sadakat Kapıları | `googleBatchTranslate` çok cümleli paragraf budaması, sessiz `.filter(Boolean)` boş yuva silinmesi, düşen/parantezsiz `{…}` Rusça fısıltılar, bozuk `““…””` birleşik tırnaklar ve `fidelity.js` kısa satır/oran kör noktaları |
+| `V1.0.1` | [#35](https://github.com/Baran3575/alya-reader/pull/35) | `2026-12-05` | Cilt 4–12 Açılış/Sahne Görselleri Denetimi & Piksel Korelasyonu | Cilt 5’te yanlışlıkla Cilt 3 kapak/kuchi-e görsellerinin bulunması, Cilt 7 Masha iç kapağının silinmesi, Cilt 8–10 açılış/sahne kaymaları, `data11/scan_map.json` metin taraması sapması ve Cilt 4.5 metin taramalarının `Çeviri` moduna sızması |
+| `V1.0.1` | [#34](https://github.com/Baran3575/alya-reader/pull/34) | `2026-12-05` | Cilt 4 & 4.5 Sığ Klon (`fetch-depth: 1`) & Yerel Görsel Kurtarma | `build_bundle.js` içinde `git log` geçmişine bağımlılık yüzünden `deploy-pages.yml` sığ klonlarında ve `server.js` üzerinde Cilt 4/4.5 görsellerinin `0` üretilmesi ve `build_site.js` içindeki `k !== '4' && k !== '4.5'` doğrulama kör noktası |
+| `V1.0.1` | [#33](https://github.com/Baran3575/alya-reader/pull/33) | `2026-12-05` | Tek Kanonik Külliyat, `data/quality/` Emekliliği & Salt Okunur QC | Gölge `data/quality/v*.json` katmanının kanonik `paragraphs_final.json` düzenlemelerini ezmesi (split-brain), `pretest` kancasının `npm test` sırasında dosya değiştirmesi, `public/books/` bağımlılığı ve 41 eski tırnak istisnası |
+| `V1.0.1` | [#32](https://github.com/Baran3575/alya-reader/pull/32) | `2026-12-05` | Kök Neden Odaklı Türkçe `CHANGELOG.md` Kurulumu | Başlangıç sürümünü oluşturan ilk 12 birleştirilmiş PR’ın (`#4`–`#31`) kök nedenlerini ve birbirleriyle olan neden-sonuç zincirini tek belgede izlenebilir kılma ihtiyacı |
+
+### V1 (`V1.0.0`) (`#31` – `#4`)
+
+| Sürüm | PR | Tarih | Kapsam | Temel Sebep (Kök Neden Özeti) |
+|---|---|---|---|---|
+| `V1 (V1.0.0)` | [#31](https://github.com/Baran3575/alya-reader/pull/31) | `2026-12-05` | Önbellek & Orijinal Mod Aynaları | Bayat Service Worker / paket / `server.js` önbelleklerinin güncel paragrafları gizlemesi, `build_bundle.js` içinde `sources` aynalarının düşmesi ve mükerrer `<cilt>.json` üretimi |
+| `V1 (V1.0.0)` | [#30](https://github.com/Baran3575/alya-reader/pull/30) | `2026-12-05` | Komşu Sayfa Hizalama & Durumlu Ayrıştırma | PR #28’deki durumsuz satır ayrıştırması ve tek sayfalık hizalamanın karma `\n\n`+`\n` sayfalarını çökertmesi, sarmalanmış `(…)`/`“…”` bloklarını bölmesi, komşu sayfa devamlarını tekrar eklemesi ve iç tek tırnakları bozması |
+| `V1 (V1.0.0)` | [#29](https://github.com/Baran3575/alya-reader/pull/29) | `2026-12-05` | Çok Satırlı `(TN:)` & Çalışma Zamanı Filtreleri | PR #28’deki tek satır filtrelerinin satır içi `(TN:)` içeren geçerli düzyazı/Kiril satırlarını, sarmalanmış kapanış parantezli düşünceleri ve `"an"` kelimesini silmesi; çok satırlı `(TN:)` kuyruklarını ise kaçırması |
+| `V1 (V1.0.0)` | [#28](https://github.com/Baran3575/alya-reader/pull/28) | `2026-12-05` | Paragraf Hizalama, OCR/Filigran Temizliği & Sıkı QC | Cilt 4–12’de EN–TR paragraf/diyalog kaymaları, atlanmış replikler, sızan hayran filigranları/`[n]:` dipnotları/Tesseract OCR çöpleri ve uzatılmış İngilizce argonun QC’den kaçması |
+| `V1 (V1.0.0)` | [#27](https://github.com/Baran3575/alya-reader/pull/27) | `2026-12-05` | Çift Dilli LLM Edebî Düzeltme & Genişletilmiş QC | Kör eşanlamlı/regex değiştirme tablolarının (`LITERARY_REWRITES`, `LEX`, `EXACT_FIXES`) 1.583 paragrafta mekanik yeniden yazım izleri (`bildiknden`, `bu bu`, `o olan`, `bir biçimde`) ve kalklar üretmesi |
+| `V1 (V1.0.0)` | [#26](https://github.com/Baran3575/alya-reader/pull/26) | `2026-12-04` | Bölüm Başlıkları, `cleanHeading` & `chapters.json` QC | 30 bölüm başlığında MT/imla kusurları, `titles{}` ↔ `chapters[]` uyumsuzluğu, `Dere` özel teriminin yanlış yerelleştirilmesi, `cleanHeading` ASCII `\b` / tırnak kesme hatası ve `chapters.json` QC eksikliği |
+| `V1 (V1.0.0)` | [#25](https://github.com/Baran3575/alya-reader/pull/25) | `2026-12-03` | Cilt 5–12 *Roshidere* Terminolojisi & Hitap Kipi | Cilt 5–12 genelinde terim tutarsızlıkları (`Öğrenci Meclisi` vb.), `-sama`+`sen` / `sen–siz` çakışmaları, İngilizce argo/kekeleme kalıntıları (`amirite`, `H-Nasıl`) ve ham bölüm etiketleri |
+| `V1 (V1.0.0)` | [#21](https://github.com/Baran3575/alya-reader/pull/21) | `2026-11-21` | Cilt 5–7 Sahne İllüstrasyonu Hizalaması | `fliphtml5.js` sıralı boş sayfa atamasının boş bölüm ayırıcılarda görsel tüketerek sahne illüstrasyonlarını 1–4 bölüm kaydırması ve ön `kuchie`/karakter görsellerinin gövdeye sızması |
+| `V1 (V1.0.0)` | [#20](https://github.com/Baran3575/alya-reader/pull/20) | `2026-11-21` | Cilt 5–7 Çeviri Kalitesi & Yapısal Sadakat | Künye sızıntıları, Cilt 7 kopuk PDF `ff`/`ffi` ligatürlerinden doğan yanlış çeviriler, metne yapışık sahne ayraçları/`{...}`/`(...)`, hitap tutarsızlıkları ve sayfa geçişi bölünmeleri |
+| `V1 (V1.0.0)` | [#17](https://github.com/Baran3575/alya-reader/pull/17) | `2026-11-19` | Modüler İçe Aktarma CLI & Cilt 4–12 Okuyucu | Yalnızca Cilt 4/4.5 ve kopya `scripts45/` betikleriyle sınırlı yapının; 5 farklı kaynak formatındaki 11 cildi (`4`–`12`), parça bazlı LLM çevirisini ve statik GitHub Pages dağıtımını destekleyememesi |
+| `V1 (V1.0.0)` | [#10](https://github.com/Baran3575/alya-reader/pull/10) | `2026-11-19` | Güvenli `{…}` Rusça Diyalog Render & Ayraç QC | Sözlü `{…}` Rusça diyalogların `innerHTML` (XSS) riski olmadan `(…)` iç monologlardan ayrı, romanize ipuçlu italik DOM olarak çizilmesi ve sızan `「…」`/Kiril/bozuk ayraçların temizlenmesi ihtiyacı |
+| `V1 (V1.0.0)` | [#4](https://github.com/Baran3575/alya-reader/pull/4) | `2026-11-18` | Birleşik QC CLI, Yama Doğrulama & CI Matrisi | Elle yapılan çeviri/yama düzenlemelerinde CI regresyon kapısının bulunmaması ve ASCII `\b` sınırlarının Türkçe karakterlerde (`ı`, `ş`) yanlış pozitif hata üretmesi |
 
 ---
 
-## 2026-12-05
+## V1.0.1
+
+> **Sürüm Kapsamı:** `PR #32` – `PR #39` (8 birleştirilmiş PR · `2026-12-05` – `2026-12-06`)  
+> **V1 (`V1.0.0`)** yayınının ardından kanonik külliyatı tek kaynakta birleştiren, `npm test` akışını tamamen salt okunur hale getiren, 11 cildin tamamında açılış/sahne illüstrasyonlarını kurtarıp PDF piksel korelasyonuyla hizalayan, `{…}` Rusça fısıltıları ve birleşik tırnakları onaran, deterministik ligatür ve anlamsal/kutupluluk kapılarını devreye alan, yerel MT trigram çözücüsünü düzelten ve son OCR/dipnot/doxxing/kalk kirlenmelerini temizleyen bakım ve kalite sertleştirme sürümüdür.
+
+### [PR #39](https://github.com/Baran3575/alya-reader/pull/39) — *fix(corpus,qc): külliyat kirlenmesini temizle, kalıp hatalarını onar ve QC kapılarını sıkılaştır*
+- **Sürüm:** `V1.0.1` · **Birleştirilme Tarihi:** `2026-12-06` · **Birleştirme Commit’i:** `393c10c`
+
+#### Neden Yapıldı? (Sebep / Kök Neden)
+11 cildin (`4`, `4.5`, `5`–`12`, `9.5` dahil) uçtan uca denetiminde önceki içe aktarma ve çeviri katmanlarından sızan üç külliyat ve kalite kapısı açığı saptandı:
+1. **Cilt 9.5 Tesseract OCR gürültüsü, bozuk sahne ayraçları ve `[1]:`–`[4]:` dipnot sızıntıları:** İngilizce Tesseract OCR (`-l eng --psm 6`) çıktılarından kalan satır içi çizim/kenarlık gürültüleri (`MMLC SSSS~`, `HEMERE TIS SSSSS`), bozuk OCR satırları yüzünden `Biz iyiyiz` olarak yanlış çevrilmiş sahne ayraçları, rakam-harf karışmaları (`S0`, `0!`, `?2`, `£`, `|`), bozuk Rusça fısıltı ayraçları ve `[1]:`–`[4]:` çevirmen dipnot işaretleri (`Rentsuku4`, `wariza pose!`, `Shimesaba!`, `incident (4)`) `data95/source.json` ile `data95/paragraphs_final.json` içinde kalmıştı.
+2. **`data45/source.json` NaCl fan-kredi / doxxing sayfaları ve eksik kaynak reklam kapısı:** Cilt 6, 7, 8, 9 ve 10’daki fan-kredi sayfaları temizlenmişken `data45/source.json` `s.7` ve `s.347` üzerinde NaCl fan-çeviri/doxxing kredi metinleri duruyordu; ayrıca `scripts/qc/en_ads.js` içinde `doxx` tespiti bulunmuyor ve `scripts/qc/cli.js` üzerinde kaynak metin fan-kredi/reklam sızıntılarını sıfır toleransla engelleyen bir kapı çalışmıyordu.
+3. **11 ciltte İngilizce eşsesli/deyimsel kalıp çevirileri (calque) ve QC kör noktaları:** Külliyat genelinde bağlamdan kopuk kelime kelime çeviriler (*soft serve* → `yumuşak servis`, *wind ensemble* → `rüzgâr topluluğu` / `rüzgâr grubu`, *hit the nail on the head* → `çiviyi tam kafasına vurmak`, `Film çekmek`, `Bahşiş için teşekkürler`, `Japon savaş hayranı`, `cop`, tek kelimelik *Right.* → `Sağ.` vb.) yer alıyordu. Bunun yanında `caps.js` içindeki `ACR` beyaz listesi (`'MMLC'`, `'NM'`, `'ASK'`, `'FTL'`) OCR büyük harf çöplerini maskeliyor, `naturalize.js` (`notes()`) ile `verify.js` (`TN_RE`) yalnızca `(TN: ...)` biçimini yakalayıp `[1]:`–`[9]:` dipnotlarını kaçırıyordu. PR #33 ile gölge `data/quality/` katmanı kaldırıldığından tüm düzeltmelerin doğrudan kanonik külliyata ve `scripts/tn_notes.json` dosyasına işlenmesi gerekiyordu.
+
+#### Neler Değişti? (Özet)
+- **Cilt 9.5 OCR/dipnot temizliği ve 12 nesnel `ÇN:` notu (`data95/source.json`, `data95/paragraphs_final.json`, `scripts/tn_notes.json`):** OCR sembol/kenarlık gürültüleri (`MMLC SSSS~`, `HEMERE TIS SSSSS` vb.), rakam-harf karışmaları ve bozuk fısıltı ayraçları temizlendi; `Biz iyiyiz` sahne ayraçları `⋆⋅☆⋅⋆` ile onarıldı; sızan `[1]:`–`[4]:` dipnotları ayıklanarak Japonca kelime oyunlarını ve kültürel göndermeleri açıklayan 12 nesnel `ÇN:` notu (`s.13, 25, 27, 35, 38, 77, 89, 96, 105, 132, 134, 151`) `scripts/tn_notes.json` üzerinden eklendi.
+- **6 fan-kredi cildinde tam boş künye garantisi (`data45/source.json`):** `s.7` ve `s.347` üzerindeki NaCl fan-kredi/doxxing metinleri temizlenerek fan-kredi barındıran 6 cildin tamamında (`4.5, 6, 7, 8, 9, 10`) künye sayfalarının hem `Çeviri` hem `Orijinal` görünümde boş dönmesi sağlandı.
+- **11 ciltte eşsesli ve deyimsel kalıp onarımları (`data*/paragraphs_final.json`):** Sayfa ve paragraf hizalaması korunarak birebir İngilizce kalklar doğal edebî Türkçeye dönüştürüldü (`yumuşak servis` → `külah dondurma`, `rüzgâr topluluğu` → `üflemeli çalgılar topluluğu`, `çiviyi tam kafasına vurmak` → `tam üstüne basmak`, `Film çekmek` → `Hadi canım`, `Bahşiş için teşekkürler` → `Tüyo için sağ ol`, `Kedi Cafe` → `Kedi Kafe`, `Sağ.` → `Pekâlâ.` / `Doğru.` / `Tamam.` vb.; `Dere`, `Tsundere`, `Otaku`, `Senpai`, `Sensei`, `Onii-chan`, `Animate` özel terimleri ve `{…}` fısıltıları korundu).
+- **Sıkılaştırılmış QC kapıları ve paket güncellemesi (`caps.js`, `naturalize.js`, `verify.js`, `en_ads.js`, `cli.js`, `public/bundle.js`, `public/sw.js`):** `caps.js` `ACR` listesinden `'MMLC'`, `'NM'`, `'ASK'` ve `'FTL'` çıkarıldı; `naturalize.notes()` ile `verify.TN_RE` `[1]:`–`[9]:` dipnotlarını yakalayacak şekilde genişletildi; `en_ads.js` içine `doxx` deseni ve `scanSourceAds()` eklenerek `cli.js` sıfır tolerans kapılarına bağlandı; `docs/quality-review.md`, `data/qc_baseline.json` ve statik okuyucu paketleri yenilendi.
+
+---
+
+### [PR #38](https://github.com/Baran3575/alya-reader/pull/38) — *Fix MT trigram decoder, whisper braces, holdout isolation, and async /api/mt preload*
+- **Sürüm:** `V1.0.1` · **Birleştirilme Tarihi:** `2026-12-06` · **Birleştirme Commit’i:** `8a66a58`
+
+#### Neden Yapıldı? (Sebep / Kök Neden)
+Yerel ifade tabanlı makine çevirisi modülünde (`mt/`) ve `/api/mt` sunucu uç noktasında çeviri kalitesini, `{…}` Rusça fısıltı bütünlüğünü ve değerlendirme doğruluğunu bozan dört teknik hata bulunuyordu:
+1. **Ters trigram bağlam sırası, ilk kelime cezası ve kekeleme tekrarı (`mt/translate.js`):** Hüzme arama (beam search) çözücüsü trigram dil modeli sorgusunda önceki iki kelimeyi kronolojik `(l2, l1, w)` (`w_{i-2}, w_{i-1}, w_i`) yerine ters `(l1, l2, w)` sırasıyla iletiyor; ilk kelimeyi (`l1 = '<s>'`, `l2 = ''`) doğrudan unigram olasılığıyla puanlamak yerine `-0.6` trigram geri çekilme (backoff) cezasına sokuyor ve sık geçen işlev kelimelerinin yan yana veya cümle içinde tekrarlanmasını bastıracak bir ceza mekanizması içermiyordu.
+2. **`{…}` Rusça fısıltı süslü parantezlerinin kelimelere yapışması (`mt/tokenize.js`, `mt/model.json`):** `PUNCT` kümesinde `{` ve `}` karakterleri yer almadığından `tokenize()` süslü parantezleri ayırmıyor, `mt/model.json` içindeki unigram/trigram ve ifade tablolarına parantezli dizgeler karışıyor ve bilinmeyen Rusça/Kiril fısıltı kelimeleri (`{Spasibo}`, `{Спасибо, милая}` vb.) çözümlenirken yetim `{` veya `}` parantezleri kalabiliyordu.
+3. **Holdout değerlendirme sızıntısı (`mt/eval.js`, `mt/translate.js`):** `loadModel()` aktif dosya yolunu izlemediği için `ALYA_MT_MODEL` ortam değişkeni `mt/model.holdout.json` olarak değiştirildiğinde önbellekteki tam modeli kullanmaya devam edebiliyor ve holdout değerlendirmesini sızdırıyordu.
+4. **Senkron `/api/mt` model yüklemesi (`server.js`):** Büyük `mt/model.json` dosyası sunucu açılışında asenkron ısıtılmak yerine `/api/mt` isteği sırasında senkron okunuyor ve model dosyası eksik olduğunda temiz bir HTTP `500` JSON yanıtı döndürme koruması bulunmuyordu.
+
+#### Neler Değişti? (Özet)
+- **Kronolojik trigram puanlama ve tekrar cezaları (`mt/translate.js`):** Hüzme başlangıç durumu `mt/train.js` ile uyumlu `{ pos: 0, out: [], score: 0, l1: '<s>', l2: '' }` olarak düzeltildi; ilk kelime geri çekilme cezası olmadan doğrudan `Math.log10(lm.uni[w])` ile puanlandı, trigram sorgusu kronolojik `(l2, l1, w)` sırasına çevrildi ve bitişik kekeleme (`w === l1`) ile cümle içi önceki geçiş (`b.out`) cezaları eklendi.
+- **İzole `{` / `}` ayrıştırması ve yeniden eğitilmiş `mt/model.json` (`mt/tokenize.js`, `mt/translate.js`, `mt/model.json`):** `{` ve `}` ayraçları `PUNCT` içine eklenip `mt/model.json` yeniden eğitilerek modeldeki süslü parantez kirliliği tamamen sıfırlandı; dengeli `{…}` Rusça fısıltılarını ve bilinmeyen parantez içi kelimeleri yetim parantez bırakmadan koruyan `keepBalancedBraces` mantığı eklendi.
+- **Yol duyarlı `ALYA_MT_MODEL` izolasyonu, asenkron `warmModel()` ve test paketi (`mt/eval.js`, `server.js`, `test/mt-decoder.test.js`, `package.json`):** `ALYA_MT_MODEL` değiştiğinde modeli yeniden yükleyen yol izlemesiyle `mt/eval.js` holdout izolasyonu sağlandı; paylaşımlı uçuş içi söz (`WARM_PROMISE`) kullanan asenkron `warmModel()` ile `server.js` açılışında ön yükleme ve eksik modelde HTTP `500` JSON yanıtı eklendi; `test/mt-decoder.test.js` yazılıp `npm test` ve `npm run test:suite` kapsamına alındı.
+
+---
+
+### [PR #37](https://github.com/Baran3575/alya-reader/pull/37) — *Enforce deterministic semantic gates with curated corpus repairs*
+- **Sürüm:** `V1.0.1` · **Birleştirilme Tarihi:** `2026-12-06` · **Birleştirme Commit’i:** `429a40b`
+
+#### Neden Yapıldı? (Sebep / Kök Neden)
+Cilt 4–12 kaynak ve çeviri metinlerinin anlamsal doğrulamasında üç sistematik hata kaynağı tespit edildi:
+1. **Cilt 7–10 `source.json` dosyalarında kalan 54 kopuk PDF `f`-ligatür sayfası:** PR #20 yalnızca Cilt 7’deki 8 `ff`/`ffi` ligatür sayfasını düzeltmişti; ancak `data7`–`data10` kaynak metinlerinde düşmüş `f` ve bölünmüş kök ligatürleri (`Take of .` → `Take off.`, `falling of` → `falling off`, `*Snif *` → `*Sniff*`, `Pf t!?` → `Pfft!?`, `stuf .` → `stuff.` vb.) barındıran 54 sayfa daha vardı ve `fliphtml5.js` içe aktarma sırasında ligatür onarımını otomatik uygulamıyordu.
+2. **Alaycı ret kalıplarında kutupluluk tersinmesi ve birebir kalklar:** İngilizcedeki alaycı ret ifadeleri (`Like hell`, `No way in hell`, `my ass`, tek başına `As if`), `quote unquote` (`sözüm ona`), `barely ... when` ve `much less` yapıları bazı paragraflarda olumlu yargıya dönüşerek veya kelime kelime (`Cehennem gibi`, `Cehennemde olamaz`, `alıntı`, sızan `*nif*`) çevrilerek cümlenin anlamını tersine çevirmişti; üstelik `scripts/qc/argo.js` içindeki `TR_STRONG` listesi `'cehennem'` kelimesini geçerli sertlik karşılığı saydığı için bu hatalı kalkları yakalayamıyordu.
+3. **Deterministik anlamsal QC kapısı ve LLM istem kurallarının eksikliği:** `scripts/qc/audit_meaning.js` 11 cildin tamamını salt okunur denetleyen bir CI kapısı olarak bağlı değildi ve `scripts/translate_llm.js` istemlerinde gizli özne (pro-drop) netliği, `-an/-en` sıfat-fiil bağlanması, `the former / the latter` çözümü ve iki karakterli paragraflarda `kendi` dönüşlülük zamiri için açık kurallar yer almıyordu.
+
+#### Neler Değişti? (Özet)
+- **54 sayfalık PDF `f`-ligatür onarımı ve FlipHTML5 entegrasyonu (`scripts/fix_en_ocr.js`, `scripts/ingest/adapters/fliphtml5.js`, `data7`–`data10` `source.json`):** Geçerli tek `f` kelimelerine (`of`, `if`, `brief`, `relief`, `of ...`) ve salt okunur `data` / `data45` dosyalarına dokunulmadan `data7` (6), `data8` (19), `data9` (12) ve `data10` (17) içindeki 54 kopuk ligatür sayfası onarıldı; `fixLigatures` doğrudan `cleanFlipPageText` içine bağlandı.
+- **Salt okunur ligatür ve anlamsal/kutupluluk QC kapıları (`en_quality.js`, `audit_meaning.js`, `argo.js`, `cli.js`, `package.json`):** `en_quality.js` içine salt okunur kopuk ligatür tespiti (`hasBrokenLigature`, `findSourceLigatureViolations`) eklenerek `cli.js --strict` kapısına bağlandı; `audit_meaning.js --check` 11 ciltlik salt okunur anlamsal/kutupluluk kapısına dönüştürülüp (`Like hell`, `No way in hell`, `quote unquote`, `barely ... when`, `much less`, `*nif*`) `npm test` ve `cli.js` içine entegre edildi; `argo.js` içinden `'cehennem'` çıkarılarak alaycı `hell` retlerindeki birebir `cehennem` kalkları reddedildi.
+- **Güçlendirilmiş LLM istemleri ve 59 seçilmiş edebî onarım (`scripts/translate_llm.js`, `data5`–`data12` `paragraphs_final.json`):** `buildLlmMessages` ve `buildLlmEditMessages` istemlerine kutupluluk, `sözüm ona`, özne netliği ve `kendi` dönüşlülük kuralları eklendi; Cilt 5–12 genelinde 59 paragraf kaynak doğrulamalı edebî Türkçeyle (`quality.js` ceza puanı `0`) yeniden yazılıp `data/qc_baseline.json` ve statik paketler yenilendi.
+
+---
+
+### [PR #36](https://github.com/Baran3575/alya-reader/pull/36) — *fix: targeted corpus repair and calibrated fidelity gates*
+- **Sürüm:** `V1.0.1` · **Birleştirilme Tarihi:** `2026-12-05` · **Birleştirme Commit’i:** `e5a9e82`
+
+#### Neden Yapıldı? (Sebep / Kök Neden)
+Cilt 4–12 külliyatında ve çeviri/sadakat boru hattında diyalog ile `{…}` Rusça fısıltı bütünlüğünü etkileyen üç kök neden belirlendi:
+1. **Çok cümleli paragraf budanması ve sessiz boş yuva silinmesi (`scripts/translate_llm.js`):** `googleBatchTranslate` çok cümleli paragraflarda dönen cümle dizisinin yalnızca ilk elemanını (`d[0]`) birleştirip sonraki cümleleri düşürebiliyor (`data6 s.102`, `s.104`); `translateVolume` içindeki `.filter(Boolean)` adımı ise boş dönen çeviri yuvalarını hata fırlatmak yerine sessizce silerek sayfa içi paragraf hizasını kaydırabiliyordu.
+2. **Düşen/parantezsiz `{…}` Rusça fısıltılar ve bozuk birleşik (unison) tırnaklar:** `naturalize.js` içindeki `notes()` temizliği ile `fix_delim_junk.js` gürültü kontrolü `{…}` Rusça fısıltılarını korumasız işleyebiliyor; külliyatta bazı Rusça fısıltılar düşmüş veya süslü parantezsiz kalmış (`data95 s.76` `{Sapık.}`, `data8 s.212` `{Senin sayende, Alya.}`, `data8 s.102` `{Seni seviyorum.}`, `data45 s.279` `{onlara dokunabilirsin}`) ve birden çok karakterin aynı anda konuştuğu `““…””` / `"""..."""` birleşik (unison) tırnaklar `balanceCurlyQuotes` içinde yanlış eşleşerek bölünmüş tırnak kusurları üretmişti.
+3. **Sadakat (`scripts/qc/fidelity.js`) ölçümündeki kör noktalar ve Türkçe oran sapmaları:** `cleanLines` 4 kelimeden kısa diyalog ve `{…}` fısıltı satırlarını atladığı için eksik kısa replikleri gizleyebiliyor ve `ratio === 0` durumu falsy kontrolünden kaçabiliyordu; öte yandan yazıyla yazılmış Türkçe sayılar (`0..9999`, `yarım saat`) ve 24 saatlik saat gösterimleri (`4:30 p.m.` → `16.30`) ile Türkçe sondan eklemeli kelime oranları yanlış pozitif uyarı üretebiliyordu.
+
+#### Neler Değişti? (Özet)
+- **Çeviri ve son işleme hattı korumaları (`translate_llm.js`, `merge.js`, `naturalize.js`, `fix_delim_junk.js`, `fix_para_split.js`, `fix_style.js`):** `googleBatchTranslate` tüm çevrilmiş cümle parçalarını birleştirecek şekilde düzeltildi; sessiz `.filter(Boolean)` yerine tek yeniden denemeli ve sayfa/paragraf indeksini açıkça raporlayan `resolveEmptyTranslationSlots` eklendi; `merge.js` içine ayrı konuşmacı turlarını bozmadan birleşik tırnakları tekilleştiren `collapseUnisonQuotes` eklendi ve `naturalize.js` / `fix_delim_junk.js` içinde `{…}` Rusça fısıltıları yer tutucularla korundu.
+- **Hedefli külliyat onarımları (`data*/paragraphs_final.json`, `data/handfix_delim.json`, `bilingual.json`):** PR #35 görsel sayfa hizalamaları korunarak düşen/parantezsiz Rusça fısıltılar (`data95 s.76`, `data8 s.102` ve `s.212`, `data45 s.279`), Cilt 4–12 genelindeki birleşik/bölünmüş tırnaklar, `data6 s.102/104` kesik cümle sonları ve eksik konuşmacı özneleri (`Yuki`) onarıldı; `bilingual.json` dosyaları ve statik okuyucu paketleri yenilendi.
+- **Kalibre edilmiş sıfır toleranslı sadakat kapıları (`scripts/qc/fidelity.js`, `test/fidelity.test.js`):** `<4` kelimelik diyalog ve `{…}` satırları korunarak `enDlg > trDlg`, `enRu > trRu` ve `ratio === 0` durumları sıfır toleranslı hata haline getirildi; Türkçe sayı/saat eşleştiricisi (`hasTurkishNumberMatch`) ve sondan eklemeli kelime oranı bantları kalibre edilerek 11 ciltte `100.0` sadakat ortalaması doğrulandı.
+
+---
+
+### [PR #35](https://github.com/Baran3575/alya-reader/pull/35) — *fix(illustrations): tüm ciltlerde (Cilt 4–12) eksik/kayan başlangıç ve sahne görsellerini düzelt*
+- **Sürüm:** `V1.0.1` · **Birleştirilme Tarihi:** `2026-12-05` · **Birleştirme Commit’i:** `cf6e64e`
+
+#### Neden Yapıldı? (Sebep / Kök Neden)
+PR #34 ile Cilt 4 ve Cilt 4.5’in sığ klon görsel akışı kurtarıldıktan sonra tüm 11 cildin (`Cilt 4–12`) uçtan uca görsel ve PDF tarama karşılaştırmasında ilk içe aktarma (`3f8fee0`) ve kısmi PR #21 hizalamasından (`c95cef6`) kalan üç grup görsel hatası saptandı:
+1. **Yanlış cilt açılış görselleri (Cilt 5) ve silinen renkli iç kapak (Cilt 7):** `public/pages5/001..004.webp` dosyalarına gerçek Cilt 5 çizimleri yerine yanlışlıkla **Cilt 3’ün kapağı ve kuchi-e görselleri** (`coverCorr = 0.258`) yazılmış; Cilt 7’de ise `align_illustrations.js` içindeki gevşek `cover_dups >= 0.56` eşiği Masha’nın Rusça renkli iç kapak görselini (`002.webp`) kapak tekrarı sanarak silmişti.
+2. **Kayan/kayıp açılış ve bölüm içi sahne görselleri (Cilt 8, 9, 10, 11):** Cilt 8’de düz metin sayfası (`003.webp`) açılışa girip Chibi Nonoa içindekiler görseli 1. Bölüm içine (`017.webp`) kaymış ve 2 görsel yuvası eksik kalmıştı; Cilt 9’da 1. Bölüm sahne çizimi açılışa (`008.webp`) çekilip gövde görselleri birer bölüm kaymıştı; Cilt 10’da renkli kuchi-e `128.webp` gövdede asılı kalırken `s.131–249` arasındaki ikinci yarı sahne görselleri tamamen düşmüştü; Cilt 11’de ise `data11/scan_map.json` illüstrasyon sayfalarında gerçek çizim yerine bir önceki metin taramasını gösteriyordu.
+3. **Cilt 4.5 metin taramaları, `data/sources.json` `404` yolları ve `#homeBtn` hedefi:** Cilt 4.5 çekirdeğindeki 3 kısa İngilizce metin taraması (`083, 155, 298`) `Çeviri` modunda `art: true` olarak gösteriliyor, `data/sources.json` `/pages/001.webp` ile `/pages45/001.webp` (`404`) yollarına işaret ediyor ve `#homeBtn` başlangıç görsellerini (`goChapter(0)`) atlayıp 1. Bölüm’e gidiyordu.
+
+#### Neler Değişti? (Özet)
+- **Cilt 5, 7, 8, 9, 10 ve 11 görsellerinin kurtarılması ve hizalanması (`public/pages*`, `data*`, `scripts/tn_notes.json`):** Cilt 5’teki yanlış Cilt 3 görselleri gerçek Cilt 5 kapağı, Rusça iç kapak, renkli kuchi-e’ler ve Chibi TOC (`001..006.webp`, `coverCorr = 0.967`) ile değiştirilip gövde ve `tn_notes.json` anahtarları `+2` hizalandı; Cilt 7’de Masha’nın Rusça iç kapağı (`002.webp`) geri yüklendi; Cilt 8, 9 ve 10’daki tüm açılış ve bölüm içi sahne görselleri PDF taramalarıyla birebir hizalandı ve `data11/scan_map.json` gerçek PDF çizim sayfalarına güncellendi.
+- **Cilt 4 / 4.5 tarama ayrımı ve arayüz düzeltmeleri (`scripts/lib/art_seed.js`, `public/app.js`, `data/sources.json`):** `SEED_TEXT_ONLY_SCAN_PAGES` ile Cilt 4.5 `083, 155, 298` taramaları `Orijinal` modda korunurken `Çeviri` modundan çıkarıldı; `#homeBtn` `goChapter(0)` ve `data/sources.json` yerel tarama bağlantıları `004.webp` olarak düzeltildi.
+- **Ön/gövde görsel alt sınırları ve PDF piksel korelasyonu kapıları (`scripts/align_illustrations.js`, `scripts/qc/cli.js`, `test/*`):** `cover_dups` eşiği `>= 0.85` olarak sıkılaştırıldı; 11 cildin tamamı için `MIN_VOLUME_FRONT_ILLUSTRATIONS` ve `MIN_VOLUME_BODY_ILLUSTRATIONS` kapıları ile PDF taramalı 7 ciltte kapak (`coverCorr >= 0.80`) ve 76 gövde sahne görseli (`winBestCorr >= 0.92`) piksel korelasyonu testleri eklendi.
+
+---
+
+### [PR #34](https://github.com/Baran3575/alya-reader/pull/34) — *fix(illustrations): tüm ciltlerde (Cilt 4–12) eksik/kayan başlangıç ve sahne görsellerini düzelt*
+- **Sürüm:** `V1.0.1` · **Birleştirilme Tarihi:** `2026-12-05` · **Birleştirme Commit’i:** `b65e4c8`
+
+#### Neden Yapıldı? (Sebep / Kök Neden)
+PR #31’de Service Worker önbellek sürümünün yenilenmesi ve PR #33’te `pretest` paket üretiminin kaldırılmasının ardından Cilt 4 ve Cilt 4.5 illüstrasyonlarının canlı GitHub Pages dağıtımında ve temiz klonlardaki yerel sunucuda `404` döndüğü belirlendi:
+1. **Sığ GitHub Actions klonlarında (`fetch-depth: 1`) `git log` bağımlılığı:** PR #21 birleştirmesi sırasında `scripts/build_bundle.js` içinde takipli `art_seed_v4_45.json.gz` çekirdeği devre dışı kalıp yalnızca `git log -- public/bundle-art.js` geçmiş taramasına güvenilmişti. `.github/workflows/deploy-pages.yml` varsayılan sığ klon (`fetch-depth: 1`) kullandığı için CI derlemesinde Cilt 4 ve 4.5 görselleri `0` üretiliyor; `public/books/` üretilmemiş taze klonlarda `node server.js` de bu görselleri sunamıyordu.
+2. **`scripts/build_site.js` doğrulama kör noktası:** Statik site derleyicisi `dist/pages/*.webp` ve `dist/pages45/*.webp` dosyalarını somut olarak diske yazmıyor ve görsel doğrulama döngüsünde `k !== '4' && k !== '4.5'` istisnasıyla Cilt 4 ve 4.5’i tamamen atladığı için eksik görselli derlemeleri başarılı kabul ediyordu.
+
+#### Neler Değişti? (Özet)
+- **Kanonik görsel çekirdeği (`scripts/lib/art_seed.js`, `scripts/build_bundle.js`, `server.js`):** Takipli `art_seed_v4_45.json.gz` arşivini yükleyen `scripts/lib/art_seed.js` oluşturularak `git log` geçmişine olan bağımlılık kaldırıldı; hem `fetch-depth: 1` sığ CI klonlarında hem de yerel `server.js` sunucusunda Cilt 4 ve 4.5 illüstrasyonlarının doğrudan sunulması sağlandı.
+- **Somut statik WebP üretimi ve kör noktasız doğrulama (`scripts/build_site.js`, `scripts/qc/cli.js`, `.github/workflows/deploy-pages.yml`):** `dist/books/art-4.json` ve `art-4.5.json` yanında `dist/pages/*.webp` ve `dist/pages45/*.webp` dosyaları üretildi; `build_site.js` içindeki `k !== '4' && k !== '4.5'` muafiyeti kaldırıldı ve `qc/cli.js` ile `deploy-pages.yml` içine RIFF/WEBP görsel bütünlüğü kapıları ve `--depth=1` sığ klon testleri eklendi.
+
+---
+
+### [PR #33](https://github.com/Baran3575/alya-reader/pull/33) — *Unify canonical corpus, retire data/quality overrides, and make QC gates read-only*
+- **Sürüm:** `V1.0.1` · **Birleştirilme Tarihi:** `2026-12-05` · **Birleştirme Commit’i:** `97d0f54`
+
+#### Neden Yapıldı? (Sebep / Kök Neden)
+Depodaki çeviri verisi yönetimi ve test/CI boru hattında veri tutarlılığını zorlaştıran üç mimari borç bulunuyordu:
+1. **Çift başlı (`split-brain`) `data/quality/v*.json` gölge katmanı:** Cilt 4, 4.5, 5, 6, 7, 9 ve 9.5’teki 327 sayfa hem `data*/paragraphs_final.json` hem de `data/quality/v*.json` altında tutuluyor; `pretest` sırasında çalışan `fix_quality.js` gölge dosyaları kanonik külliyatın üzerine yazarak doğrudan `paragraphs_final.json` üzerinde yapılan düzeltmeleri ezebiliyor ve `ÇN:` dipnotlarında senkron kaymasına yol açabiliyordu.
+2. **Dosya değiştiren `npm test` ve `public/books/` bağımlılığı:** `package.json` içindeki `pretest` kancası her test çalışmasında `fix_quality.js`, `insert_notes.js` ve `build_bundle.js` betiklerini tetikleyerek takip edilen dosyaları değiştiriyor; ayrıca `scripts/qc/chapters.js` bölüm çözümü için gitignore altındaki `public/books/v*.json` dosyalarına bağımlı olduğundan temiz klonlarda bölüm bazlı QC araçları (`deep.js`, `chapter.js`, `argo.js --bolum` vb.) gerçek bölümleri çözemiyordu.
+3. **Eski sayfa sınırı tırnak istisnaları ve CI kaynak kilidi eksikleri:** `scripts/qc/cli.js` içindeki `KNOWN_PAGE_SPLIT_QUOTES` listesinde daha önce onarılmış 41 eski istisna hâlâ denetim dışı tutuluyor ve tüm CI iş akışlarında 11 `data*/source.json` dosyasının salt okunur kilidi ile `insert_notes.js --check` kontrolü tek tip olarak uygulanmıyordu.
+
+#### Neler Değişti? (Özet)
+- **Tek kanonik külliyat (`data*/paragraphs_final.json`) ve gölge katmanın emekliliği:** 327 sayfanın ve tüm `scripts/tn_notes.json` dipnotlarının %100 eşitliği doğrulandıktan sonra `data/quality/v*.json` dosyaları, `scripts/fix_quality.js` ve `scripts/apply_tn_notes.js` kaldırıldı; tüm son işleme ve yama betikleri doğrudan kanonik `data*/paragraphs_final.json` dosyalarıyla çalışacak şekilde birleştirildi.
+- **Salt okunur `npm test`, `insert_notes.js --check` ve sıfırlanmış tırnak muafiyetleri (`package.json`, `scripts/insert_notes.js`, `scripts/qc/cli.js`):** `pretest` kancası kaldırılarak `npm test` tamamen salt okunur hale getirildi; eksik `ÇN:` dipnotlarında `1` ile çıkan `insert_notes.js --check` kapısı eklendi ve `KNOWN_PAGE_SPLIT_QUOTES` içindeki 41 eski istisnanın tamamı temizlendi.
+- **`public/books/` gerektirmeyen bölüm çözümü ve CI kaynak kilidi (`scripts/qc/chapters.js`, `.github/workflows/*.yml`):** `chaptersOf` fonksiyonuna `buildBook` (`server.js`) ve `VOLUMES` yedeği eklenerek temiz klonlarda 147 bölümün tamamının çözülmesi ve geçersiz `--bolum` filtrelerinin `1` koduyla çıkması sağlandı; `qc.yml`, `qc-matrix.yml` ve `deploy-pages.yml` içinde 11 `data*/source.json` dosyası `chmod 444` + `git diff --exit-code` ile kilitlendi.
+
+---
+
+### [PR #32](https://github.com/Baran3575/alya-reader/pull/32) — *docs: birleştirilen PR'ların kök nedenlerini açıklayan CHANGELOG.md ekle*
+- **Sürüm:** `V1.0.1` · **Birleştirilme Tarihi:** `2026-12-05` · **Birleştirme Commit’i:** `65f8597`
+
+#### Neden Yapıldı? (Sebep / Kök Neden)
+İlk kurulumdan PR #31’e kadar birleştirilen 12 Pull Request (`#4`–`#31`) boyunca birleşik QC altyapısı, güvenli `{…}` Rusça diyalog DOM bileşeni, 11 ciltlik içe aktarma/çeviri hattı, piksel korelasyonlu illüstrasyon hizalaması, *Roshidere* terminolojisi, çift dilli LLM düzeltme hattı, durumlu kaynak ayrıştırma ve önbellek geçersiz kılma gibi birbirini doğrudan tetikleyen pek çok mühendislik ve çeviri kararı alınmıştı; ancak depoda bu değişikliklerin *neden* yapıldığını ve ardışık PR’lar arasındaki kök neden-sonuç zincirini açıklayan merkezi bir Türkçe değişiklik günlüğü bulunmuyordu.
+
+#### Neler Değişti? (Özet)
+- **Kök neden odaklı Türkçe `CHANGELOG.md` ve `README.md` bağlantısı:** İlk sürümü (**V1 / `V1.0.0`**) oluşturan 12 birleştirilmiş PR’ı (`#31` → `#4`) ters kronolojik `Hızlı Bakış` tablosu ve her PR için ayrıntılı `Neden Yapıldı? (Sebep / Kök Neden)` ile `Neler Değişti? (Özet)` alt başlıklarıyla belgeleyen `CHANGELOG.md` eklendi (`Dere`, `Rus Dere`, `Tsundere`, `Yandere`, `Roshidere`, `Otaku`, `Senpai`, `Sensei`, `Onii-chan`, `Slit-Paisen`, `Animate` özel terimleri çevrilmeden korunarak) ve `README.md` girişinden referans verildi.
+
+---
+
+## V1 (`V1.0.0`)
+
+> **Sürüm Kapsamı:** `PR #4` – `PR #31` (12 birleştirilmiş PR · `2026-11-18` – `2026-12-05`)  
+> Okuyucunun birleşik kalite kapısı (QC CLI) ve CI matrisi, XSS güvenli `{…}` Rusça diyalog DOM mimarisi, 5 farklı kaynak formatından 11 cildi (`Cilt 4–12`) birleştiren modüler içe aktarma ve LLM çeviri hattı, *Roshidere* terminoloji ve bölüm başlığı standardizasyonu, çift dilli edebî düzeltme, komşu sayfa duyarlı durumlu ayrıştırma ve içerik adresli önbellek/ayna altyapısını kuran ana sürümdür.
 
 ### [PR #31](https://github.com/Baran3575/alya-reader/pull/31) — *fix: invalidate stale reader caches and restore Original mode source mirrors*
 - **Birleştirilme Tarihi:** `2026-12-05`
@@ -107,8 +258,6 @@ Cilt 4–12 külliyatında okuma deneyimini ve kaynak sadakatini doğrudan etkil
 
 ---
 
-## 2026-12-04
-
 ### [PR #26](https://github.com/Baran3575/alya-reader/pull/26) — *fix(chapters,qc): repair chapter headings, cleanHeading parser, and chapters.json QC gate*
 - **Birleştirilme Tarihi:** `2026-12-04`
 
@@ -124,8 +273,6 @@ Bölüm başlıkları, ön yüz başlık ayrıştırıcısı ve kalite kapısın
 - **`chapters.json` kalite kapısı (`scripts/qc/cli.js`, `test/*`):** Şema geçerliliğini, kanonik etiketleri, `titles{}` ↔ `chapters[]` senkronunu, sıfır düz tırnak/HTML varlığını ve `Dere` / `Otaku` / `Senpai` / `Sensei` / `Yuri` / `Onii-chan` / `Slit-Paisen` / `Animate` özel terim kurallarını (tarihsel `Rusça Cilve` ve `Rus Deresi` hatalarını reddederek) denetleyen `validateChaptersFile` eklendi.
 
 ---
-
-## 2026-12-03
 
 ### [PR #25](https://github.com/Baran3575/alya-reader/pull/25) — *Cilt 5–12 çeviri kalitesi, Roshidere terminolojisi, bölüm başlıkları ve hitap kipi iyileştirmeleri*
 - **Birleştirilme Tarihi:** `2026-12-03`
@@ -143,8 +290,6 @@ Cilt 5–12’nin okuyucuya eklenmesinin ardından tüm ciltlerin karşılaştı
 - **Argo, kekeleme, imla ve sıfır toleranslı QC (`data/glossary.json`, `scripts/merge.js`, `scripts/qc/*`):** İngilizce argo kalıntıları, 100+ uyumsuz kekeleme, 90 görünmez karakter ve şapkalı imla (`sahtekâr`, `malikâne`, `pekâlâ`, `hikâye`, `hâlâ`) temizlendi; `merge.js` `/u` kaçış hatası düzeltildi ve `İngilizce argo kalıntısı` ile `Roshidere terminoloji/hitap ihlali` sıfır toleranslı QC kurallarına eklendi.
 
 ---
-
-## 2026-11-21
 
 ### [PR #21](https://github.com/Baran3575/alya-reader/pull/21) — *fix(illustrations): Cilt 5, 6 ve 7 sahne illüstrasyonu kaymalarını ve içe aktarma hizalamasını düzelt*
 - **Birleştirilme Tarihi:** `2026-11-21`
@@ -179,8 +324,6 @@ PR #17 ile içe aktarılan Cilt 5, 6 ve 7 metinlerinin ayrıntılı incelemesind
 
 ---
 
-## 2026-11-19
-
 ### [PR #17](https://github.com/Baran3575/alya-reader/pull/17) — *feat: modular ingestion CLI, literary translator & Volumes 4–12 reader*
 - **Birleştirilme Tarihi:** `2026-11-19`
 
@@ -211,8 +354,6 @@ Serinin imzası niteliğindeki sözlü `{…}` Rusça repliklerin okuyucuda gös
 - **Sıfır toleranslı ayraç ve Kiril QC kapısı (`scripts/qc/verify.js`, `scripts/qc/cli.js`, `scripts/patch.js`, `test/qc-verification.test.js`):** Dengesiz `{…}`, dengesiz `[…]`, sızmış `『』「」` ve Kiril karakteri kontrolleri sıfır tolerans kapsamına alındı; DOM/XSS ve 11 cilt paket bütünlüğü birim testleri eklendi.
 
 ---
-
-## 2026-11-18
 
 ### [PR #4](https://github.com/Baran3575/alya-reader/pull/4) — *feat(qc): comprehensive QC CLI with GitHub Actions matrix and defect regression gating*
 - **Birleştirilme Tarihi:** `2026-11-18`

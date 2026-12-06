@@ -2,7 +2,7 @@
 
 Japon light novel serisi *Alya Sometimes Hides Her Feelings in Russian* (*Roshidere*) için **Cilt 4, 4.5, 5, 6, 7, 8, 9, 9.5, 10, 11 ve 12**’yi (toplam 11 cilt) temiz illüstrasyonlar ve edebî Türkçe çeviriyle sunan sade, çevrimdışı destekli web okuyucu.
 
-> Tasarım ilkeleri için [`DESIGN.md`](./DESIGN.md), birleştirilen tüm Pull Request’lerin kök nedenleri ve değişiklik geçmişi için [`CHANGELOG.md`](./CHANGELOG.md) dosyasına bakabilirsiniz.
+> Tasarım ilkeleri için [`DESIGN.md`](./DESIGN.md), sürüm geçmişi (**V1.0.1** ve **V1 / `V1.0.0`**) ile birleştirilen tüm Pull Request’lerin kök nedenleri için [`CHANGELOG.md`](./CHANGELOG.md) dosyasına bakabilirsiniz.
 
 ## Çalıştırma
 
