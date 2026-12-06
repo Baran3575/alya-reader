@@ -24,12 +24,29 @@ const LIGATURE_RULES = [
   [/\b([Dd])if\s+(eren(?:t|tly|ce|ces|tiate|tiated|tiating))\b/g, '$1iff$2'],
   [/\b([Ee])f\s+(ect(?:s|ive|ively|iveness)?|ort(?:s|less|lessly)?)\b/g, '$1ff$2'],
   [/\b([Aa])f\s+(ord(?:able|ed|s|ing)?|ect(?:ed|ing|ion|ionate|s)?|air(?:s)?)\b/g, '$1ff$2'],
-  [/\b([Oo])f\s+(er(?:ed|ing|ings|s)?|end(?:ed|ing|er|s)?|ens(?:e|es|ive|ively))\b/g, '$1ff$2'],
+  [/(?<!\b(?:kind|sort)\s+)\b([Oo])f\s+(er(?:ed|ing|ings|s)?|end(?:ed|ing|er|s)?|ens(?:e|es|ive|ively))\b/g, '$1ff$2'],
   [/\b([Ss])uf\s+(er(?:ed|ing|s)?|ocat(?:e|ed|ing|ion))\b/g, '$1uff$2'],
   [/\b([Cc])of\s+(ee)\b/g, '$1off$2'],
   [/\b([Bb])uf\s+(et|er(?:s|ed|ing)?)\b/g, '$1uff$2'],
   [/\b([Ss])tuf(?=\s+[a-z])/g, '$1tuff'],
+  [/\b([Ss])tuf[ \t]*(?=[.,!?;:’"'”)\]}…]|$)/g, '$1tuff'],
   [/\b([Ss])troganof\b/g, '$1troganoff'],
+  // Tek f düşmüş ünlem / ses efektleri (*Snif *, Huf , Pf t, stuf .)
+  [/(\*?)([Ss])nif\s+(?=[*.,!?;:’"'”)\]}…])/g, '$1$2niff'],
+  [/\b([Ss])nif(?=[*.,!?;:’"'”)\]}…]|$)/g, '$1niff'],
+  [/\b([Hh])uf\s+(?=[,.;:!?…’"'”*])/g, '$1uff'],
+  [/\b([Hh])uf(?=[,.;:!?…’"'”*]|$)/g, '$1uff'],
+  [/\b([Pp])f\s+t(?![A-Za-z])/g, '$1fft'],
+  // Noktalama öncesi veya deyimsel öbek içinde tek f düşmüş "off" ("of ..." üç nokta ve tek f'li kelimeler korunur)
+  [/\b([Oo])f[ \t]+(?=[,!;?~…\)\]}]|’”|”|"(?!\w)|\.(?!\.))/g, '$1ff'],
+  [/\b(falling|fell|jumped|knocked|slipped|thrown|kicked)\s+of\s+(?=(?:the|a|an|his|her|my|their|our|your)\s+(?:horse|bed|chair|couch|roof|stage|cliff|edge|table|desk|bike|bicycle|wall|platform|ground|floor|seat|lap|feet)\b)/gi, '$1 off '],
+  [/\b(pulled|pull|pulling|slacking|slack|slacked|trade|traded|trading|paid|paying|pay)\s+of\s+(?=for\b)/gi, '$1 off '],
+  [/\b(turned|turning|shut|shutting|switched|switching|shrugged|shrugging|brushed|brushing)\s+of\s+(?=(?:the|his|her|my|their|our|your)\b)/gi, '$1 off '],
+  [/(?<!\b(?:a|an|the|little|small|wild|slight|exaggerated|quick|firm|gentle|subtle|light|vigorous)\s+)\b(shake|shook|shaking)\s+of\s+(?=(?:the|this|that)\b)/gi, '$1 off '],
+  [/\b(got|get|getting)\s+of\s+(?=(?:my|his|her|their|our|your)\s+ass\b|(?:him|her|me|them|us)\b|(?:the|a)\s+(?:train|bus|phone|bed|stage|floor|ground|horse)\b)/gi, '$1 off '],
+  [/\b(putting|put)\s+of\s+(?=(?:my|his|her|their|our|your)\s+(?:confession|work|homework|decision|answer|reply)\b)/gi, '$1 off '],
+  [/\b(letting|let)\s+(him|her|me|them|us)\s+of\s+(?=with\b)/gi, '$1 $2 off '],
+  [/\b(run|ran|running|stormed|walked|dashed|hurried|rushed)\s+of\s+(?=(?:screaming|crying|laughing|together)\b)/gi, '$1 off '],
   // İki f karakterinin birden düştüğü açık ligatür boşlukları
   [/\b([Oo])\s+(icial(?:ly|s)?|icer(?:s)?)\b/g, '$1ff$2'],
   [/\b([Dd])i\s+(eren(?:t|tly|ce|ces)|icult(?:y|ies)?)\b/g, '$1iff$2'],
@@ -67,8 +84,8 @@ function normalise(t) {
   // OCR'da sık görülen kaçış artıkları
   s = s.replace(/\\{2,}/g, ' ').replace(/\s*\\\s*(?=[.,;:!?’”])/g, '');
   s = s.replace(/[ \t]+\\[ \t]+/g, ' ');
-  // nokta/ünlem/soru sonrası boşluk
-  s = s.replace(/([.!?])(?=[A-ZÇĞİÖŞÜa-zçğıöşü])/g, '$1 ');
+  // nokta/ünlem/soru sonrası boşluk (üç nokta başlangıçları "...How" korunur)
+  s = s.replace(/(?<!\.)([.!?])(?![.!?])(?=[A-ZÇĞİÖŞÜa-zçğıöşü])/g, '$1 ');
   // üçten fazla nokta -> üç nokta
   s = s.replace(/\.{4,}/g, '...');
   // tire çevresindeki gereksiz boşluk
@@ -78,6 +95,8 @@ function normalise(t) {
 
   return s === before ? null : s.trim();
 }
+
+const READONLY_SOURCE_VOLUMES = new Set(['4', '4.5']);
 
 function selectVolumes(args) {
   const selected = [];
@@ -90,7 +109,7 @@ function selectVolumes(args) {
       selected.push(...a.split('=')[1].split(',').map((x) => x.trim()).filter(Boolean));
     }
   }
-  return selected.length ? selected : [...VOLUME_KEYS];
+  return selected.length ? selected : VOLUME_KEYS.filter((k) => !READONLY_SOURCE_VOLUMES.has(k));
 }
 
 function runCli(args = process.argv.slice(2)) {
