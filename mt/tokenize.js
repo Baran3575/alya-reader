@@ -1,5 +1,5 @@
 // Basit tokenizasyon: küçük harf, kelime + noktalama ayrımı, tırnak/uzun çizgi korunur
-const PUNCT = /([.,!?;:()"'…—–~\-])/;
+const PUNCT = /([.,!?;:(){}"'…—–~\-])/;
 
 function tokenize(text, side) {
   let t = (text || '').replace(/\u2019/g, "'").replace(/\u201c|\u201d/g, '"');

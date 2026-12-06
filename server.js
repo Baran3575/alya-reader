@@ -605,15 +605,18 @@ const server = http.createServer((req, res) => {
   if (pathname === '/api/mt') {
     const q = (query.get('q') || '').slice(0, 500).trim();
     if (!q) return send(req, res, 400, MIME['.json'], Buffer.from('{"error":"q gerekli"}'));
-    try {
-      const { translate } = require('./mt/translate');
-      const out = translate(q);
-      const body = Buffer.from(JSON.stringify({ q, out }));
-      return send(req, res, 200, MIME['.json'], body);
-    } catch (e) {
-      const body = Buffer.from(JSON.stringify({ error: String(e.message || e) }));
-      return send(req, res, 500, MIME['.json'], body);
-    }
+    return (async () => {
+      try {
+        const { translate, warmModel } = require('./mt/translate');
+        await warmModel();
+        const out = translate(q);
+        const body = Buffer.from(JSON.stringify({ q, out }));
+        send(req, res, 200, MIME['.json'], body);
+      } catch (e) {
+        const body = Buffer.from(JSON.stringify({ error: String(e.message || e) }));
+        send(req, res, 500, MIME['.json'], body);
+      }
+    })();
   }
 
   if (pathname === '/api/book') {
@@ -699,7 +702,9 @@ const server = http.createServer((req, res) => {
 });
 
 function start() {
-  server.listen(PORT, () => {
+  const { warmModel } = require('./mt/translate');
+  warmModel().catch(() => {});
+  return server.listen(PORT, () => {
     console.log('Okuyucu hazır:  http://localhost:' + PORT);
     for (const k of VOLUME_KEYS) {
       const label = ('Cilt ' + k).padEnd(13);
