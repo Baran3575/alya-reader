@@ -2075,6 +2075,230 @@ function testLigatureRepairsFlipCleanAndPromptSemanticRules() {
   console.log('   ✓ Ligature repair rules, exclusions, FlipHTML5 ingest cleanup, and LLM semantic prompts verified');
 }
 
+async function testChapterScopedContextCacheV4AndArgoPromptRules() {
+  console.log('16. Testing chapter-scoped rolling context, v4 engine/prompt/glossary cache keys, geez orthography, and expanded polish selection...');
+  const os = require('os');
+  const {
+    normalizeStretchedSlang,
+    refineLiteraryTurkish,
+    resolveTranslationEngineDescriptor,
+    computeChunkCacheKey,
+    shouldPolishParagraph,
+    partitionEntriesByChapter,
+    translateChunk,
+    polishExistingVolume,
+    translateVolume,
+  } = require('../scripts/translate_llm');
+
+  // 1) Stretched geez/jeez/sheesh never emit Tanrım or Allah
+  for (const sample of ['“Geeez, hurry up!”', '“Jeeezz, really?”', '“Sheeesh, calm down.”']) {
+    const norm = normalizeStretchedSlang(sample);
+    const refined = refineLiteraryTurkish(sample);
+    assert.ok(!/tanr|allah/iu.test(norm), `normalizeStretchedSlang must not inject Tanrım/Allah for ${sample}: got ${norm}`);
+    assert.ok(!/tanr|allah/iu.test(refined), `refineLiteraryTurkish must not inject Tanrım/Allah for ${sample}: got ${refined}`);
+    assert.ok(/off/iu.test(norm), `Expected stretched interjection to normalize to off/Off: got ${norm}`);
+  }
+
+  // 2) Prompts enforce zero-Allah ban, source-backed Oh my / Tanrım rule, contextual geez, brat/punk sharpness, and anime loanwords
+  const tMsgs = buildLlmMessages(['“Geez, Oh my!”']);
+  const eMsgs = buildLlmEditMessages(['“Geez, Oh my!”'], ['“Tanrım, Aman Tanrım!”']);
+  for (const sys of [tMsgs[0].content, eMsgs[0].content]) {
+    assert.ok(/Allah/.test(sys) && /ASLA/.test(sys), 'Prompt must forbid Allah expressions');
+    assert.ok(/oh my/i.test(sys) && sys.includes('Tanrım'), 'Prompt must preserve source-backed Oh my -> Tanrım/Aman Tanrım');
+    assert.ok(/geez/i.test(sys) && /aman/.test(sys) && /of/.test(sys), 'Prompt must map geez contextually to aman/ay/of/off');
+    assert.ok(sys.includes('velet') && sys.includes('serseri'), 'Prompt must forbid softening brat/punk into velet/serseri');
+    for (const loanword of ['Dere', 'Tsundere', 'Otaku', 'Senpai', 'Sensei', 'Yuri', 'Onii-chan', 'Slit-Paisen', 'Animate']) {
+      assert.ok(sys.includes(loanword), `Prompt must list anime loanword ${loanword}`);
+    }
+  }
+
+  // 3) Cache v4 keys vary across engines, models, draftFirst, llmEdit, prompt digest, and glossary
+  const baseTexts = ['“Oh my, what a day.”'];
+  const gA = { 'Student Council': 'Öğrenci Konseyi' };
+  const gB = { 'Student Council': 'Öğrenci Kurulu' };
+  const kGoogle = computeChunkCacheKey(baseTexts, gA, { provider: 'google' });
+  const kDeepl = computeChunkCacheKey(baseTexts, gA, { draftFirst: true, deeplKey: 'fake-deepl-key' });
+  const kOpenai = computeChunkCacheKey(baseTexts, gA, { provider: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini' });
+  const kOpenai4o = computeChunkCacheKey(baseTexts, gA, { provider: 'openai', apiKey: 'sk-test', model: 'gpt-4o' });
+  const kGemini = computeChunkCacheKey(baseTexts, gA, { provider: 'gemini', apiKey: 'gem-test' });
+  const kAnthropic = computeChunkCacheKey(baseTexts, gA, { provider: 'anthropic', apiKey: 'ant-test' });
+  const kDraftEdit = computeChunkCacheKey(baseTexts, gA, { draftFirst: true, deeplKey: 'fake-deepl-key', llmEdit: true, provider: 'openai', apiKey: 'sk-test' });
+  const kGlossaryChanged = computeChunkCacheKey(baseTexts, gB, { provider: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini' });
+  const kPromptChanged = computeChunkCacheKey(baseTexts, gA, { provider: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini', promptSalt: 'v2-prompt' });
+
+  const uniqueKeys = new Set([
+    kGoogle,
+    kDeepl,
+    kOpenai,
+    kOpenai4o,
+    kGemini,
+    kAnthropic,
+    kDraftEdit,
+    kGlossaryChanged,
+    kPromptChanged,
+  ]);
+  assert.strictEqual(uniqueKeys.size, 9, 'computeChunkCacheKey v4 must produce distinct SHA-256 keys across engines, models, llmEdit, glossary, and prompt changes');
+  assert.strictEqual(resolveTranslationEngineDescriptor({ provider: 'google' }).provider, 'google');
+  assert.strictEqual(resolveTranslationEngineDescriptor({ provider: 'google' }).model, 'gtx');
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alya-ctx-v4-'));
+  try {
+    let callCounter = 0;
+    const mockOptsA = {
+      cacheDir: path.join(tmpDir, 'cache'),
+      llmClient: async () => {
+        callCounter++;
+        return JSON.stringify([`Çeviri-${callCounter}`]);
+      },
+    };
+    const r1 = await translateChunk(['Hello there.'], [], gA, 'test_v4', mockOptsA);
+    const r1Cached = await translateChunk(['Hello there.'], [], gA, 'test_v4', mockOptsA);
+    assert.strictEqual(r1[0], 'Çeviri-1');
+    assert.strictEqual(r1Cached[0], 'Çeviri-1', 'Identical v4 key must hit cache');
+    assert.strictEqual(callCounter, 1);
+
+    const r2Glossary = await translateChunk(['Hello there.'], [], gB, 'test_v4', mockOptsA);
+    assert.strictEqual(r2Glossary[0], 'Çeviri-2', 'Glossary change must invalidate v4 cache');
+    assert.strictEqual(callCounter, 2);
+
+    // 4) Multi-worker chapter-scoped rolling context in translateVolume (concurrency: 4)
+    const srcPages = [
+      { page: 1, text: 'First paragraph of chapter one.' },
+      { page: 2, text: 'Second paragraph of chapter one.' },
+      { page: 3, text: 'First paragraph of chapter two.' },
+      { page: 4, text: 'Second paragraph of chapter two.' },
+      { page: 5, text: 'First paragraph of chapter three.' },
+      { page: 6, text: 'Second paragraph of chapter three.' },
+    ];
+    const titlesData = {
+      chapters: [
+        { startPage: 1, title: 'Bölüm 1 — Birinci Bölüm' },
+        { startPage: 3, title: 'Bölüm 2 — İkinci Bölüm' },
+        { startPage: 5, title: 'Bölüm 3 — Üçüncü Bölüm' },
+      ],
+    };
+    const synSourceFile = path.join(tmpDir, 'source.json');
+    const synTitlesFile = path.join(tmpDir, 'chapters.json');
+    const synFinalFile = path.join(tmpDir, 'paragraphs_final.json');
+    fs.writeFileSync(synSourceFile, JSON.stringify(srcPages, null, 2));
+    fs.writeFileSync(synTitlesFile, JSON.stringify(titlesData, null, 2));
+
+    const synVolCfg = {
+      key: '99',
+      slug: '99_test',
+      dataDir: tmpDir,
+      sourceFile: synSourceFile,
+      titlesFile: synTitlesFile,
+      finalFile: synFinalFile,
+      finalRel: 'tmp/paragraphs_final.json',
+      bilingualFile: null,
+    };
+
+    const partitions = partitionEntriesByChapter(
+      synVolCfg,
+      srcPages.map((p) => ({ pageKey: String(p.page), paraIdx: 0, text: p.text })),
+      srcPages,
+      1
+    );
+    assert.strictEqual(partitions.length, 3, 'Must partition synthetic volume into 3 chapter buckets');
+    assert.deepStrictEqual(
+      partitions.map((b) => b.chunks.flat().map((e) => Number(e.pageKey))),
+      [[1, 2], [3, 4], [5, 6]],
+      'Chapter buckets must follow exact chapter start pages [1,2], [3,4], [5,6]'
+    );
+
+    const recordedContexts = new Map();
+    await translateVolume(synVolCfg, {
+      concurrency: 4,
+      chunkSize: 1,
+      cacheDir: path.join(tmpDir, 'vol_cache'),
+      llmClient: async (messages, expectedLen) => {
+        const userPayload = JSON.parse(messages[1].content);
+        if (Array.isArray(userPayload.paragraphs_to_edit)) {
+          return JSON.stringify(userPayload.paragraphs_to_edit.map((x) => x.draft_tr));
+        }
+        const paras = userPayload.english_paragraphs || [];
+        const prevCtx = userPayload.previous_turkish_context || [];
+        // Stagger chapter 1 slower than chapters 2 and 3 to prove parallel workers never cross-pollinate
+        const delayMs = paras.some((t) => /chapter one/i.test(t)) ? 35 : 5;
+        await new Promise((r) => setTimeout(r, delayMs));
+        for (const pText of paras) {
+          if (/paragraph of chapter/i.test(pText)) {
+            recordedContexts.set(pText, prevCtx);
+          }
+        }
+        return JSON.stringify(Array.from({ length: expectedLen }, (_, idx) => `TR[${paras[idx]}]`));
+      },
+    });
+
+    const ch1FirstCtx = recordedContexts.get('First paragraph of chapter one.');
+    const ch1SecondCtx = recordedContexts.get('Second paragraph of chapter one.');
+    const ch2FirstCtx = recordedContexts.get('First paragraph of chapter two.');
+    const ch2SecondCtx = recordedContexts.get('Second paragraph of chapter two.');
+    const ch3FirstCtx = recordedContexts.get('First paragraph of chapter three.');
+    const ch3SecondCtx = recordedContexts.get('Second paragraph of chapter three.');
+    assert.deepStrictEqual(ch1FirstCtx, [], 'Chapter 1 start must begin with empty rollingContext []');
+    assert.deepStrictEqual(ch2FirstCtx, [], 'Chapter 2 start must reset rollingContext to []');
+    assert.deepStrictEqual(ch3FirstCtx, [], 'Chapter 3 start must reset rollingContext to []');
+    assert.ok(
+      ch1SecondCtx.some((c) => c.includes('First paragraph of chapter one.')),
+      `Chapter 1 second page must deterministically inherit Chapter 1 first page context: got ${JSON.stringify(ch1SecondCtx)}`
+    );
+    assert.ok(
+      ch2FirstCtx.every((c) => !/chapter one|chapter three/i.test(c)),
+      `Chapter 2 must reset rollingContext and never bleed Chapter 1/3: got ${JSON.stringify(ch2FirstCtx)}`
+    );
+    assert.ok(
+      ch2SecondCtx.some((c) => c.includes('First paragraph of chapter two.')),
+      `Chapter 2 second page must deterministically inherit Chapter 2 first page context: got ${JSON.stringify(ch2SecondCtx)}`
+    );
+    assert.ok(
+      ch3FirstCtx.every((c) => !/chapter one|chapter two/i.test(c)),
+      `Chapter 3 must reset rollingContext and never bleed Chapter 1/2: got ${JSON.stringify(ch3FirstCtx)}`
+    );
+    assert.ok(
+      ch3SecondCtx.some((c) => c.includes('First paragraph of chapter three.')),
+      `Chapter 3 second page must deterministically inherit Chapter 3 first page context: got ${JSON.stringify(ch3SecondCtx)}`
+    );
+
+    // 5) shouldPolishParagraph & polishExistingVolume target score=0 argo/Allah/Tanrım/meaning/slang paragraphs
+    assert.strictEqual(shouldPolishParagraph('“Gosh, hurry!”', '“Hay Allah, acele et!”', { score: 0 }), true);
+    assert.strictEqual(shouldPolishParagraph('“Geez, Masachika.”', '“Tanrım, Masachika.”', { score: 0 }), true);
+    assert.strictEqual(shouldPolishParagraph('“Shut up, brat!”', '“Sus, velet!”', { score: 0 }), true);
+    assert.strictEqual(shouldPolishParagraph('“What the fuck!?”', '“Hayır, olamaz!”', { score: 0 }), true);
+    assert.strictEqual(shouldPolishParagraph('“Like hell I will!”', '“Cehennem gibi yapacağım!”', { score: 0 }), true);
+    assert.strictEqual(shouldPolishParagraph('“Amirite?”', '“Amirite?”', { score: 0 }), true);
+    assert.strictEqual(shouldPolishParagraph('“Oh my, welcome back.”', '“Aman Tanrım, hoş geldin.”', { score: 0 }), false);
+    assert.strictEqual(shouldPolishParagraph('', 'ÇN: Açıklama metni.', { score: 5 }), false);
+
+    // Verify polishExistingVolume actually edits a score=0 unbacked-Tanrım paragraph via llmClient
+    fs.writeFileSync(
+      synSourceFile,
+      JSON.stringify([{ page: 1, text: '“Geez, you are late.”\nHe smiled.' }], null, 2)
+    );
+    fs.writeFileSync(
+      synFinalFile,
+      JSON.stringify({ 1: ['“Tanrım, geç kaldın.”', 'Gülümsedi.'] }, null, 2)
+    );
+    let polishCalls = 0;
+    await polishExistingVolume(synVolCfg, {
+      llmClient: async (_msgs, len) => {
+        polishCalls++;
+        assert.strictEqual(len, 1, 'Only the defective score=0 paragraph should be sent to LLM polish');
+        return JSON.stringify(['“Of ya, geç kaldın.”']);
+      },
+    });
+    assert.strictEqual(polishCalls, 1);
+    const polishedDisk = JSON.parse(fs.readFileSync(synFinalFile, 'utf8'));
+    assert.strictEqual(polishedDisk['1'][0], '“Of ya, geç kaldın.”');
+    assert.strictEqual(polishedDisk['1'][1], 'Gülümsedi.');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  console.log('   ✓ Chapter-scoped rolling context, v4 cache keys, geez orthography, and expanded polish selection verified');
+}
+
 async function run() {
   console.log('=== Starting Ingestion, Translation & Multi-Volume Pipeline Tests ===\n');
   testVolumeRegistry();
@@ -2093,6 +2317,7 @@ async function run() {
   await testShallowCloneIllustrationsServerFallbackAndBuildGate();
   await testCorpusRepairsPipelineHardeningAndCalibratedFidelityGates();
   testLigatureRepairsFlipCleanAndPromptSemanticRules();
+  await testChapterScopedContextCacheV4AndArgoPromptRules();
   console.log('\n=== All Ingestion & Pipeline Tests Passed! ===');
 }
 

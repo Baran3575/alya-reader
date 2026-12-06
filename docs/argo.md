@@ -25,10 +25,31 @@ damn/hell` gibi hafif küfürler yalnızca **not** olarak listelenir: "What the 
 - **TR kabul edilen karşılıklar**: piç, orospu, sürtük, kaltak, şıllık, fahişe, şerefsiz,
   sik/siktir/sikindirik, bok/boktan, göt, yavşak, pislik, dallama, gerizekalı, embesil,
   aptal, salak, hıyar, manyak, sapık, azgın, lanet, kahretsin, cehennem, lan/ulan, sıçtık…
-- **Zayıf (yumuşatma) işaretleri**: velet, yaramaz, haylaz, afacan, şımarık, edepsiz,
-  terbiyesiz, utanmaz, arsız, densiz, küstah, çapkın, kaba.
-- Türkçe ek aldığı için kök eşleşmesi kullanılır (`hıyar` → `hıyarın`).
+- **Zayıf (yumuşatma) işaretleri**: velet, serseri, yaramaz, haylaz, afacan, şımarık, edepsiz,
+  terbiyesiz, utanmaz, arsız, densiz, küstah, çapkın, kaba. `brat` / `punk` ve ağır hakaretler
+  asla `velet` ya da `serseri` ile yumuşatılmaz; `argo.js --check` bu yumuşatmalarda çıkış kodu `1` verir.
+- Türkçe ek aldığı için kök eşleşmesi kullanılır (`hıyar` → `hıyarın`). (`hay` gibi `hayır`/`hayat`/`hayal`
+  sözcükleriyle çakışan çıplak ön-ekler sayılmaz; yalnızca tam kalıp olan `hay aksi` hafif argo sayılır.)
 - Anatomik `ass` sayılmaz (kalça çevirisi doğrudur); yalnızca `asshole/dumbass` sayılır.
+
+## Dini İfadeler, "Oh my" ve "Geez" Kuralları
+
+1. **`Allah` ve İslami deyimlere sıfır tolerans**: Japon lise/light novel evreninde geçen metinde
+   `Allah` ve `Allah` temelli tüm İslami kalıplar (`Hay Allah`, `Allah aşkına`, `her Allah’ın günü`,
+   `Allah’ım`, `Allah kahretsin`, `vallahi`, `inşallah`, `maşallah` vb.) kesinlikle kullanılmaz (`0` tolerans).
+   Örn. `"day in, day out"` → `"her gün"` / `"gün be gün"` (asla `"her Allah’ın günü"` değil).
+2. **`"Oh my"` ve `"God"` ifadelerinde kaynağa sadakat (`Tanrı` / `Tanrım` / `Aman Tanrım`)**:
+   İngilizce kaynak paragrafta açıkça `"oh my god"`, `"oh my"` (`"Oh, my"`, `"Oh myyy~"` dahil),
+   `"my god"`, `"thank god"`, `"good god"`, `"dear god"`, `"for God’s sake"`, `"god"`, `"goddess"`,
+   `"deity"` vb. geçtiğinde `Tanrı` / `Tanrım` / `Aman Tanrım` sadık biçimde korunabilir.
+   Buna karşılık kaynakta bu ifadeler yokken (`"gosh"`, `"my, my"`, `"oh dear"`, `"thank goodness"` vb.)
+   metne sonradan `Tanrı` / `Tanrım` / `Aman Tanrım` eklenmez.
+3. **`"Geez"` / `"Jeez"` / `"Sheesh"` asla `Tanrım` diye çevrilmez**: Uzatılmış biçimleri (`geeez`,
+   `jeeezz`, `sheeesh`) dahil bu ünlemler konuşanın tonuna ve sahneye göre `aman`, `ay`, `of`, `off`
+   gibi doğal seküler Türkçe ünlemlerle karşılanır; kesinlikle `Tanrım` yapılmaz.
+4. **Anime ve light novel özel terimleri korunur**: `Dere`, `Tsundere`, `Yandere`, `Roshidere`,
+   `Otaku`, `Senpai`, `Sensei`, `Yuri`, `Onii-chan`, `Slit-Paisen`, `Animate` terimleri özgün hâliyle
+   bırakılır (`Dere` → `Cilve` gibi yerelleştirmeler yapılmaz).
 
 ## Nüans: her küfür tek karşılıkla çevrilmez
 

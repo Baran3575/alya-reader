@@ -5,15 +5,32 @@
 const fs = require('fs');
 const path = require('path');
 const { score } = require('./qc/quality');
-const { resolveVolume, parseVolumeArg } = require('./lib/volumes');
+const { VOLUME_KEYS, resolveVolume, parseVolumeArg } = require('./lib/volumes');
 const { hasUnbalancedDelim } = require('./qc/verify');
 
 const ROOT = path.join(__dirname, '..');
 
 const EN_RESIDUE_RE = /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which)(?!\p{L})/gui;
-const TN_RE = /(?<!\p{L})(?:ÇN|TN)\s*:/gu;
+const FORBIDDEN_TN_RE =
+  /(?:(?<!\p{L})(?:TN|T\/N|TL\s*Note)\s*:|translator[’']?s\s+note|\[[1-9]\]\s*:)/iu;
+const ANY_CN_RE = /(?<!\p{L})ÇN\s*:/giu;
+const STANDALONE_CN_RE = /^\s*ÇN\s*:\s*\S/u;
 const CORNER_QUOTE_RE = /[『』「」]/;
 const CYRILLIC_RE = /\p{Script=Cyrillic}/u;
+
+function hasForbiddenPatchNote(text) {
+  const s = String(text || '');
+  if (FORBIDDEN_TN_RE.test(s)) return true;
+  const cnMatches = s.match(ANY_CN_RE);
+  if (!cnMatches || cnMatches.length === 0) return false;
+  if (cnMatches.length > 1) return true;
+  return !STANDALONE_CN_RE.test(s);
+}
+
+function resolvePatchFile(volCfg) {
+  const patchFileName = volCfg.key === '4' ? 'patches.json' : `patches${volCfg.slug}.json`;
+  return path.join(__dirname, patchFileName);
+}
 
 function validatePatches(patches, data) {
   const errors = [];
@@ -72,7 +89,7 @@ function validatePatches(patches, data) {
       errors.push(`Yama metninde Kiril karakteri bulundu: "${key}"`);
     }
 
-    if (TN_RE.test(text)) {
+    if (hasForbiddenPatchNote(text)) {
       errors.push(`Yama metninde çevirmen notu bulundu: "${key}"`);
     }
 
@@ -108,56 +125,95 @@ function validatePatches(patches, data) {
   };
 }
 
-if (require.main === module) {
-  const args = process.argv.slice(2);
-  const dryRun = args.includes('--dry-run') || args.includes('--dry');
-  const volKey = parseVolumeArg(args, '4');
-  const volCfg = resolveVolume(volKey);
-
-  if (!volCfg) {
-    console.error(`Hata: Bilinmeyen cilt "${volKey}"`);
-    process.exit(1);
-  }
-
-  const targetFile = volCfg.finalFile;
-  const patchFileName = volCfg.key === '4' ? 'patches.json' : `patches${volCfg.slug}.json`;
-  const patchFile = path.join(__dirname, patchFileName);
+function applyVolumePatches(volCfg, opts = {}) {
+  const { dryRun = false, patchFile: customPatchFile, targetFile: customTargetFile } = opts;
+  const targetFile = customTargetFile || volCfg.finalFile;
+  const patchFile = customPatchFile || resolvePatchFile(volCfg);
+  const patchFileName = path.basename(patchFile);
 
   if (!fs.existsSync(targetFile)) {
-    console.error(`Hata: Hedef çeviri dosyası bulunamadı: ${volCfg.finalRel}`);
-    process.exit(1);
+    throw new Error(`Hedef çeviri dosyası bulunamadı: ${volCfg.finalRel || targetFile}`);
   }
 
   if (!fs.existsSync(patchFile)) {
-    if (volCfg.key === '4') {
-      console.error(`Hata: Yama dosyası bulunamadı: ${patchFile}`);
-      process.exit(1);
+    if (volCfg.key === '4' && !opts.allowMissingVol4) {
+      throw new Error(`Yama dosyası bulunamadı: ${patchFile}`);
     }
-    console.log(`✓ Cilt ${volCfg.key}: ${patchFileName} bulunmuyor (uygulanacak el yaması yok).`);
-    process.exit(0);
+    return { skipped: true, ok: true, count: 0, applied: [], scoreDiffSum: 0, patchFileName };
   }
 
   const fin = JSON.parse(fs.readFileSync(targetFile, 'utf8'));
   const patches = JSON.parse(fs.readFileSync(patchFile, 'utf8'));
-
   const result = validatePatches(patches, fin, { dryRun });
 
-  if (!result.ok) {
-    console.error(`\n✗ Yama doğrulama başarısız oldu (${result.errors.length} hata):`);
-    result.errors.forEach((err) => console.error('  - ' + err));
-    process.exit(1);
+  if (!result.ok || dryRun) {
+    return { ...result, skipped: false, patchFileName };
   }
 
-  if (dryRun) {
-    console.log(`✓ Önizleme başarılı (Cilt ${volCfg.key}): ${result.count} yama doğrulandı.`);
-    console.log(`  Sıfır regresyon, tüm yama anahtarları geçerli. Toplam puan değişimi: ${result.scoreDiffSum}`);
-  } else {
-    for (const item of result.applied) {
-      fin[item.pg][item.idx] = item.text;
+  const touchedPages = new Set();
+  for (const item of result.applied) {
+    if (fin[item.pg][item.idx] !== item.text) {
+      touchedPages.add(String(item.pg));
+    } else {
+      touchedPages.add(String(item.pg));
     }
-    fs.writeFileSync(targetFile, JSON.stringify(fin) + '\n');
-    console.log(`✓ Cilt ${volCfg.key}: ${result.applied.length} yama başarıyla uygulandı.`);
+    fin[item.pg][item.idx] = item.text;
+  }
+
+  fs.writeFileSync(targetFile, JSON.stringify(fin, null, 2) + '\n');
+
+  if (volCfg.bilingualFile && fs.existsSync(volCfg.bilingualFile) && touchedPages.size > 0) {
+    const { syncVolumePersistence } = require('./translate_llm');
+    syncVolumePersistence(volCfg, fin, touchedPages);
+  }
+
+  return { ...result, skipped: false, patchFileName, touchedPages: [...touchedPages] };
+}
+
+if (require.main === module) {
+  const args = process.argv.slice(2);
+  const dryRun = args.includes('--dry-run') || args.includes('--dry');
+  const runAll = args.includes('--all');
+  const keys = runAll ? VOLUME_KEYS : [parseVolumeArg(args, '4')];
+
+  for (const volKey of keys) {
+    const volCfg = resolveVolume(volKey);
+    if (!volCfg) {
+      console.error(`Hata: Bilinmeyen cilt "${volKey}"`);
+      process.exit(1);
+    }
+
+    let result;
+    try {
+      result = applyVolumePatches(volCfg, { dryRun, allowMissingVol4: runAll });
+    } catch (err) {
+      console.error(`Hata: ${err.message}`);
+      process.exit(1);
+    }
+
+    if (result.skipped) {
+      console.log(`✓ Cilt ${volCfg.key}: ${result.patchFileName} bulunmuyor (uygulanacak el yaması yok).`);
+      continue;
+    }
+
+    if (!result.ok) {
+      console.error(`\n✗ Yama doğrulama başarısız oldu (Cilt ${volCfg.key}, ${result.errors.length} hata):`);
+      result.errors.forEach((err) => console.error('  - ' + err));
+      process.exit(1);
+    }
+
+    if (dryRun) {
+      console.log(`✓ Önizleme başarılı (Cilt ${volCfg.key}): ${result.count} yama doğrulandı.`);
+      console.log(`  Sıfır regresyon, tüm yama anahtarları geçerli. Toplam puan değişimi: ${result.scoreDiffSum}`);
+    } else {
+      console.log(`✓ Cilt ${volCfg.key}: ${result.applied.length} yama başarıyla uygulandı.`);
+    }
   }
 }
 
-module.exports = { validatePatches };
+module.exports = {
+  validatePatches,
+  hasForbiddenPatchNote,
+  resolvePatchFile,
+  applyVolumePatches,
+};

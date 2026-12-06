@@ -28,6 +28,8 @@ const EN_HARD = [
 // Hafif küfür/argo: rapor edilir, kapıyı düşürmez (crap -> "hay aksi" doğaldır).
 const EN_MILD = ['shit', 'shitty', 'bullshit', 'crap', 'piss', 'damn', 'damned', 'hell'];
 const EN_STRONG = EN_HARD.concat(EN_MILD);
+// Yumuşatılmaya açık hakaretler ("brat" / "punk" -> "velet" / "serseri" yapılmamalıdır).
+const EN_SOFTENABLE_INSULTS = ['brat', 'brats', 'punk', 'punks'];
 // Hafif küfür için kabul edilen doğal karşılıklar ("Like hell" / "No way in hell" için doğal ret kalıpları dahil; düz "cehennem" kalkesi hariçtir).
 const TR_MILD = [
   'saçmalık', 'saçma', 'hay aksi', 'tüh', 'zırva', 'palavra', 'berbat', 'boş laf', 'edebiyat',
@@ -39,18 +41,32 @@ const TR_STRONG = [
   'göt', 'götveren', 'yavşak', 'pislik', 'dallama', 'gerizekalı', 'embesil', 'aptal', 'salak',
   'hıyar', 'dingil', 'angut', 'manyak', 'sapık', 'azgın', 'rezil', 'alçak', 'aşağılık',
   'lanet', 'kahretsin', 'sikerim', 'pezevenk', 'kaltağın',
-  'lan', 'ulan', 'sıçtık', 'sıçtım', 'zırva', 'palavra', 'hay',
+  'lan', 'ulan', 'sıçtık', 'sıçtım', 'zırva', 'palavra',
   'kahrolası', 'lanet olası', 'siktiriboktan', 'sahtekâr', 'düpedüz',
   'düzenbaz', 'adi', 'bela',
 ];
 const SARCASTIC_HELL_EN_RE = /(?<!\p{L})(?:like\s+hell|no\s+way\s+in\s+hell)(?!\p{L})/iu;
 const LITERAL_HELL_CALQUE_TR_RE = /(?<!\p{L})cehennem(?:\s+gibi|de\s+olamaz|de\s+yok|\s+yok)(?!\p{L})/iu;
+// Sıfır tolerans yumuşatma kelimeleri ("velet" / "serseri" yasaktır).
+const TR_FORBIDDEN_SOFTENERS = ['velet', 'serseri'];
 // Yumuşatma işaretleri: argo yerine geçmiş zayıf sözcükler.
 const TR_WEAK = [
   'velet', 'yaramaz', 'haylaz', 'afacan', 'yumurcak', 'şımarık', 'edepsiz',
   'terbiyesiz', 'utanmaz', 'arsız', 'densiz', 'küstah', 'serseri', 'çapkın',
   'zampara', 'kaba', 'saygısız', 'ahlaksız', 'kötü adam', 'kötü çocuk',
 ];
+
+// Dini ünlem ve deyim denetimi:
+// 1) "Allah" ve İslami deyimler tüm ciltlerde sıfır toleransla yasaktır.
+const ALLAH_TR_RE =
+  /(?<!\p{L})(?:allah\p{L}*|vallah\p{L}*|billah\p{L}*|tallahi|inşallah|maşallah|estağfurullah|bismillah\p{L}*|elhamdülillah|sübhanallah)(?!\p{L})/giu;
+// 2) "Tanrı / Tanrım / Aman Tanrım" yalnızca kaynak metinde "oh my" veya "god / goddess / deity" vb. varsa geçerlidir ("good" 2 'o' içerdiğinden dışlanır).
+const TANRI_TR_RE = /(?<!\p{L})tanrı\p{L}*(?!\p{L})/giu;
+const GOD_WORD_EN = '(?:god|g+o{3,}d+)';
+const EN_TANRI_BACKED_RE = new RegExp(
+  `(?<!\\p{L})(?:oh,?\\s*m+y+(?:\\s+${GOD_WORD_EN})?|my\\s+${GOD_WORD_EN}|thank\\s+${GOD_WORD_EN}|good\\s+${GOD_WORD_EN}|dear\\s+${GOD_WORD_EN}|for\\s+${GOD_WORD_EN}[’']?s\\s+sake|by\\s+${GOD_WORD_EN}|${GOD_WORD_EN}(?:s|dess|desses|ly|like|send)?|deit(?:y|ies)|divine|almighty|kami(?:-sama)?|lord)(?!\\p{L})`,
+  'giu'
+);
 
 // Yapay ("çeviri kokan") karşılıklar: kapıyı düşürmez, uyarı verir.
 const TR_ARTIFICIAL = ['siktiriboktan', 'sikindirik', 'amına koyayım', 'siktiğimin'];
@@ -72,7 +88,7 @@ const count = (text, list, stem = false) => {
   const hits = [];
   for (const w of list) {
     const re = stem ? new RegExp(`(?<![\\p{L}])${w}`, 'giu') : new RegExp(`(?<![\\p{L}])${w}(?![\\p{L}])`, 'giu');
-    const m = text.match(re);
+    const m = String(text || '').match(re);
     if (m) {
       n += m.length;
       hits.push(`${w}×${m.length}`);
@@ -84,25 +100,55 @@ const count = (text, list, stem = false) => {
 const dialogues = (t) => String(t || '').match(/“[^”]{1,400}”/gu) || [];
 
 function evaluatePageArgo(en, trText) {
-  const enS = count(en, EN_STRONG);
-  const trS = count(trText, TR_STRONG, true);
-  const trW = count(trText, TR_WEAK, true);
-  const enH = count(en, EN_HARD);
-  const trM = count(trText, TR_MILD, true);
+  const enStr = String(en || '');
+  const trStr = String(trText || '');
+  const enS = count(enStr, EN_STRONG);
+  const trS = count(trStr, TR_STRONG, true);
+  const trW = count(trStr, TR_WEAK, true);
+  const enH = count(enStr, EN_HARD);
+  const trM = count(trStr, TR_MILD, true);
+  const enInsults = count(enStr, EN_SOFTENABLE_INSULTS);
+  const trForbiddenSoft = count(trStr, TR_FORBIDDEN_SOFTENERS, true);
   const hardDef = enH.n ? Math.max(0, enH.n - trS.n) : 0;
   const mildDef = Math.max(0, (enS.n - enH.n) - trS.n - trM.n);
-  const hellCalque = SARCASTIC_HELL_EN_RE.test(en) && LITERAL_HELL_CALQUE_TR_RE.test(trText);
+  const hellCalque = SARCASTIC_HELL_EN_RE.test(enStr) && LITERAL_HELL_CALQUE_TR_RE.test(trStr);
+  const weakSoftening = trForbiddenSoft.n > 0;
+  const allahHits = trStr.match(ALLAH_TR_RE) || [];
+  const trTanriHits = trStr.match(TANRI_TR_RE) || [];
+  const enTanriHits = enStr.match(EN_TANRI_BACKED_RE) || [];
+  const unbackedTanriCount = Math.max(0, trTanriHits.length - enTanriHits.length);
   return {
     enS,
     trS,
     trW,
     enH,
     trM,
+    enInsults,
+    trForbiddenSoft,
     hardDef,
     mildDef,
     deficit: hardDef + mildDef,
     hellCalque,
+    weakSoftening,
+    allahCount: allahHits.length,
+    allahHits,
+    trTanriCount: trTanriHits.length,
+    enTanriCount: enTanriHits.length,
+    unbackedTanriCount,
   };
+}
+
+function detectParagraphArgoIssues(en, tr) {
+  const trStr = String(tr || '');
+  if (!trStr || /^\s*ÇN\s*:/u.test(trStr)) return [];
+  const ev = evaluatePageArgo(en, trStr);
+  const issues = [];
+  if (ev.hardDef > 0) issues.push('hard-profanity-drop');
+  if (ev.hellCalque) issues.push('sarcastic-hell-calque');
+  if (ev.weakSoftening) issues.push('weak-insult-softening');
+  if (ev.allahCount > 0) issues.push('allah-idiom');
+  if (ev.unbackedTanriCount > 0) issues.push('unbacked-tanri');
+  return issues;
 }
 
 function runArgoCli(cliArgs = process.argv.slice(2)) {
@@ -121,6 +167,9 @@ function runArgoCli(cliArgs = process.argv.slice(2)) {
 
   const rows = [];
   const calqueRows = [];
+  const weakSofteningRows = [];
+  const allahRows = [];
+  const unbackedTanriRows = [];
   for (const [vol, [sf, tf]] of Object.entries(MAP)) {
     if (only && vol !== only) continue;
     const srcPath = path.join(ROOT, sf);
@@ -134,17 +183,44 @@ function runArgoCli(cliArgs = process.argv.slice(2)) {
       console.error(`✗ Bölüm bulunamadı (Cilt ${vol}): "${chArg}"`);
       process.exit(1);
     }
-    for (let i = 0; i < srcArr.length; i++) {
+    const maxPage = Math.max(
+      srcArr.length,
+      ...Object.keys(tr)
+        .map((k) => Number(k))
+        .filter((n) => Number.isFinite(n))
+    );
+    for (let i = 0; i < maxPage; i++) {
       const page = i + 1;
       if (pageArg && page !== pageArg) continue;
       if (cr && (page < cr.from || page > cr.to)) continue;
       const en = unwrapEN(srcArr[i] && srcArr[i].text).replace(/\(TN:[\s\S]*?(?:\)|$)/gu, ' ');
-      if (!en) continue;
       const arr = tr[String(page)] || [];
-      const trText = arr.filter((t) => !String(t).startsWith('ÇN:')).join('\n');
+      const storyParas = arr.filter((t) => !/^\s*ÇN\s*:/u.test(String(t)));
+      if (!en && storyParas.length === 0) continue;
+      const trText = storyParas.join('\n');
       const ev = evaluatePageArgo(en, trText);
       if (ev.hellCalque) {
         calqueRows.push({ vol, page, enDlg: dialogues(en), trDlg: dialogues(trText) });
+      }
+      if (ev.weakSoftening) {
+        weakSofteningRows.push({
+          vol,
+          page,
+          hits: ev.trForbiddenSoft.hits.join(' '),
+          enHits: ev.enInsults.hits.concat(ev.enH.hits).join(' '),
+        });
+      }
+      if (ev.allahCount > 0) {
+        allahRows.push({ vol, page, hits: ev.allahHits.join(', ') });
+      }
+      if (ev.unbackedTanriCount > 0) {
+        unbackedTanriRows.push({
+          vol,
+          page,
+          enTanri: ev.enTanriCount,
+          trTanri: ev.trTanriCount,
+          excess: ev.unbackedTanriCount,
+        });
       }
       if (!ev.enS.n || ev.deficit <= 0) continue;
       rows.push({
@@ -192,18 +268,29 @@ function runArgoCli(cliArgs = process.argv.slice(2)) {
   const hardRows = rows.filter((r) => r.hardDef > 0);
   const artHits = [];
   for (const m of TR_ARTIFICIAL) {
-    const re = new RegExp(`(?<![\\p{L}])${m}(?![\\p{L}])`, 'giu');
+    const re = new RegExp(`(?<![\\p{L}])${m}(?![\\p{L}])`, 'iu');
     for (const [vol, pair] of Object.entries(MAP)) {
+      if (only && vol !== only) continue;
       const tr = JSON.parse(fs.readFileSync(path.join(ROOT, pair[1]), 'utf8'));
       for (const [pg, arr] of Object.entries(tr)) {
-        if (only && vol !== only) continue;
+        const pNum = Number(pg);
+        if (hasChFlag) {
+          const cr = range(vol, chArg);
+          if (cr && (pNum < cr.from || pNum > cr.to)) continue;
+        }
         for (const x of arr) if (re.test(String(x))) artHits.push(`C${vol} s.${pg}: ${m}`);
       }
     }
   }
   if (artHits.length) console.warn(`! Yapay küfür uyarısı (${artHits.length}): ${artHits.slice(0, 5).join(' · ')}`);
   if (cliArgs.includes('--check')) {
-    if (hardRows.length || calqueRows.length) {
+    if (
+      hardRows.length ||
+      calqueRows.length ||
+      weakSofteningRows.length ||
+      allahRows.length ||
+      unbackedTanriRows.length
+    ) {
       if (hardRows.length) {
         console.error(`✗ Argo sadakati: ${hardRows.length} sayfada ağır hakaret yumuşatılmış`);
         for (const r of hardRows.slice(0, 10)) console.error(`   C${r.vol} s.${r.page} EN ${r.enN} -> TR ${r.trN}`);
@@ -212,9 +299,25 @@ function runArgoCli(cliArgs = process.argv.slice(2)) {
         console.error(`✗ Argo sadakati: ${calqueRows.length} sayfada sarkastik "hell" düz "cehennem" kalkesiyle çevrilmiş`);
         for (const r of calqueRows.slice(0, 10)) console.error(`   C${r.vol} s.${r.page}`);
       }
+      if (weakSofteningRows.length) {
+        console.error(`✗ Argo sadakati: ${weakSofteningRows.length} sayfada "velet/serseri" yumuşatması bulundu`);
+        for (const r of weakSofteningRows.slice(0, 10)) {
+          console.error(`   C${r.vol} s.${r.page} (${r.hits})`);
+        }
+      }
+      if (allahRows.length) {
+        console.error(`✗ Dini deyim yasağı: ${allahRows.length} sayfada "Allah" / İslami deyim kullanımı bulundu`);
+        for (const r of allahRows.slice(0, 10)) console.error(`   C${r.vol} s.${r.page} (${r.hits})`);
+      }
+      if (unbackedTanriRows.length) {
+        console.error(`✗ Kaynağa sadakat: ${unbackedTanriRows.length} sayfada kaynakta karşılığı olmayan "Tanrı/Tanrım" kullanımı bulundu`);
+        for (const r of unbackedTanriRows.slice(0, 10)) {
+          console.error(`   C${r.vol} s.${r.page} EN ${r.enTanri} -> TR ${r.trTanri}`);
+        }
+      }
       process.exit(1);
     }
-    console.log('✓ Argo sadakati: yumuşatılmış sayfa yok');
+    console.log('✓ Argo sadakati: yumuşatılmış sayfa, Allah kullanımı veya kaynaksız Tanrım eklemesi yok');
     return;
   }
   console.log(`Ağır hakaret açığı: ${hardCount} sayfa · hafif küfür notu: ${rows.length - hardCount} sayfa · toplam eksiklik: ${total}`);
@@ -243,10 +346,16 @@ module.exports = {
   EN_HARD,
   EN_MILD,
   EN_STRONG,
+  EN_SOFTENABLE_INSULTS,
   TR_MILD,
   TR_STRONG,
   TR_WEAK,
+  TR_FORBIDDEN_SOFTENERS,
+  ALLAH_TR_RE,
+  TANRI_TR_RE,
+  EN_TANRI_BACKED_RE,
   count,
   evaluatePageArgo,
+  detectParagraphArgoIssues,
   runArgoCli,
 };
