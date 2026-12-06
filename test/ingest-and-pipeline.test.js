@@ -315,11 +315,36 @@ function testAllVolumesCanonicalArtifactsAndServer() {
 }
 
 function testVols5To7StructuralAndTocInvariants() {
-  console.log('7. Verifying Vols 5, 6, and 7 credits cleanup, canonical TOC labels, whispers, and ÇN notes...');
+  console.log('7. Verifying Vols 4.5, 6, 7, 8, 9, and 10 credits cleanup, canonical TOC labels, whispers, and ÇN notes...');
+  const expectedEmptyCreditPages = [
+    ['4.5', [7, 347]],
+    ['6', [6]],
+    ['7', [5]],
+    ['8', [6]],
+    ['9', [7]],
+    ['10', [11, 255]],
+  ];
+  for (const [volKey, creditPages] of expectedEmptyCreditPages) {
+    const cfg = VOLUMES[volKey];
+    const srcArr = JSON.parse(fs.readFileSync(cfg.sourceFile, 'utf8'));
+    const finalObj = JSON.parse(fs.readFileSync(cfg.finalFile, 'utf8'));
+    const book = buildBook(cfg);
+    for (const pgNum of creditPages) {
+      const srcPage = srcArr.find((p) => p.page === pgNum);
+      assert.ok(srcPage, `Vol ${volKey} source.json missing page ${pgNum}`);
+      assert.strictEqual(srcPage.text, '', `Vol ${volKey} source.json credit page ${pgNum} must have empty text`);
+      assert.deepStrictEqual(
+        finalObj[String(pgNum)] || [],
+        [],
+        `Vol ${volKey} paragraphs_final.json credit page ${pgNum} must be empty`
+      );
+      const bookPage = book.pages.find((p) => p.n === pgNum);
+      assert.ok(bookPage, `Vol ${volKey} buildBook() missing page ${pgNum}`);
+      assert.deepStrictEqual(bookPage.tr, [], `Vol ${volKey} buildBook() page ${pgNum} must serve empty tr[]`);
+      assert.deepStrictEqual(bookPage.en, [], `Vol ${volKey} buildBook() page ${pgNum} must serve empty en[]`);
+    }
+  }
   const v6Final = JSON.parse(fs.readFileSync(VOLUMES['6'].finalFile, 'utf8'));
-  const v7Final = JSON.parse(fs.readFileSync(VOLUMES['7'].finalFile, 'utf8'));
-  assert.deepStrictEqual(v6Final['6'], [], 'Vol 6 leaked fan-translation credits page 6 must be empty');
-  assert.deepStrictEqual(v7Final['5'], [], 'Vol 7 leaked fan-translation credits page 5 must be empty');
   assert.strictEqual(v6Final['233'][0], '◇', 'Vol 6 page 233 must start with scene divider ◇');
 
   for (const k of ['5', '6', '7', '8', '9', '9.5', '10', '11', '12']) {

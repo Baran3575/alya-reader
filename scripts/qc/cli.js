@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const {
+  TN_RE,
   runVerify,
   findEnResidueMatches,
   findEnSlangMatches,
@@ -20,7 +21,7 @@ const {
   hasSamaSenMismatch,
   hasSenSizCollision,
 } = require('./verify');
-const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph } = require('./en_ads');
+const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph, scanSourceAds } = require('./en_ads');
 const { findLigaturePages } = require('./en_quality');
 const { auditVolumeMeaning } = require('./audit_meaning');
 const { evaluateData, score } = require('./quality');
@@ -133,6 +134,7 @@ const ZERO_TOLERANCE = [
   'bozuk ek / kök birleşimi',
   'çevirmen notu',
   'filigran / reklam sızıntısı',
+  'kaynak metinde fan-kredi / reklam sızıntısı',
   'köşeli dipnot kalıntısı',
   'OCR çöp / bozuk dizgi',
 ];
@@ -602,7 +604,7 @@ function findPredicateDetails(data, pred) {
 }
 
 function findTranslatorNotesDetails(data) {
-  const re = /(?<!\p{L})TN\s*:/gu;
+  const re = new RegExp(TN_RE.source, 'u');
   const matches = [];
   for (const [pg, arr] of Object.entries(data)) {
     arr.forEach((text, i) => {
@@ -796,7 +798,17 @@ function main() {
       });
     }
 
-    // 3b. Kaynak metin kopuk PDF ligatür ve iki dilli anlam/kutupluluk kapısı (salt okunur)
+    // 3b. Kaynak metin fan-kredi / reklam sızıntısı, kopuk PDF ligatür ve iki dilli anlam/kutupluluk kapısı
+    if (vol !== '4') {
+      const sourceAdHits = scanSourceAds(vol);
+      if (sourceAdHits.length > 0) {
+        hardFails.push({
+          label: 'kaynak metinde fan-kredi / reklam sızıntısı',
+          value: sourceAdHits.length,
+          details: sourceAdHits.map((h) => `s.${h.page}: ${h.lines[0].slice(0, 95)}`),
+        });
+      }
+    }
     const sourceLigatures = findSourceLigatureViolations(vol);
     if (sourceLigatures.length > 0) {
       hardFails.push({

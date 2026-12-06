@@ -1,5 +1,5 @@
 // Automated verification of QC CLI, Schema, and Regression Gating
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -1116,6 +1116,99 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
   console.log('  ✓ Source ligature, argo sarcastic-hell, and audit_meaning --check semantic gates verified');
 }
 
+function testCorpusContaminationAndHardenedQcGates() {
+  console.log('Testing [1]:-[9]: footnote stripping/flagging, OCR acronym caps gate, doxx & source credit gates...');
+  const os = require('os');
+  const { notes } = require('../scripts/naturalize');
+  const { TN_RE } = require('../scripts/qc/verify');
+  const { AD_RE, scanSourceAds } = require('../scripts/qc/en_ads');
+
+  // 1) naturalize.notes() strips standalone and inline [1]:-[9]: footnotes while preserving ÇN: and {...} whispers
+  assert.strictEqual(notes('[1]: Japoncada dousen bakır tel demektir.'), '');
+  assert.strictEqual(notes('“Ah, Rentsuku, değil mi?” [4]: Kurgusal seri adı.'), '“Ah, Rentsuku, değil mi?”');
+  assert.strictEqual(notes('{Seni asla affetmeyeceğim…} [2]: Rusça fısıltı.'), '{Seni asla affetmeyeceğim…}');
+  assert.strictEqual(notes('ÇN: “Sumire” menekşe anlamına gelir.'), 'ÇN: “Sumire” menekşe anlamına gelir.');
+
+  // 2) verify.TN_RE flags [1]:-[9]: and TN:, while ignoring ÇN:
+  for (let n = 1; n <= 9; n++) {
+    assert.strictEqual(new RegExp(TN_RE.source, 'u').test(`[${n}]: Dipnot metni`), true, `TN_RE must match [${n}]:`);
+  }
+  assert.strictEqual(new RegExp(TN_RE.source, 'u').test('ÇN: Meşru çevirmen notu.'), false, 'TN_RE must not match ÇN:');
+  assert.strictEqual(AD_RE.test('If you repost this we will doxx you.'), true, 'AD_RE must flag doxx threats');
+
+  // 3) All non-legacy volumes (4.5 and 5..12) have zero source fan-credit/ad hits
+  for (const vol of ['4.5', '5', '6', '7', '8', '9', '9.5', '10', '11', '12']) {
+    assert.deepStrictEqual(scanSourceAds(vol), [], `Expected 0 source ad/credit hits in Vol ${vol}`);
+  }
+
+  // 4) caps.js --check passes cleanly and rejects removed OCR tokens (MMLC, NM, ASK, FTL)
+  const capsClean = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'qc', 'caps.js'), '--check'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.strictEqual(capsClean.status, 0, `caps.js --check must exit 0 on clean corpus: ${capsClean.stdout}`);
+
+  const v95Path = path.join(ROOT, 'data95', 'paragraphs_final.json');
+  withExactFileRestore(v95Path, (origV95) => {
+    for (const ocrTok of ['MMLC', 'NM', 'ASK', 'FTL']) {
+      const d = JSON.parse(origV95);
+      d['16'][0] = `${ocrTok} SSSS~`;
+      fs.writeFileSync(v95Path, JSON.stringify(d));
+      const capsFail = spawnSync(
+        process.execPath,
+        [path.join(ROOT, 'scripts', 'qc', 'caps.js'), '--vol', '9.5', '--check'],
+        { cwd: ROOT, encoding: 'utf8' }
+      );
+      assert.strictEqual(capsFail.status, 1, `caps.js --check must reject OCR uppercase token ${ocrTok}`);
+      assert(capsFail.stdout.includes(ocrTok), `caps.js output must report ${ocrTok}`);
+    }
+
+    // 5) cli.js --strict flags [1]:-[9]: footnotes and doxx strings in paragraphs_final.json
+    const dNote = JSON.parse(origV95);
+    dNote['13'][0] = '[1]: Çevirmen dipnotu sızıntısı.';
+    fs.writeFileSync(v95Path, JSON.stringify(dNote));
+    const resNote = runCLI(['--volume', '9.5', '--strict'], false);
+    assert.strictEqual(resNote.code, 1, '[1]: footnote must fail cli.js --strict');
+    assert(resNote.out.includes('çevirmen notu'), 'cli.js must report çevirmen notu for [1]:');
+
+    const dDoxx = JSON.parse(origV95);
+    dDoxx['13'][0] = 'Paylaşanları doxxlayacağız.';
+    fs.writeFileSync(v95Path, JSON.stringify(dDoxx));
+    const resDoxx = runCLI(['--volume', '9.5', '--strict'], false);
+    assert.strictEqual(resDoxx.code, 1, 'doxx threat must fail cli.js --strict');
+    assert(resDoxx.out.includes('filigran / reklam sızıntısı'), 'cli.js must report filigran / reklam sızıntısı for doxx');
+  });
+
+  // 6) cli.js zero-tolerance source fan-credit gate fails when sourceFile contains credits/doxx (without mutating read-only source.json)
+  const tmpSrc = path.join(os.tmpdir(), `alya-qc-src-credit-${process.pid}.json`);
+  const tmpPreload = path.join(os.tmpdir(), `alya-qc-preload-${process.pid}.js`);
+  try {
+    const cleanSrc95 = JSON.parse(fs.readFileSync(path.join(ROOT, 'data95', 'source.json'), 'utf8'));
+    cleanSrc95[0] = { ...cleanSrc95[0], text: 'TLed and Edited by: NaCl — do not repost or we will doxx you' };
+    fs.writeFileSync(tmpSrc, JSON.stringify(cleanSrc95));
+    fs.writeFileSync(
+      tmpPreload,
+      `const { VOLUMES } = require(${JSON.stringify(path.join(ROOT, 'scripts', 'lib', 'volumes.js'))});\n` +
+        `VOLUMES['9.5'].sourceFile = ${JSON.stringify(tmpSrc)};\n`
+    );
+    const srcGateRes = spawnSync(
+      process.execPath,
+      ['-r', tmpPreload, CLI, '--volume', '9.5', '--strict'],
+      { cwd: ROOT, encoding: 'utf8' }
+    );
+    assert.strictEqual(srcGateRes.status, 1, 'cli.js must exit 1 when source.json contains fan-credit or doxx text');
+    assert(
+      (srcGateRes.stdout + srcGateRes.stderr).includes('kaynak metinde fan-kredi / reklam sızıntısı'),
+      'cli.js must report kaynak metinde fan-kredi / reklam sızıntısı'
+    );
+  } finally {
+    if (fs.existsSync(tmpSrc)) fs.unlinkSync(tmpSrc);
+    if (fs.existsSync(tmpPreload)) fs.unlinkSync(tmpPreload);
+  }
+
+  console.log('  ✓ [1]:-[9]: footnote, OCR acronym caps, doxx, and zero-tolerance source credit gates verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -1138,6 +1231,7 @@ function runAll() {
   testChaptersJsonQualityGate();
   testCanonicalCorpusNotesAndChapterGates();
   testSourceLigatureArgoAndAuditMeaningSemanticGates();
+  testCorpusContaminationAndHardenedQcGates();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 

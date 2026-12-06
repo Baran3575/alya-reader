@@ -53,6 +53,9 @@ function notes(t) {
   if (/^\s*ÇN\s*:/u.test(s)) return s.trim();
   const { masked, whispers } = maskWhispers(s);
   const cleaned = masked
+    .replace(/^\s*\[\s*[1-9]\s*\]\s*:[\s\S]*$/u, '')
+    .replace(/\(\s*\[\s*[1-9]\s*\]\s*:[^()]*\)/gu, '')
+    .replace(/(?:^|\s+)\[\s*[1-9]\s*\]\s*:[^\n]*/gu, '')
     .replace(
       /\(\s*(?:TN|ÇN|T\/N|TL\s*note|Translator['’]?s?\s*note|Çevirmen\s*notu|Ed\.?\s*note)\s*:[^()]*(?:\([^()]*\)[^()]*)*\)/giu,
       ''
