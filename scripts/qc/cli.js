@@ -86,7 +86,7 @@ const TITLE_EN_RESIDUE_RE =
 const TITLE_EN_SLANG_RE =
   /(?<![\p{L}-])(?:amirite|n-whoa|welp|kii+nda|li’l|lil’|ain’t|gonna|wanna|gotta|yardım\s+edemedi\s+ama|Sağ\s*[?!]|brocon|siscon|ore-sama|normie|donna|cowlick|rom-com|imposter|bulldoze\p{L}*|threesome|crossdressing|mastermind|prologue|epilogue|afterword|interlude|chapter|short\s+story|side\s+story)(?![\p{L}-])/gui;
 const TITLE_TERMINOLOGY_RE =
-  /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|Rus\s+Deresi|Rusça\s+Cilve|sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))(?!\p{L})/gui;
+  /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|Rus\s+Deresi|Rusça\s+Cilve|sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))(?!\p{L})/iu;
 
 const VOLUMES = Object.fromEntries(
   VOLUME_KEYS.map((k) => [
@@ -247,7 +247,6 @@ function validateChaptersFile(titlesFile, vol) {
       htmlEntityErrors.push(`${ctx}: "${text}"`);
     }
     if (TITLE_TERMINOLOGY_RE.test(text)) {
-      TITLE_TERMINOLOGY_RE.lastIndex = 0;
       glossaryErrors.push(`${ctx}: "${text}"`);
     } else {
       for (const rule of glossaryRules) {
@@ -826,23 +825,22 @@ function main() {
       });
     }
 
-    // 4. Yama Doğrulama ve Regresyon (Cilt 4 için)
-    if (vol === '4') {
-      const patchesFile = path.join(ROOT, 'scripts', 'patches.json');
-      if (fs.existsSync(patchesFile)) {
-        try {
-          const patches = JSON.parse(fs.readFileSync(patchesFile, 'utf8'));
-          const patchRes = validatePatches(patches, data, { dryRun: true });
-          if (!patchRes.ok) {
-            hardFails.push({
-              label: 'geçersiz yama formatı / regresyonu',
-              value: patchRes.errors.length,
-              details: patchRes.errors,
-            });
-          }
-        } catch (e) {
-          hardFails.push({ label: 'yama dosyası hatası', value: e.message });
+    // 4. Yama Doğrulama ve Regresyon (tüm ciltlerin patches*.json defterleri için)
+    const patchFileName = vol === '4' ? 'patches.json' : `patches${REGISTRY[vol].slug}.json`;
+    const patchesFile = path.join(ROOT, 'scripts', patchFileName);
+    if (fs.existsSync(patchesFile)) {
+      try {
+        const patches = JSON.parse(fs.readFileSync(patchesFile, 'utf8'));
+        const patchRes = validatePatches(patches, data, { dryRun: true });
+        if (!patchRes.ok) {
+          hardFails.push({
+            label: 'geçersiz yama formatı / regresyonu',
+            value: patchRes.errors.length,
+            details: patchRes.errors,
+          });
         }
+      } catch (e) {
+        hardFails.push({ label: 'yama dosyası hatası', value: e.message });
       }
     }
 
@@ -998,6 +996,7 @@ if (require.main === module) {
 
 module.exports = {
   VOLUMES,
+  TITLE_TERMINOLOGY_RE,
   MIN_VOLUME_ILLUSTRATIONS,
   MIN_VOLUME_FRONT_ILLUSTRATIONS,
   MIN_VOLUME_BODY_ILLUSTRATIONS,

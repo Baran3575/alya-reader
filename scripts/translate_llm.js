@@ -12,12 +12,20 @@ const { naturalize, notes } = require('./naturalize');
 const { score } = require('./qc/quality');
 const { scorePage, trText } = require('./qc/fidelity');
 const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph } = require('./qc/en_ads');
+const { detectParagraphArgoIssues } = require('./qc/argo');
+const { findEnSlangMatches } = require('./qc/verify');
+const { chaptersOf } = require('./qc/chapters');
 const { ensureDir } = require('./ingest/lib/cache');
 
 const CACHE_DIR = path.join(ROOT, '.cache', 'translate');
 const DEEPL_KEY_PATH = path.join(ROOT, '.deepl-key');
-const DEEPL_KEY =
-  process.env.DEEPL_KEY || (fs.existsSync(DEEPL_KEY_PATH) ? fs.readFileSync(DEEPL_KEY_PATH, 'utf8').trim() : '');
+function getDeeplKey() {
+  return (
+    process.env.DEEPL_KEY ||
+    process.env.DEEPL_API_KEY ||
+    (fs.existsSync(DEEPL_KEY_PATH) ? fs.readFileSync(DEEPL_KEY_PATH, 'utf8').trim() : '')
+  );
+}
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
@@ -63,7 +71,7 @@ const ORTHOGRAPHY_FIXES = [
   [/(?<!\p{L})a+m+i+r+i+t+e+(?!\p{L})/gui, (m) => matchCase('değil mi', m)],
   [/(?<!\p{L})(?:m[’']?k+a+y+|o+k+a+y+)(?!\p{L})/gui, (m) => matchCase('tamam', m)],
   [/(?<!\p{L})[’']?k+a{2,}y+(?!\p{L})/gui, (m) => matchCase('tamam mı', m.replace(/^[’']/, ''))],
-  [/(?<!\p{L})(?:g+e{3,}z+|j+e{3,}z+|s+h+e{3,}s+h+)(?!\p{L})/gui, (m) => matchCase('Tanrım', m)],
+  [/(?<!\p{L})(?:g+e{3,}z+|j+e{3,}z+|s+h+e{3,}s+h+)(?!\p{L})/gui, (m) => matchCase('off', m)],
   [/(?<!\p{L})(?:y+e{2,}a+h+|y+e+a{2,}h+)(?!\p{L})/gui, (m) => matchCase('evet', m)],
   [/(?<!\p{L})(?:y+a{2,}y+|y+e+a+y{2,})(?!\p{L})/gui, (m) => matchCase('yaşasın', m)],
   [/(?<!\p{L})o{2,}p+s+(?!\p{L})/gui, (m) => matchCase('hoppala', m)],
@@ -312,8 +320,13 @@ function buildLlmMessages(texts, prevContext = [], glossary = loadGlossary()) {
   const system = [
     'Sen Japon light novel serisi "Alya Bazen Duygularını Rusça Saklar" (Roshidere) için uzman bir edebî Türkçe çevirmensin.',
     CHARACTER_VOICE_GUIDE,
-    `Terim ve İsim Kuralları: İsimleri hep şu kanonik biçimde koru: Masachika, Alisa, Alya, Yuki, Masha, Ayano, Chisaki, Touya, Sayaka, Nonoa, Suou, Kujou, Kimishima, Sarashina, Seirei Akademisi (${glossaryLines}). "Dere", "Tsundere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen" gibi anime/light novel özel terimlerini "Cilve" vb. Türkçe karşılıklara çevirme; özgün hâliyle koru (ör. "Rus Dere").`,
+    `Terim ve İsim Kuralları: İsimleri hep şu kanonik biçimde koru: Masachika, Alisa, Alya, Yuki, Masha, Ayano, Chisaki, Touya, Sayaka, Nonoa, Suou, Kujou, Kimishima, Sarashina, Seirei Akademisi (${glossaryLines}). "Dere", "Tsundere", "Yandere", "Roshidere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen", "Animate" gibi anime/light novel özel terimlerini "Cilve" vb. Türkçe karşılıklara çevirme; özgün hâliyle koru (ör. "Rus Dere").`,
     'Rusça Fısıltı Kuralı: Süslü parantez içindeki {...} ifadeler Alya veya Masha’nın Rusça fısıltılarıdır; süslü parantezleri {...} AYNEN koru ve içindeki cümleyi samimi, doğal bir fısıltı Türkçesiyle çevir.',
+    'Argo, Sertlik ve Dini Ünlem Sadakati Kuralları (docs/argo.md):',
+    '1. "Allah" ve "Allah" temelli tüm İslami deyimler ("Hay Allah", "Allah aşkına", "her Allah’ın günü", "Allah’ım", "vallahi", "inşallah", "maşallah" vb.) KESİNLİKLE YASAKTIR (sıfır tolerans); Japon lise evrenine uygun seküler ifadeler kullan (ör. "day in, day out" -> "her gün / gün be gün").',
+    '2. "Tanrı", "Tanrım" ve "Aman Tanrım" yalnızca İngilizce kaynak paragrafta açıkça "oh my god", "oh my", "my god", "thank god", "good god", "dear god", "for God’s sake", "god", "goddess", "deity" vb. geçtiğinde korunabilir. Kaynakta bu ifadeler yokken ("gosh", "my, my", "oh dear", "thank goodness" vb.) metne ASLA "Tanrı / Tanrım / Aman Tanrım" ekleme.',
+    '3. "geez", "jeez", "sheesh" (uzatılmış "geeez", "jeeezz", "sheeesh" dahil) ünlemlerini ASLA "Tanrım" diye çevirme; konuşanın tonuna ve sahneye göre "aman", "ay", "of" veya "off" olarak çevir.',
+    '4. Kaynak metindeki ağır küfür ve hakaretleri ("fuck", "bitch", "bastard", "asshole", "dumbass", "slut", "whore", "cunt", "dick" vb.) düşürmeden eşdeğer sertlikte doğal Türkçeyle karşıla; "brat", "punk" veya ağır hakaretleri ASLA "velet" ya da "serseri" ile yumuşatma.',
     'Anlam, Kutupluluk ve Özne-Eylem Sadakati Kuralları:',
     '1. Sarkastik İngilizce ret ve alay kalıplarını ("Like hell", "No way in hell", "... my ass", bağımsız "As if.") ASLA olumlu cümleye çevirme ve ASLA kelimesi kelimesine ("Cehennem gibi", "Cehennemde olamaz", "kıçım", tek başına "Sanki.") aktarma; bağlama ve karakter sesine uygun doğal Türkçe reddiyeler kullan ("Ne münasebet!", "Hadi oradan!", "Asla olmaz!", "Çok beklersin!", "Yok daha neler!", "Külahıma anlat!").',
     '2. "quote unquote" / "quote-unquote" / "quote-on-quote" niteleyicilerini ASLA "alıntı" köküyle ("alıntı-alıntı", "alıntı yapmadan", "alıntısız") çevirme; "sözüm ona", "sözde" veya "tırnak içinde" kullan.',
@@ -353,7 +366,8 @@ function buildLlmEditMessages(enTexts, trDrafts, nearbyContext = {}, glossary = 
     'Sen Japon light novel serisi "Alya Bazen Duygularını Rusça Saklar" (Roshidere) için uzman bir iki dilli edebî Türkçe editörsün.',
     'Görevin: İngilizce kaynak metni (`en`), taslak Türkçe paragrafı (`tr_draft`) ve komşu Türkçe bağlamını birlikte okuyarak mekanik çeviri kalıplarını ve bozuk yeniden yazım izlerini akıcı, doğal ve sadık edebî Türkçeye dönüştürmektir.',
     CHARACTER_VOICE_GUIDE,
-    `Sözlük ve Terminoloji Kuralları (${glossaryLines}): Kanonik özel adları koru; "Dere", "Tsundere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen" terimlerini Türkçeleştirme.`,
+    `Sözlük ve Terminoloji Kuralları (${glossaryLines}): Kanonik özel adları koru; "Dere", "Tsundere", "Yandere", "Roshidere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen", "Animate" terimlerini Türkçeleştirme.`,
+    'Argo ve Dini İfade Kuralları: "Allah" ve tüm "Allah" temelli İslami deyimleri ("Hay Allah", "Allah aşkına", "her Allah’ın günü", "vallahi", "inşallah", "maşallah" vb.) kesinlikle temizle (sıfır tolerans). İngilizce kaynakta (`en`) açıkça "oh my", "oh my god", "thank god", "god", "goddess", "deity" vb. geçiyorsa "Tanrı / Tanrım / Aman Tanrım" kullanımını koru; kaynakta bunlar yokken ("geez", "jeez", "sheesh", "gosh", "my, my", "oh dear", "thank goodness" vb.) "Tanrı / Tanrım" kullanma ve "geez / jeez / sheesh" ünlemlerini bağlama göre "aman", "ay", "of" veya "off" yap. Ağır küfürleri düşürme ve hakaretleri ASLA "velet" ya da "serseri" ile yumuşatma.',
     'Edebî Düzeltme ve Yapısal Sadakat Kuralları:',
     '1. "bir şekilde", "bir biçimde", "-ma/-me hakkında" (ör. "arkadaş edinme hakkında" -> "arkadaş edinmekte"), "söz konusu", "iş oraya gelince", "açısından/bakımından", işitsel/duygusal "duruyordu" (ör. "sesi şaşkın duruyordu" -> "sesi şaşkın geliyordu", "şaşkın duruyordu" -> "şaşırmış hâldeydi / şaşkın görünüyordu" yerine cümleye uygun doğal fiil) gibi kalıpları kelimesi kelimesine eş anlamlı yamamadan cümlenin anlamına göre doğal Türkçeyle yeniden kur.',
     '2. Kutupluluk ve deyim sadakatini denetle: "Like hell", "No way in hell", "... my ass" ve bağımsız "As if." ret ifadelerinin olumluya dönmesini veya "Cehennem gibi", "Cehennemde olamaz", "kıçım", "Sanki." kalkelerini doğal Türkçe reddiyelerle ("Ne münasebet!", "Hadi oradan!", "Asla olmaz!", "Yok daha neler!") düzelt; "quote unquote" için "alıntı" yerine "sözüm ona / sözde" kullan; "barely ... when" ("daha yeni … olmuştu ki") ve "much less" ("… şöyle dursun") cümlelerinde zamansal ve olumsuz kapsamı koru.',
@@ -599,12 +613,13 @@ async function googleBatchTranslate(texts, from = 'en', to = 'tr') {
 }
 
 async function deeplBatchTranslate(texts) {
-  if (!DEEPL_KEY) return null;
+  const deeplKey = getDeeplKey();
+  if (!deeplKey) return null;
   try {
     const r = await fetch('https://api-free.deepl.com/v2/translate', {
       method: 'POST',
       headers: {
-        Authorization: 'DeepL-Auth-Key ' + DEEPL_KEY,
+        Authorization: 'DeepL-Auth-Key ' + deeplKey,
         'Content-Type': 'application/json',
         'User-Agent': UA,
       },
@@ -625,21 +640,101 @@ async function deeplBatchTranslate(texts) {
   return null;
 }
 
+function resolveTranslationEngineDescriptor(opts = {}) {
+  const deeplActive = Boolean((opts && opts.deeplKey) || getDeeplKey());
+  if (opts && typeof opts.llmClient === 'function') {
+    return {
+      provider: String(opts.providerName || opts.provider || 'custom-llm'),
+      model: String(opts.model || 'custom'),
+      draftEngine: opts.draftFirst ? (deeplActive ? 'deepl' : 'google') : null,
+    };
+  }
+  const explicitProvider = opts && opts.provider ? String(opts.provider).toLowerCase() : '';
+  if (explicitProvider === 'openai' || (!explicitProvider && process.env.OPENAI_API_KEY)) {
+    return {
+      provider: 'openai',
+      model: String((opts && opts.model) || process.env.OPENAI_MODEL || 'gpt-4o-mini'),
+      draftEngine: opts.draftFirst ? (deeplActive ? 'deepl' : 'google') : null,
+    };
+  }
+  if (explicitProvider === 'gemini' || (!explicitProvider && process.env.GEMINI_API_KEY)) {
+    return {
+      provider: 'gemini',
+      model: String((opts && opts.model) || process.env.GEMINI_MODEL || 'gemini-2.0-flash'),
+      draftEngine: opts.draftFirst ? (deeplActive ? 'deepl' : 'google') : null,
+    };
+  }
+  if (explicitProvider === 'anthropic' || (!explicitProvider && process.env.ANTHROPIC_API_KEY)) {
+    return {
+      provider: 'anthropic',
+      model: String((opts && opts.model) || process.env.ANTHROPIC_MODEL || 'claude-3-5-haiku-latest'),
+      draftEngine: opts.draftFirst ? (deeplActive ? 'deepl' : 'google') : null,
+    };
+  }
+  if (explicitProvider === 'deepl' || (!explicitProvider && deeplActive)) {
+    return {
+      provider: 'deepl',
+      model: String((opts && opts.model) || 'deepl-v2'),
+      draftEngine: opts.draftFirst ? 'deepl' : null,
+    };
+  }
+  return {
+    provider: 'google',
+    model: String((opts && opts.model) || 'gtx'),
+    draftEngine: opts.draftFirst ? (deeplActive ? 'deepl' : 'google') : null,
+  };
+}
+
+function computeGlossaryDigest(glossary) {
+  const active = glossary && typeof glossary === 'object' ? glossary : loadGlossary();
+  const sortedEntries = Object.entries(active).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return crypto.createHash('sha256').update(JSON.stringify(sortedEntries)).digest('hex').slice(0, 16);
+}
+
+function computePromptDigest(glossary, opts = {}) {
+  if (opts && opts.promptDigest) return String(opts.promptDigest);
+  const active = glossary && typeof glossary === 'object' ? glossary : loadGlossary();
+  const transSys = buildLlmMessages(['__probe__'], [], active)[0].content;
+  const editSys = buildLlmEditMessages(['__probe__'], ['__probe__'], {}, active)[0].content;
+  const salt = opts && opts.promptSalt ? `\n---\n${opts.promptSalt}` : '';
+  return crypto
+    .createHash('sha256')
+    .update(`${transSys}\n---\n${editSys}${salt}`)
+    .digest('hex')
+    .slice(0, 16);
+}
+
+function computeChunkCacheKey(texts, glossary = loadGlossary(), opts = {}) {
+  const prepared = (Array.isArray(texts) ? texts : []).map(normalizeWhisperBraces);
+  const activeGlossary = glossary && typeof glossary === 'object' ? glossary : loadGlossary();
+  const engine = resolveTranslationEngineDescriptor(opts);
+  const payload = {
+    v: 4,
+    texts: prepared,
+    provider: engine.provider,
+    model: engine.model,
+    draftFirst: Boolean(opts.draftFirst),
+    draftEngine: engine.draftEngine,
+    llmEdit: Boolean(opts.llmEdit),
+    promptDigest: computePromptDigest(activeGlossary, opts),
+    glossaryDigest: computeGlossaryDigest(activeGlossary),
+  };
+  return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex').slice(0, 28);
+}
+
 async function translateChunk(texts, prevContext, glossary, volSlug, opts = {}) {
   const { force = false } = opts;
+  const activeGlossary = glossary && typeof glossary === 'object' ? glossary : loadGlossary();
   const prepared = texts.map(normalizeWhisperBraces);
-  const hash = crypto
-    .createHash('sha256')
-    .update(JSON.stringify({ v: 3, texts: prepared }))
-    .digest('hex')
-    .slice(0, 28);
-  const chunkCacheFile = path.join(ensureDir(path.join(CACHE_DIR, `vol_${volSlug || '4'}`)), `${hash}.json`);
+  const hash = computeChunkCacheKey(texts, activeGlossary, opts);
+  const baseCacheDir = opts && opts.cacheDir ? opts.cacheDir : CACHE_DIR;
+  const chunkCacheFile = path.join(ensureDir(path.join(baseCacheDir, `vol_${volSlug || '4'}`)), `${hash}.json`);
 
   if (!force && fs.existsSync(chunkCacheFile)) {
     try {
       const cached = JSON.parse(fs.readFileSync(chunkCacheFile, 'utf8'));
       if (Array.isArray(cached) && cached.length === texts.length) {
-        return cached.map((t) => refineLiteraryTurkish(t, glossary));
+        return cached.map((t) => refineLiteraryTurkish(t, activeGlossary));
       }
     } catch {}
   }
@@ -650,7 +745,7 @@ async function translateChunk(texts, prevContext, glossary, volSlug, opts = {}) 
 
   if (hasLlmKey && !opts.draftFirst) {
     try {
-      rawTranslations = await translateChunkViaLlm(prepared, prevContext, glossary, opts);
+      rawTranslations = await translateChunkViaLlm(prepared, prevContext, activeGlossary, opts);
       if (rawTranslations) usedDirectLlm = true;
     } catch (err) {
       console.warn(`  [llm uyarı] API çağrısı yedek motora devredildi: ${err.message}`);
@@ -675,7 +770,7 @@ async function translateChunk(texts, prevContext, glossary, volSlug, opts = {}) 
         prepared,
         rawTranslations,
         { previous: prevContext },
-        glossary,
+        activeGlossary,
         opts
       );
       if (edited && edited.length === texts.length) {
@@ -687,7 +782,7 @@ async function translateChunk(texts, prevContext, glossary, volSlug, opts = {}) 
   }
 
   if (!refined) {
-    refined = rawTranslations.map((tr) => refineLiteraryTurkish(tr, glossary));
+    refined = rawTranslations.map((tr) => refineLiteraryTurkish(tr, activeGlossary));
   }
 
   fs.writeFileSync(chunkCacheFile, JSON.stringify(refined));
@@ -1573,7 +1668,7 @@ async function polishExistingVolume(volCfg, opts = {}) {
 
     const targets = flatItems
       .map((item, flatIdx) => ({ item, flatIdx, q: score(item.pg, item.i, item.tr) }))
-      .filter(({ item, q }) => !/^\s*ÇN\s*:/u.test(item.tr) && (opts.force || q.score >= 2));
+      .filter(({ item, q }) => shouldPolishParagraph(item.en, item.tr, q, opts));
 
     const EDIT_BATCH = 8;
     for (let b = 0; b < targets.length; b += EDIT_BATCH) {
@@ -1638,12 +1733,112 @@ async function polishExistingVolume(volCfg, opts = {}) {
   return data;
 }
 
+function shouldPolishParagraph(en, tr, q, opts = {}) {
+  const trStr = String(tr || '');
+  if (!trStr || /^\s*ÇN\s*:/u.test(trStr)) return false;
+  if (opts && opts.force) return true;
+  const qualScore = q && typeof q.score === 'number' ? q.score : score('0', 0, trStr).score;
+  if (qualScore >= 2) return true;
+  if (detectParagraphArgoIssues(en, trStr).length > 0) return true;
+  const { detectPairMeaningIssues } = require('./qc/audit_meaning');
+  if (detectPairMeaningIssues(en, trStr).length > 0) return true;
+  if (findEnSlangMatches(trStr).length > 0) return true;
+  return false;
+}
+
+function resolveChapterStartPages(volCfg, sourcePages = []) {
+  const startSet = new Set();
+
+  if (volCfg && volCfg.titlesFile && fs.existsSync(volCfg.titlesFile)) {
+    try {
+      const meta = JSON.parse(fs.readFileSync(volCfg.titlesFile, 'utf8'));
+      if (meta && Array.isArray(meta.chapters)) {
+        for (const ch of meta.chapters) {
+          const sp = Number(ch && ch.startPage);
+          if (Number.isFinite(sp) && sp >= 1) startSet.add(sp);
+        }
+      }
+    } catch {}
+  }
+
+  if (startSet.size === 0 && volCfg && volCfg.key) {
+    try {
+      const chs = chaptersOf(volCfg.key);
+      for (const ch of chs) {
+        const sp = Number(ch && (ch.from || ch.page));
+        if (Number.isFinite(sp) && sp >= 1) startSet.add(sp);
+      }
+    } catch {}
+  }
+
+  if (startSet.size === 0 && Array.isArray(sourcePages)) {
+    const headingRe =
+      /^(?:Prologue|Epilogue|Afterword|Interlude|Chapter\s+\d+|Side\s+Story|Short\s+Story|Önsöz|Sonsöz|Yazarın\s+Notu|Ara\s+Bölüm|Bölüm\s+\d+)(?!\p{L})/imu;
+    for (const p of sourcePages) {
+      const pNum = Number(p && p.page);
+      const firstLines = String((p && p.text) || '')
+        .trim()
+        .split(/\n+/)
+        .slice(0, 2)
+        .join('\n');
+      if (Number.isFinite(pNum) && pNum >= 1 && headingRe.test(firstLines)) {
+        startSet.add(pNum);
+      }
+    }
+  }
+
+  return [...startSet].sort((a, b) => a - b);
+}
+
+function partitionEntriesByChapter(volCfg, pageEntries, sourcePages = [], chunkSize = 16) {
+  if (!Array.isArray(pageEntries) || pageEntries.length === 0) return [];
+  const startPages = resolveChapterStartPages(volCfg, sourcePages);
+
+  const chapterForPage = (pageNum) => {
+    if (!startPages.length) return 0;
+    let bucket = 0;
+    for (let i = 0; i < startPages.length; i++) {
+      if (pageNum >= startPages[i]) bucket = i + 1;
+      else break;
+    }
+    return bucket;
+  };
+
+  const groups = [];
+  let currentBucket = null;
+  let currentItems = [];
+
+  for (const entry of pageEntries) {
+    const bId = chapterForPage(Number(entry.pageKey));
+    if (currentBucket === null || bId !== currentBucket) {
+      if (currentItems.length > 0) {
+        groups.push({ chapterBucket: currentBucket, entries: currentItems });
+      }
+      currentBucket = bId;
+      currentItems = [entry];
+    } else {
+      currentItems.push(entry);
+    }
+  }
+  if (currentItems.length > 0) {
+    groups.push({ chapterBucket: currentBucket, entries: currentItems });
+  }
+
+  return groups.map((g) => {
+    const chunks = [];
+    for (let i = 0; i < g.entries.length; i += chunkSize) {
+      chunks.push(g.entries.slice(i, i + chunkSize));
+    }
+    return { chapterBucket: g.chapterBucket, chunks };
+  });
+}
+
 async function translateVolume(volKey, opts = {}) {
-  const volCfg = resolveVolume(volKey);
+  const volCfg = typeof volKey === 'object' && volKey !== null ? volKey : resolveVolume(volKey);
   if (!volCfg) throw new Error(`Bilinmeyen cilt: ${volKey}`);
 
   if (opts.backfill) {
-    return backfillVolume(volKey, opts);
+    return backfillVolume(volCfg.key || volKey, opts);
   }
 
   if (opts.polishOnly) {
@@ -1654,7 +1849,7 @@ async function translateVolume(volKey, opts = {}) {
     throw new Error(`Kaynak dosya bulunamadı: ${volCfg.sourceFile} (önce ingest çalıştırın)`);
   }
 
-  const glossary = loadGlossary();
+  const glossary = opts.glossary && typeof opts.glossary === 'object' ? opts.glossary : loadGlossary();
   const sourcePages = JSON.parse(fs.readFileSync(volCfg.sourceFile, 'utf8'));
   const finalOut = {};
   const sourceParasByPage = {};
@@ -1675,49 +1870,54 @@ async function translateVolume(volKey, opts = {}) {
     });
   }
 
-  const CHUNK_SIZE = 16;
-  const chunks = [];
-  for (let i = 0; i < pageEntries.length; i += CHUNK_SIZE) {
-    chunks.push(pageEntries.slice(i, i + CHUNK_SIZE));
-  }
+  const CHUNK_SIZE = opts.chunkSize || 16;
+  const chapterQueues = partitionEntriesByChapter(volCfg, pageEntries, sourcePages, CHUNK_SIZE);
+  const totalChunks = chapterQueues.reduce((sum, q) => sum + q.chunks.length, 0);
 
   const hasLlmKey = hasLlmProvider(opts);
   const concurrency = opts.concurrency || (hasLlmKey ? 3 : 8);
 
   console.log(
     `\n=== Cilt ${volCfg.key} Çevirisi Başlatıldı ===\n` +
-      `  Sayfa: ${sourcePages.length} | Paragraf: ${pageEntries.length} | Parça: ${chunks.length} | Motor: ${
-        hasLlmKey ? 'LLM Edebî Çeviri + Editör' : DEEPL_KEY ? 'DeepL + Deterministik İmla' : 'Parçalı Çeviri + Deterministik İmla'
+      `  Sayfa: ${sourcePages.length} | Paragraf: ${pageEntries.length} | Bölüm: ${chapterQueues.length} | Parça: ${totalChunks} | Motor: ${
+        hasLlmKey
+          ? 'LLM Edebî Çeviri + Editör'
+          : getDeeplKey()
+            ? 'DeepL + Deterministik İmla'
+            : 'Parçalı Çeviri + Deterministik İmla'
       }`
   );
 
   let completedChunks = 0;
-  let cursor = 0;
-  let rollingContext = [];
+  let chapterCursor = 0;
 
-  const workers = Array.from({ length: Math.min(concurrency, Math.max(1, chunks.length)) }, async () => {
+  const workers = Array.from({ length: Math.min(concurrency, Math.max(1, chapterQueues.length)) }, async () => {
     while (true) {
-      const cIdx = cursor++;
-      if (cIdx >= chunks.length) break;
-      const chunk = chunks[cIdx];
-      const texts = chunk.map((x) => x.text);
-      const ctxSnap = rollingContext.slice(-3);
-      const translated = await translateChunk(texts, ctxSnap, glossary, volCfg.slug || '4', opts);
-      rollingContext = translated.slice(-3);
+      const qIdx = chapterCursor++;
+      if (qIdx >= chapterQueues.length) break;
+      const chapterQueue = chapterQueues[qIdx];
+      let rollingContext = [];
 
-      chunk.forEach((item, k) => {
-        finalOut[item.pageKey][item.paraIdx] = translated[k];
-      });
+      for (const chunk of chapterQueue.chunks) {
+        const texts = chunk.map((x) => x.text);
+        const ctxSnap = rollingContext.slice(-3);
+        const translated = await translateChunk(texts, ctxSnap, glossary, volCfg.slug || '4', opts);
+        rollingContext = translated.slice(-3);
 
-      completedChunks++;
-      if (completedChunks % 15 === 0 || completedChunks === chunks.length) {
-        process.stdout.write(`  ilerleme: ${completedChunks}/${chunks.length} parça tamamlandı\r`);
+        chunk.forEach((item, k) => {
+          finalOut[item.pageKey][item.paraIdx] = translated[k];
+        });
+
+        completedChunks++;
+        if (completedChunks % 15 === 0 || completedChunks === totalChunks) {
+          process.stdout.write(`  ilerleme: ${completedChunks}/${totalChunks} parça tamamlandı\r`);
+        }
       }
     }
   });
 
   await Promise.all(workers);
-  if (chunks.length) process.stdout.write('\n');
+  if (totalChunks > 0) process.stdout.write('\n');
 
   // Boş kalan yuvaları sessizce silmek yerine yeniden dene; hâlâ boşsa açık hata fırlat
   for (const k of Object.keys(finalOut)) {
@@ -1852,6 +2052,10 @@ module.exports = {
   extractGoogleBatchItemText,
   googleBatchTranslate,
   resolveEmptyTranslationSlots,
+  resolveTranslationEngineDescriptor,
+  computeChunkCacheKey,
+  shouldPolishParagraph,
+  partitionEntriesByChapter,
   translateChunk,
   buildLlmMessages,
   buildLlmEditMessages,

@@ -1209,6 +1209,174 @@ function testCorpusContaminationAndHardenedQcGates() {
   console.log('  ✓ [1]:-[9]: footnote, OCR acronym caps, doxx, and zero-tolerance source credit gates verified');
 }
 
+function testArgoAllahTanriSofteningPatchAndMultiVolLedgerGates() {
+  console.log('Testing argo Allah/Tanrım/softening/hayır gates, stateless patch.js + bilingual sync, and multi-volume patches*.json CLI validation...');
+  const os = require('os');
+  const { spawnSync } = require('child_process');
+  const { evaluatePageArgo, detectParagraphArgoIssues } = require(path.join(ROOT, 'scripts', 'qc', 'argo.js'));
+  const { validatePatches, hasForbiddenPatchNote, applyVolumePatches } = require(path.join(ROOT, 'scripts', 'patch.js'));
+  const { TITLE_TERMINOLOGY_RE } = require(path.join(ROOT, 'scripts', 'qc', 'cli.js'));
+  const { VOLUME_KEYS, VOLUMES: REGISTRY } = require(path.join(ROOT, 'scripts', 'lib', 'volumes.js'));
+
+  // 1) argo.js: 'hay' stem exclusion ('Hayır!' must never mask EN_HARD profanity)
+  const hayirMaskEv = evaluatePageArgo('“What the fuck are you doing, you bitch!?”', '“Hayır! Haydi dur!”');
+  assert.strictEqual(hayirMaskEv.trS.n, 0, 'Hayır / Haydi must not count as TR_STRONG profanity');
+  assert.ok(hayirMaskEv.hardDef > 0, 'EN_HARD profanity rendered only with Hayır must trigger hardDef > 0');
+
+  // 2) argo.js: consecutive sarcastic-hell calques both caught without stateful /g alternation
+  const calq1 = evaluatePageArgo('“Like hell I will!”', '“Cehennem gibi yapacağım!”');
+  const calq2 = evaluatePageArgo('“No way in hell!”', '“Cehennemde olamaz!”');
+  assert.strictEqual(calq1.hellCalque, true, 'First sarcastic-hell calque must be flagged');
+  assert.strictEqual(calq2.hellCalque, true, 'Second consecutive sarcastic-hell calque must be flagged');
+
+  // 3) argo.js: zero-tolerance Allah gate (including enS.n === 0 pages and even when EN has God)
+  for (const allahTr of [
+    '“Hay Allah, geç kaldık.”',
+    '“Allah aşkına yapma!”',
+    'Her Allah’ın günü burada çalışıyorum.',
+    '“Vallahi bilmiyorum, inşallah gelir.”',
+  ]) {
+    const ev = evaluatePageArgo('“Oh my God, hurry up!”', allahTr);
+    assert.ok(ev.allahCount > 0, `Allah expression must be flagged with zero tolerance: ${allahTr}`);
+    assert.ok(detectParagraphArgoIssues('“Oh my God!”', allahTr).includes('allah-idiom'));
+  }
+
+  // 4) argo.js: source-backed 'Oh my' / 'God' allowed for Tanrı/Tanrım/Aman Tanrım, unbacked 'geez'/'gosh'/'good' rejected
+  for (const [enBacked, trBacked] of [
+    ['“Oh my, this one’s tougher than I thought.”', '“Aman Tanrım, bu düşündüğümden daha çetin çıktı.”'],
+    ['“Oh, my! Welcome back!”', '“Aman Tanrım! Hoş geldiniz!”'],
+    ['“Oh myyy~, how cute!”', '“Aman Tanrım~, ne kadar tatlı!”'],
+    ['“Thank God we made it.”', '“Tanrı’ya şükür yetiştik.”'],
+    ['“You insult my god!”', '“Tanrıma hakaret ediyorsun!”'],
+  ]) {
+    const ev = evaluatePageArgo(enBacked, trBacked);
+    assert.strictEqual(ev.unbackedTanriCount, 0, `Source-backed "${enBacked}" must permit Tanrı/Aman Tanrım`);
+    assert.strictEqual(detectParagraphArgoIssues(enBacked, trBacked).includes('unbacked-tanri'), false);
+  }
+
+  for (const [enUnbacked, trUnbacked] of [
+    ['“Geez, Masachika. Still half-asleep?”', '“Tanrım, Masachika. Hâlâ yarı uyuyor musun?”'],
+    ['“Gosh, what kind of girl do you think I am?”', '“Tanrım, beni ne tür bir kız sanıyorsun?”'],
+    ['“Thank… goodness… Oh thank goodness…”', '“Şükür… Tanrım… Ah, Tanrım…”'],
+    ['“Good job today! That looks really good!”', '“Tanrım, bugün harika iş çıkardın!”'], // 2-'o' "good" must NOT match "god"
+    ['“My, how courteous of you…”', '“Aman Tanrım, ne kadar naziksiniz…”'],
+    ['“Oh dear, excuse me.”', '“Aman Tanrım, affedersiniz.”'],
+  ]) {
+    const ev = evaluatePageArgo(enUnbacked, trUnbacked);
+    assert.ok(ev.unbackedTanriCount > 0, `Unbacked "${enUnbacked}" -> "${trUnbacked}" must flag unbackedTanriCount > 0`);
+    assert.ok(detectParagraphArgoIssues(enUnbacked, trUnbacked).includes('unbacked-tanri'));
+  }
+
+  // 5) argo.js: brat/punk softening into velet/serseri rejected
+  assert.strictEqual(evaluatePageArgo('“Shut up, you little brat.”', '“Kapa çeneni küçük velet.”').weakSoftening, true);
+  assert.strictEqual(evaluatePageArgo('“At least you can squeeze it, you punk!”', '“En azından sıkılabiliyor, serseri!”').weakSoftening, true);
+  assert.strictEqual(evaluatePageArgo('“Shut up, you little brat.”', '“Kapa çeneni, seni gidi küstah bücür.”').weakSoftening, false);
+
+  // 6) patch.js: consecutive TN: detection (no /g alternation), standalone ÇN: allowed, pretty JSON + compact bilingual.json sync
+  assert.strictEqual(hasForbiddenPatchNote('ÇN: Japonca kelime oyunu açıklaması.'), false, 'Standalone ÇN: must be allowed');
+  assert.strictEqual(hasForbiddenPatchNote('“Merhaba.” (ÇN: satır içi not)'), true, 'Inline (ÇN: ...) must be rejected');
+  assert.strictEqual(hasForbiddenPatchNote('“Merhaba.” [1]: dipnot'), true, '[1]: footnote must be rejected');
+  const consecPatchCheck = validatePatches(
+    {
+      '1.0': '“Birinci satır.” (TN: first leak)',
+      '1.1': '“İkinci satır.” (TN: second consecutive leak)',
+    },
+    { 1: ['“Birinci satır.”', '“İkinci satır.”'] }
+  );
+  assert.strictEqual(
+    consecPatchCheck.errors.filter((e) => e.includes('çevirmen notu bulundu')).length,
+    2,
+    'validatePatches must catch BOTH consecutive TN: entries without /g lastIndex alternation'
+  );
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alya-patch-sync-'));
+  try {
+    const tmpFinal = path.join(tmpDir, 'paragraphs_final.json');
+    const tmpBil = path.join(tmpDir, 'bilingual.json');
+    const tmpPatch = path.join(tmpDir, 'patches_test.json');
+    fs.writeFileSync(tmpFinal, JSON.stringify({ 1: ['“Eski metin.”', 'ÇN: Dipnot korunmalı.'] }));
+    fs.writeFileSync(
+      tmpBil,
+      JSON.stringify({
+        1: [
+          { g: '“Eski metin.”', d: '“Eski metin.”' },
+          { g: 'ÇN: Dipnot korunmalı.', d: 'ÇN: Dipnot korunmalı.' },
+        ],
+      })
+    );
+    fs.writeFileSync(tmpPatch, JSON.stringify({ '1.0': '“Yeni özenli metin.”' }, null, 2));
+
+    const resApply = applyVolumePatches(
+      {
+        key: '4',
+        slug: '',
+        dataDir: tmpDir,
+        finalFile: tmpFinal,
+        finalRel: 'tmp/paragraphs_final.json',
+        bilingualFile: tmpBil,
+      },
+      { patchFile: tmpPatch, quiet: true }
+    );
+    assert.strictEqual(resApply.ok, true);
+    const rawFinalAfter = fs.readFileSync(tmpFinal, 'utf8');
+    assert.ok(rawFinalAfter.includes('\n  "1": [\n'), 'patch.js must format paragraphs_final.json as 2-space pretty JSON');
+    const rawBilAfter = fs.readFileSync(tmpBil, 'utf8');
+    assert.strictEqual(rawBilAfter.trim().split('\n').length, 1, 'bilingual.json must stay single-line compact JSON');
+    const parsedBil = JSON.parse(rawBilAfter);
+    assert.strictEqual(parsedBil['1'][0].d, '“Yeni özenli metin.”', 'bilingual.json must sync patched paragraph');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 7) cli.js: stateless TITLE_TERMINOLOGY_RE & multi-volume patches*.json validation (e.g., patches5.json)
+  assert.strictEqual(TITLE_TERMINOLOGY_RE.global, false, 'TITLE_TERMINOLOGY_RE must not carry stateful /g flag');
+  assert.strictEqual(TITLE_TERMINOLOGY_RE.test('Bölüm 1 — Başkan-san'), true);
+  assert.strictEqual(TITLE_TERMINOLOGY_RE.test('Bölüm 2 — Rusça Cilve'), true);
+
+  const patches5Path = path.join(ROOT, 'scripts', 'patches5.json');
+  withExactFileRestore(patches5Path, (origP5) => {
+    const brokenP5 = JSON.parse(origP5);
+    brokenP5['9999.0'] = '“Olmayan sayfa yaması.”';
+    fs.writeFileSync(patches5Path, JSON.stringify(brokenP5, null, 2) + '\n');
+    const r5 = runCLI(['--volume', '5', '--strict'], false);
+    assert.strictEqual(r5.code, 1, 'cli.js --volume 5 --strict must fail when scripts/patches5.json has an invalid patch');
+    assert.ok(r5.out.includes('geçersiz yama formatı / regresyonu'), 'Diagnostics must report geçersiz yama formatı / regresyonu');
+  });
+
+  // 8) argo.js --check CLI exits 1 on injected Allah or unbacked Tanrım and passes (exit 0) on canonical 11-volume corpus
+  const v9Path = REGISTRY['9'].finalFile;
+  withExactFileRestore(v9Path, (origV9) => {
+    const d9 = JSON.parse(origV9);
+    d9['140'][2] = 'Tanrım. Suçun kısmen bende olduğunu biliyorum.';
+    fs.writeFileSync(v9Path, JSON.stringify(d9, null, 2) + '\n');
+    const failTanri = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'qc', 'argo.js'), '--vol', '9', '--check'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    });
+    assert.strictEqual(failTanri.status, 1, 'argo.js --check must exit 1 on unbacked Tanrım');
+  });
+
+  const fullArgoPass = execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'qc', 'argo.js'), '--check'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  });
+  assert.ok(fullArgoPass.includes('✓ Argo sadakati'), 'argo.js --check must pass across all 11 volumes');
+
+  for (const k of VOLUME_KEYS) {
+    const fin = JSON.parse(fs.readFileSync(REGISTRY[k].finalFile, 'utf8'));
+    for (const [pg, arr] of Object.entries(fin)) {
+      arr.forEach((p, idx) => {
+        assert.ok(
+          !/(?<!\p{L})(?:allah\p{L}*|vallah\p{L}*|inşallah\p{L}*|maşallah\p{L}*)(?!\p{L})/iu.test(p),
+          `Zero-tolerance Allah rule violated at C${k} ${pg}.${idx}: ${p}`
+        );
+      });
+    }
+  }
+
+  console.log('  ✓ Argo Allah/Tanrım/softening/hayır gates, stateless patch.js + bilingual sync, and multi-volume patches*.json validation verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -1232,6 +1400,7 @@ function runAll() {
   testCanonicalCorpusNotesAndChapterGates();
   testSourceLigatureArgoAndAuditMeaningSemanticGates();
   testCorpusContaminationAndHardenedQcGates();
+  testArgoAllahTanriSofteningPatchAndMultiVolLedgerGates();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 
