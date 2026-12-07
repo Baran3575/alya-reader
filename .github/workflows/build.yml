@@ -1,0 +1,106 @@
+name: Auto Build (Every Commit)
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auto-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Bundle & Static Site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Ensure all 11 canonical source files remain read-only
+        run: |
+          chmod 444 data/source.json data45/source.json data5/source.json data6/source.json data7/source.json data8/source.json data9/source.json data95/source.json data10/source.json data11/source.json data12/source.json
+
+      - name: Install dependencies (when lockfile exists)
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            echo "No package-lock.json found (zero external npm dependencies); skipping npm ci."
+          fi
+
+      - name: Build browser bundle and volume chunks
+        run: npm run build:bundle
+
+      - name: Build static site (dist/)
+        run: npm run build:site
+
+      - name: Verify generated build outputs
+        run: |
+          set -euo pipefail
+
+          # Verify root public bundle outputs
+          test -s public/bundle.js
+          test -s public/bundle-art.js
+          test -s public/sw.js
+
+          # Verify core dist/ outputs
+          test -f dist/.nojekyll
+          test -s dist/index.html
+          test -s dist/app.js
+          test -s dist/style.css
+          test -s dist/bundle.js
+          test -s dist/bundle-art.js
+          test -s dist/sw.js
+
+          # Verify generated JavaScript syntax
+          node --check dist/bundle.js
+          node --check dist/bundle-art.js
+          node --check dist/sw.js
+          node --check dist/app.js
+
+          # Verify all 11 volume JSON bundles and embedded art packs parse cleanly
+          node -e "
+            const fs = require('fs');
+            const vols = ['4', '4.5', '5', '6', '7', '8', '9', '9.5', '10', '11', '12'];
+            for (const v of vols) {
+              const p = 'dist/books/v' + v + '.json';
+              const data = JSON.parse(fs.readFileSync(p, 'utf8'));
+              if (!Array.isArray(data.pages) || data.pages.length === 0) {
+                throw new Error('Invalid or empty volume bundle: ' + p);
+              }
+            }
+            for (const v of ['4', '4.5']) {
+              const p = 'dist/books/art-' + v + '.json';
+              const art = JSON.parse(fs.readFileSync(p, 'utf8'));
+              if (!art || typeof art !== 'object' || Object.keys(art).length === 0) {
+                throw new Error('Invalid or empty art bundle: ' + p);
+              }
+            }
+            console.log('✓ Verified all 11 volume JSON bundles and 2 embedded art packs in dist/books/.');
+          "
+
+          # Verify extracted WebP illustrations for Vols 4 & 4.5
+          test -s dist/pages/004.webp
+          test -s dist/pages45/004.webp
+
+      - name: Verify canonical source files were untouched
+        run: |
+          git diff --exit-code data/source.json data45/source.json data5/source.json data6/source.json data7/source.json data8/source.json data9/source.json data95/source.json data10/source.json data11/source.json data12/source.json
+
+      - name: Upload built site artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: alya-reader-dist
+          path: dist/
+          include-hidden-files: true
+          retention-days: 14
