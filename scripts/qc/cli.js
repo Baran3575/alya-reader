@@ -24,6 +24,7 @@ const {
 const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph, scanSourceAds } = require('./en_ads');
 const { findLigaturePages } = require('./en_quality');
 const { auditVolumeMeaning } = require('./audit_meaning');
+const { findUnbackedDuplicateParagraphs } = require('./fidelity');
 const { evaluateData, score } = require('./quality');
 const { validatePatches } = require('../patch');
 const { ROOT, VOLUME_KEYS, VOLUMES: REGISTRY } = require('../lib/volumes');
@@ -564,6 +565,13 @@ function findSemanticMeaningViolations(vol, data) {
   return auditVolumeMeaning(vol, { trData: data });
 }
 
+function findVolumeUnbackedDuplicates(vol, data) {
+  const reg = REGISTRY[vol];
+  if (!reg || !reg.sourceFile || !fs.existsSync(reg.sourceFile)) return [];
+  const srcRaw = JSON.parse(fs.readFileSync(reg.sourceFile, 'utf8'));
+  return findUnbackedDuplicateParagraphs(srcRaw, data);
+}
+
 function findEnglishResidueDetails(data) {
   const matches = [];
   for (const [pg, arr] of Object.entries(data)) {
@@ -824,6 +832,14 @@ function main() {
         details: meaningIssues.map((m) => `s${m.trKey} [${m.kind}]: ${m.tr.slice(0, 95)}`),
       });
     }
+    const unbackedDuplicates = findVolumeUnbackedDuplicates(vol, data);
+    if (unbackedDuplicates.length > 0) {
+      hardFails.push({
+        label: 'kaynaksız yinelenen paragraf',
+        value: unbackedDuplicates.length,
+        details: unbackedDuplicates.map((d) => `s${d.firstKey} == s${d.secondKey}: ${d.text.slice(0, 95)}`),
+      });
+    }
 
     // 4. Yama Doğrulama ve Regresyon (tüm ciltlerin patches*.json defterleri için)
     const patchFileName = vol === '4' ? 'patches.json' : `patches${REGISTRY[vol].slug}.json`;
@@ -1011,6 +1027,7 @@ module.exports = {
   findRegisterViolations,
   findSourceLigatureViolations,
   findSemanticMeaningViolations,
+  findVolumeUnbackedDuplicates,
   findEnglishResidueDetails,
   findTranslatorNotesDetails,
   findUnbalancedDelimDetails,

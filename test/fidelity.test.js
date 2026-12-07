@@ -1,7 +1,12 @@
 // Metne sadakat kapısı: çeviri, kaynak sayfayla yapısal olarak eşleşmeli.
 // Ölçüt: scripts/qc/fidelity.js (diyalog, {…}, özel adlar, uzunluk oranı).
 const assert = require('assert');
-const { analyze, scorePage, PAIRS } = require('../scripts/qc/fidelity.js');
+const {
+  analyze,
+  scorePage,
+  findUnbackedDuplicateParagraphs,
+  PAIRS,
+} = require('../scripts/qc/fidelity.js');
 
 const MIN_AVG = 97; // cilt ortalaması alt sınırı
 const MIN_PAGE = 85; // tek sayfa taban puanı
@@ -34,6 +39,11 @@ function collectFidelityProblems(results, opts = {}) {
     }
     for (const row of short) {
       problems.push(`C${r.vol} s.${row.page}: uzunluk oranı ${row.ratio.toFixed(2)} < ${minRatio} (içerik atlanmış)`);
+    }
+    for (const dup of r.unbackedDuplicates || []) {
+      problems.push(
+        `C${r.vol} s.${dup.firstKey} == s.${dup.secondKey}: kaynaksız yinelenen paragraf (${dup.text.slice(0, 80)})`
+      );
     }
   }
 
@@ -71,10 +81,116 @@ function buildSimulatedResults(mode) {
     };
     return [{ vol: 'sim', rows: [row], avg: row.score, low: row.score < 70 ? 1 : 0 }];
   }
+  if (mode === 'unbacked_duplicate') {
+    const src = {
+      pages: [
+        {
+          page: 174,
+          text: [
+            'Even knowing that, it would be cruel to blame Takeshi.',
+            'Ah~... Alya is starting to get irritated...',
+            'Seeing Alisa’s eyebrow twitch, Masachika decided to step in.',
+            'But then, Takeshi would become more and more demoralized... Well, it’s better that I don’t say it out loud. It can’t be helped.',
+          ].join('\n\n'),
+        },
+      ],
+    };
+    const tr = {
+      '174': [
+        'Bunu bilse bile Takeshi’yi suçlamak acımasızlık olurdu.',
+        'Ah~… Alya sinirlenmeye başlıyor…',
+        'Alisa’nın kaşının seğirdiğini gören Masachika araya girmeye karar verdi.',
+        'Ah~… Alya sinirlenmeye başlıyor…',
+      ],
+    };
+    const unbackedDuplicates = findUnbackedDuplicateParagraphs(src, tr);
+    const row = { page: 174, ...scorePage(src.pages[0].text, tr['174'].join('\n')) };
+    return [{ vol: 'sim', rows: [row], avg: row.score, low: 0, unbackedDuplicates }];
+  }
   throw new Error(`Bilinmeyen FIDELITY_SIMULATE modu: ${mode}`);
 }
 
+function runDuplicateDetectorUnitTests() {
+  // 1. Cilt 5 Bölüm 8 s.174 regresyonu: aynı sayfada kaynaksız yinelenen iç monolog yakalanmalı
+  const v5p174Source = {
+    pages: [
+      {
+        page: 174,
+        text: [
+          'Even knowing that, it would be harsh to blame him. Just having Alisa stand next to him was enough to throw him off balance.',
+          'Ah~... Alya’s starting to get annoyed...',
+          'Seeing Alisa’s brows furrow slightly every time the song stopped, Masachika thought about stepping in to calm things down.',
+          'But then, Takeshi would become more and more demoralized... Well, it’s better that I don’t say it out loud. It can’t be helped.',
+          'Just as Masachika made up his mind, Alisa spoke first.',
+        ].join('\n\n'),
+      },
+    ],
+  };
+  const v5p174CorruptedTr = {
+    '174': [
+      'Bunu bilse bile onu suçlamak acımasızlık olurdu. Alisa’nın yanında durması bile onun dengesini bozmaya yeterdi.',
+      'Ah~… Alya sinirlenmeye başlıyor…',
+      'Şarkı her durduğunda Alisa’nın kaşlarının hafifçe çatıldığını gören Masachika ortamı yatıştırmak için araya girmeyi düşündü.',
+      'Ah~… Alya sinirlenmeye başlıyor…',
+      'Tam Masachika kararını vermişti ki Alisa ondan önce konuştu.',
+    ],
+  };
+  const samePageDups = findUnbackedDuplicateParagraphs(v5p174Source, v5p174CorruptedTr);
+  assert.strictEqual(samePageDups.length, 1, 'C5 s.174 kaynaksız yinelenen paragraf yakalanmalıydı');
+  assert.strictEqual(samePageDups[0].firstKey, '174.1');
+  assert.strictEqual(samePageDups[0].secondKey, '174.3');
+
+  const simProblems = collectFidelityProblems(buildSimulatedResults('unbacked_duplicate'), { silent: true });
+  assert.ok(
+    simProblems.some((p) => p.includes('174.1 == s.174.3')),
+    'collectFidelityProblems kaynaksız yinelenen paragrafı raporlamalı'
+  );
+
+  // 2. Komşu sayfalar arasında (|pB - pA| <= 2) kaynaksız yinelenen paragraf yakalanmalı
+  const crossPageSource = {
+    pages: [
+      { page: 10, text: 'Masachika closed his notebook quietly.\n\n“Let’s head home before it gets dark.”' },
+      { page: 11, text: 'Alisa nodded slightly and picked up her school bag from the chair.' },
+    ],
+  };
+  const crossPageTr = {
+    '10': ['Masachika defterini sessizce kapattı.', '“Hava kararmadan eve dönelim.”'],
+    '11': ['“Hava kararmadan eve dönelim.”', 'Alisa hafifçe başını sallayıp çantasını sandalyeden aldı.'],
+  };
+  const crossDups = findUnbackedDuplicateParagraphs(crossPageSource, crossPageTr);
+  assert.strictEqual(crossDups.length, 1, 'Komşu sayfadaki kaynaksız yinelenen paragraf yakalanmalıydı');
+  assert.strictEqual(crossDups[0].firstKey, '10.1');
+  assert.strictEqual(crossDups[0].secondKey, '11.0');
+
+  // 3. İngilizce kaynakta gerçekten tekrarlanan replik veya nakarat yanlış pozitif üretmemeli
+  const backedSource = {
+    pages: [
+      {
+        page: 20,
+        text: [
+          '“Wait a second, wait a second!” Takeshi shouted hurriedly.',
+          'Masachika sighed deeply and shook his head.',
+          '“Wait a second, wait a second!” Takeshi shouted again from across the room.',
+        ].join('\n\n'),
+      },
+    ],
+  };
+  const backedTr = {
+    '20': [
+      '“Bir saniye bekle, bir saniye bekle!” diye telaşla bağırdı Takeshi.',
+      'Masachika derin bir iç çekip başını iki yana salladı.',
+      '“Bir saniye bekle, bir saniye bekle!”',
+    ],
+  };
+  assert.deepStrictEqual(
+    findUnbackedDuplicateParagraphs(backedSource, backedTr),
+    [],
+    'Kaynakta karşılığı olan tekrar yanlış pozitif sayılmamalı'
+  );
+}
+
 if (require.main === module) {
+  runDuplicateDetectorUnitTests();
   console.log('Metne sadakat denetimi...');
   const simulateMode = process.env.FIDELITY_SIMULATE;
   const results = [];
@@ -98,4 +214,5 @@ module.exports = {
   MIN_RATIO,
   collectFidelityProblems,
   buildSimulatedResults,
+  runDuplicateDetectorUnitTests,
 };
