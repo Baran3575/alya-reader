@@ -331,6 +331,182 @@ function scorePage(enRaw, trRaw) {
   return { score: Math.max(0, Math.round(s)), notes, ratio, enDlg, trDlg, enRu, trRu, ruDelta, ew, tw };
 }
 
+function normalizeSourcePageMap(sourceData) {
+  const map = new Map();
+  if (!sourceData) return map;
+  const list = Array.isArray(sourceData)
+    ? sourceData
+    : Array.isArray(sourceData.pages)
+      ? sourceData.pages
+      : null;
+  if (list) {
+    list.forEach((entry, idx) => {
+      if (typeof entry === 'string') {
+        map.set(String(idx + 1), entry);
+      } else if (entry && typeof entry === 'object') {
+        const p = entry.page !== undefined ? String(entry.page) : String(idx + 1);
+        map.set(p, String(entry.text || ''));
+      }
+    });
+    return map;
+  }
+  if (typeof sourceData === 'object') {
+    for (const [k, v] of Object.entries(sourceData)) {
+      if (typeof v === 'string') {
+        map.set(String(k), v);
+      } else if (v && typeof v === 'object') {
+        const p = v.page !== undefined ? String(v.page) : String(k);
+        map.set(p, String(v.text || ''));
+      }
+    }
+  }
+  return map;
+}
+
+function normalizeTrDuplicateText(text) {
+  const raw = String(text || '').trim();
+  if (!raw || raw.startsWith('ÇN:')) return '';
+  return raw
+    .replace(/[\u201c\u201d\u2018\u2019"'{}()\[\]….,!?;:—–~\-♪☆♡⋆⋅《》【】]/gu, ' ')
+    .toLocaleLowerCase('tr')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeEnDuplicateText(text) {
+  return String(text || '')
+    .replace(/(?<=\p{L})['’](?=\p{L})/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hasEnglishRepetitionBacking(enWindowRaw, trWordCount) {
+  const cleaned = unwrapEN(stripNonStoryLines(enWindowRaw))
+    .replace(/\(TN:[\s\S]*?\)/giu, ' ')
+    .replace(/\(TN:[\s\S]*$/giu, ' ')
+    .replace(/\s*\[\d+\]\s*:\s+[^\n]+$/gu, ' ')
+    .trim();
+  if (!cleaned) return false;
+
+  // 1. Kısa replikler / fısıltılar için kaynakta yinelenen tırnak veya {…} ifadesi var mı?
+  if (trWordCount <= 4) {
+    const spans = [
+      ...(cleaned.match(/[\u201c"][^\u201d"\n]{1,140}[\u201d"]/gu) || []),
+      ...(cleaned.match(/\{[^}\n]{1,140}\}/gu) || []),
+    ];
+    const seenQuotes = new Set();
+    for (const sp of spans) {
+      const nq = normalizeEnDuplicateText(sp);
+      if (nq.length < 3) continue;
+      if (seenQuotes.has(nq)) return true;
+      seenQuotes.add(nq);
+    }
+  }
+
+  // 2. Kaynak pencerede yinelenen tam cümle / yan cümle (>= 3 kelime) var mı?
+  const clauses = cleaned.split(/[\n.!?…\u201c\u201d"{}]+/u);
+  const seenClauses = new Set();
+  for (const cl of clauses) {
+    const nc = normalizeEnDuplicateText(cl);
+    if (!nc) continue;
+    const wc = nc.split(' ').filter(Boolean).length;
+    if (wc < 3) continue;
+    if (seenClauses.has(nc)) return true;
+    seenClauses.add(nc);
+  }
+
+  // 3. Kaynak pencerede örtüşmeyen en az 4-5 kelimelik yinelenen n-gram var mı?
+  const enNorm = normalizeEnDuplicateText(cleaned);
+  const enWords = enNorm ? enNorm.split(' ').filter(Boolean) : [];
+  const k = Math.max(4, Math.min(5, trWordCount));
+  if (enWords.length >= k * 2) {
+    const firstPos = new Map();
+    for (let i = 0; i <= enWords.length - k; i++) {
+      const gram = enWords.slice(i, i + k).join(' ');
+      const prev = firstPos.get(gram);
+      if (prev !== undefined) {
+        if (i - prev >= k) return true;
+      } else {
+        firstPos.set(gram, i);
+      }
+    }
+  }
+
+  return false;
+}
+
+function findUnbackedDuplicateParagraphs(sourceData, trData, opts = {}) {
+  const maxPageGap = opts.maxPageGap ?? 2;
+  const minWords = opts.minWords ?? 3;
+  const srcMap = normalizeSourcePageMap(sourceData);
+  const issues = [];
+  if (!trData || typeof trData !== 'object') return issues;
+
+  const pageNums = Object.keys(trData)
+    .filter((k) => /^\d+$/.test(k))
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  const entriesByPage = new Map();
+  for (const p of pageNums) {
+    const rawPage = trData[String(p)];
+    const arr = Array.isArray(rawPage)
+      ? rawPage
+      : (rawPage && (rawPage.p || rawPage.paragraphs)) || [];
+    const items = [];
+    arr.forEach((rawText, idx) => {
+      const norm = normalizeTrDuplicateText(rawText);
+      if (!norm) return;
+      const wCount = norm.split(' ').filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+      if (wCount < minWords) return;
+      items.push({ page: p, index: idx, key: `${p}.${idx}`, raw: String(rawText), norm, wCount });
+    });
+    entriesByPage.set(p, items);
+  }
+
+  const flaggedSecondKeys = new Set();
+  for (let a = 0; a < pageNums.length; a++) {
+    const pA = pageNums[a];
+    const itemsA = entriesByPage.get(pA) || [];
+    for (let b = a; b < pageNums.length; b++) {
+      const pB = pageNums[b];
+      if (pB - pA > maxPageGap) break;
+      const itemsB = entriesByPage.get(pB) || [];
+      for (let i = 0; i < itemsA.length; i++) {
+        const itemA = itemsA[i];
+        const startJ = pA === pB ? i + 1 : 0;
+        for (let j = startJ; j < itemsB.length; j++) {
+          const itemB = itemsB[j];
+          if (itemA.norm !== itemB.norm) continue;
+          if (flaggedSecondKeys.has(itemB.key)) continue;
+
+          const enParts = [];
+          for (let p = pA; p <= pB; p++) {
+            if (srcMap.has(String(p))) enParts.push(srcMap.get(String(p)));
+          }
+          const enWindow = enParts.join('\n\n');
+          if (!hasEnglishRepetitionBacking(enWindow, itemA.wCount)) {
+            flaggedSecondKeys.add(itemB.key);
+            issues.push({
+              firstKey: itemA.key,
+              secondKey: itemB.key,
+              pageA: pA,
+              pageB: pB,
+              indexA: itemA.index,
+              indexB: itemB.index,
+              text: itemB.raw,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  return issues;
+}
+
 function analyze(vol) {
   const {
     extractCleanSourceParagraphs,
@@ -343,7 +519,14 @@ function analyze(vol) {
   if (!fs.existsSync(srcPath) || !fs.existsSync(trPath)) return null;
   const src = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
   const tr = JSON.parse(fs.readFileSync(trPath, 'utf8'));
-  const srcArr = Array.isArray(src) ? src : Object.values(src);
+  const srcArr = Array.isArray(src) ? src : Array.isArray(src.pages) ? src.pages : Object.values(src);
+  const unbackedDuplicates = findUnbackedDuplicateParagraphs(src, tr);
+  const dupPages = new Map();
+  for (const dup of unbackedDuplicates) {
+    const list = dupPages.get(dup.pageB) || [];
+    list.push(dup);
+    dupPages.set(dup.pageB, list);
+  }
   const rows = [];
   for (let i = 0; i < srcArr.length; i++) {
     const enRaw = srcArr[i] && srcArr[i].text;
@@ -397,15 +580,22 @@ function analyze(vol) {
       }
     }
 
-    rows.push({ page: i + 1, ...scorePage(effectiveEnRaw, trText(trPage)) });
+    const row = { page: i + 1, ...scorePage(effectiveEnRaw, trText(trPage)) };
+    const pageDups = dupPages.get(i + 1);
+    if (pageDups && pageDups.length > 0) {
+      row.score = Math.max(0, row.score - pageDups.length * 25);
+      row.notes = [...(row.notes || []), `kaynaksız yinelenen paragraf x${pageDups.length}`];
+    }
+    rows.push(row);
   }
   const avg = rows.reduce((a, b) => a + b.score, 0) / Math.max(1, rows.length);
-  return { vol, rows, avg, low: rows.filter((r) => r.score < 70).length };
+  return { vol, rows, avg, low: rows.filter((r) => r.score < 70).length, unbackedDuplicates };
 }
 
 module.exports = {
   analyze,
   scorePage,
+  findUnbackedDuplicateParagraphs,
   cleanLines,
   hasTurkishNumberMatch,
   unwrapEN,
