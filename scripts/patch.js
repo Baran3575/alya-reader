@@ -172,8 +172,10 @@ function applyVolumePatches(volCfg, opts = {}) {
 
 if (require.main === module) {
   const args = process.argv.slice(2);
-  const dryRun = args.includes('--dry-run') || args.includes('--dry');
-  const runAll = args.includes('--all');
+  const checkMode = args.includes('--check');
+  const dryRun = checkMode || args.includes('--dry-run') || args.includes('--dry');
+  const hasExplicitVol = args.includes('--volume') || args.includes('--vol');
+  const runAll = args.includes('--all') || (checkMode && !hasExplicitVol);
   const keys = runAll ? VOLUME_KEYS : [parseVolumeArg(args, '4')];
 
   for (const volKey of keys) {
@@ -200,6 +202,16 @@ if (require.main === module) {
       console.error(`\n✗ Yama doğrulama başarısız oldu (Cilt ${volCfg.key}, ${result.errors.length} hata):`);
       result.errors.forEach((err) => console.error('  - ' + err));
       process.exit(1);
+    }
+
+    if (checkMode) {
+      const unapplied = result.applied.filter((item) => item.orig !== item.text);
+      if (unapplied.length > 0) {
+        console.error(
+          `\n✗ Yama eşitleme hatası (Cilt ${volCfg.key}): ${unapplied.length} yama ${volCfg.finalRel} dosyasına uygulanmamış (${unapplied.slice(0, 5).map((u) => u.key).join(', ')})`
+        );
+        process.exit(1);
+      }
     }
 
     if (dryRun) {
