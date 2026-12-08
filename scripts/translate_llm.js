@@ -297,6 +297,36 @@ function normalizeWhisperBraces(enText) {
     .trim();
 }
 
+const GLOSSARY_JSON_PATH = path.join(ROOT, 'data', 'glossary.json');
+
+function loadGlossaryDisambiguation(glossary = null) {
+  if (glossary && typeof glossary === 'object' && glossary._disambiguation && typeof glossary._disambiguation === 'object') {
+    return glossary._disambiguation;
+  }
+  if (fs.existsSync(GLOSSARY_JSON_PATH)) {
+    try {
+      const raw = JSON.parse(fs.readFileSync(GLOSSARY_JSON_PATH, 'utf8'));
+      if (raw && typeof raw._disambiguation === 'object' && raw._disambiguation !== null) {
+        return raw._disambiguation;
+      }
+    } catch {}
+  }
+  return {};
+}
+
+function formatDisambiguationRules(glossary = null) {
+  const disambig = loadGlossaryDisambiguation(glossary);
+  const lines = [];
+  for (const [section, entries] of Object.entries(disambig)) {
+    if (!entries || typeof entries !== 'object') continue;
+    const parts = Object.entries(entries)
+      .filter(([, v]) => typeof v === 'string' && v.trim())
+      .map(([k, v]) => `${k}: ${v.trim()}`);
+    if (parts.length) lines.push(`[${section}] ${parts.join(' | ')}`);
+  }
+  return lines.join('\n');
+}
+
 function formatGlossarySummary(glossary = {}) {
   return Object.entries(glossary)
     .filter(([k, v]) => !k.startsWith('_') && k !== v)
@@ -316,11 +346,13 @@ function hasLlmProvider(opts = {}) {
 
 function buildLlmMessages(texts, prevContext = [], glossary = loadGlossary()) {
   const glossaryLines = formatGlossarySummary(glossary);
+  const disambigLines = formatDisambiguationRules(glossary);
 
   const system = [
     'Sen Japon light novel serisi "Alya Bazen Duygularını Rusça Saklar" (Roshidere) için uzman bir edebî Türkçe çevirmensin.',
     CHARACTER_VOICE_GUIDE,
     `Terim ve İsim Kuralları: İsimleri hep şu kanonik biçimde koru: Masachika, Alisa, Alya, Yuki, Masha, Ayano, Chisaki, Touya, Sayaka, Nonoa, Suou, Kujou, Kimishima, Sarashina, Seirei Akademisi (${glossaryLines}). "Dere", "Tsundere", "Yandere", "Roshidere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen", "Animate" gibi anime/light novel özel terimlerini "Cilve" vb. Türkçe karşılıklara çevirme; özgün hâliyle koru (ör. "Rus Dere").`,
+    disambigLines ? `Bağlamsal Anlam Ayrımı Kuralları (Rol, Sınıf ve Akrabalık):\n${disambigLines}` : '',
     'Rusça Fısıltı Kuralı: Süslü parantez içindeki {...} ifadeler Alya veya Masha’nın Rusça fısıltılarıdır; süslü parantezleri {...} AYNEN koru ve içindeki cümleyi samimi, doğal bir fısıltı Türkçesiyle çevir.',
     'Argo, Sertlik ve Dini Ünlem Sadakati Kuralları (docs/argo.md):',
     '1. "Allah" ve "Allah" temelli tüm İslami deyimler ("Hay Allah", "Allah aşkına", "her Allah’ın günü", "Allah’ım", "vallahi", "inşallah", "maşallah" vb.) KESİNLİKLE YASAKTIR (sıfır tolerans); Japon lise evrenine uygun seküler ifadeler kullan (ör. "day in, day out" -> "her gün / gün be gün").',
@@ -352,6 +384,7 @@ function buildLlmMessages(texts, prevContext = [], glossary = loadGlossary()) {
 
 function buildLlmEditMessages(enTexts, trDrafts, nearbyContext = {}, glossary = loadGlossary()) {
   const glossaryLines = formatGlossarySummary(glossary);
+  const disambigLines = formatDisambiguationRules(glossary);
   const prevList = Array.isArray(nearbyContext)
     ? nearbyContext.slice(-3)
     : Array.isArray(nearbyContext.previous)
@@ -367,6 +400,7 @@ function buildLlmEditMessages(enTexts, trDrafts, nearbyContext = {}, glossary = 
     'Görevin: İngilizce kaynak metni (`en`), taslak Türkçe paragrafı (`tr_draft`) ve komşu Türkçe bağlamını birlikte okuyarak mekanik çeviri kalıplarını ve bozuk yeniden yazım izlerini akıcı, doğal ve sadık edebî Türkçeye dönüştürmektir.',
     CHARACTER_VOICE_GUIDE,
     `Sözlük ve Terminoloji Kuralları (${glossaryLines}): Kanonik özel adları koru; "Dere", "Tsundere", "Yandere", "Roshidere", "Otaku", "Senpai", "Sensei", "Yuri", "Onii-chan", "Slit-Paisen", "Animate" terimlerini Türkçeleştirme.`,
+    disambigLines ? `Bağlamsal Anlam Ayrımı Kuralları (Rol, Sınıf ve Akrabalık):\n${disambigLines}` : '',
     'Argo ve Dini İfade Kuralları: "Allah" ve tüm "Allah" temelli İslami deyimleri ("Hay Allah", "Allah aşkına", "her Allah’ın günü", "vallahi", "inşallah", "maşallah" vb.) kesinlikle temizle (sıfır tolerans). İngilizce kaynakta (`en`) açıkça "oh my", "oh my god", "thank god", "god", "goddess", "deity" vb. geçiyorsa "Tanrı / Tanrım / Aman Tanrım" kullanımını koru; kaynakta bunlar yokken ("geez", "jeez", "sheesh", "gosh", "my, my", "oh dear", "thank goodness" vb.) "Tanrı / Tanrım" kullanma ve "geez / jeez / sheesh" ünlemlerini bağlama göre "aman", "ay", "of" veya "off" yap. Ağır küfürleri düşürme ve hakaretleri ASLA "velet" ya da "serseri" ile yumuşatma.',
     'Edebî Düzeltme ve Yapısal Sadakat Kuralları:',
     '1. "bir şekilde", "bir biçimde", "-ma/-me hakkında" (ör. "arkadaş edinme hakkında" -> "arkadaş edinmekte"), "söz konusu", "iş oraya gelince", "açısından/bakımından", işitsel/duygusal "duruyordu" (ör. "sesi şaşkın duruyordu" -> "sesi şaşkın geliyordu", "şaşkın duruyordu" -> "şaşırmış hâldeydi / şaşkın görünüyordu" yerine cümleye uygun doğal fiil) gibi kalıpları kelimesi kelimesine eş anlamlı yamamadan cümlenin anlamına göre doğal Türkçeyle yeniden kur.',
@@ -687,8 +721,23 @@ function resolveTranslationEngineDescriptor(opts = {}) {
 
 function computeGlossaryDigest(glossary) {
   const active = glossary && typeof glossary === 'object' ? glossary : loadGlossary();
-  const sortedEntries = Object.entries(active).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  return crypto.createHash('sha256').update(JSON.stringify(sortedEntries)).digest('hex').slice(0, 16);
+  const sortedEntries = Object.entries(active)
+    .filter(([k]) => !k.startsWith('_'))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const disambig = loadGlossaryDisambiguation(active);
+  const sortedDisambig = Object.keys(disambig)
+    .sort()
+    .map((section) => [
+      section,
+      disambig[section] && typeof disambig[section] === 'object'
+        ? Object.entries(disambig[section]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        : disambig[section],
+    ]);
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify({ entries: sortedEntries, disambiguation: sortedDisambig }))
+    .digest('hex')
+    .slice(0, 16);
 }
 
 function computePromptDigest(glossary, opts = {}) {

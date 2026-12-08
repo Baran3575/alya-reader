@@ -2113,9 +2113,30 @@ async function testChapterScopedContextCacheV4AndArgoPromptRules() {
   }
 
   // 3) Cache v4 keys vary across engines, models, draftFirst, llmEdit, prompt digest, and glossary
+  const { loadGlossary } = require('../scripts/merge');
+  const rawGlossary = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'glossary.json'), 'utf8'));
+  assert.ok(rawGlossary._disambiguation && typeof rawGlossary._disambiguation === 'object', 'data/glossary.json must define _disambiguation');
+  const loadedGlossary = loadGlossary();
+  assert.strictEqual(loadedGlossary._disambiguation, undefined, 'loadGlossary must strip _disambiguation so blind regex never touches craft/temporal words');
+  assert.strictEqual(
+    refineLiteraryTurkish('Eski başkan işinin ustasıydı ve lisenin ilk yılında katıldı.'),
+    'Eski başkan işinin ustasıydı ve lisenin ilk yılında katıldı.',
+    'refineLiteraryTurkish must never run blind replacement on valid craft/temporal words'
+  );
+  for (const sys of [tMsgs[0].content, eMsgs[0].content]) {
+    assert.ok(sys.includes('metres') && sys.includes('hanımı'), 'Prompt must inject mistress disambiguation rule');
+    assert.ok(sys.includes('efendisi') && sys.includes('Efendim'), 'Prompt must inject master disambiguation rule');
+    assert.ok(sys.includes('birinci/ikinci/üçüncü sınıf') && sys.includes('Naotaka Dayı'), 'Prompt must inject school grade and kinship disambiguation rules');
+    assert.ok(sys.includes('yenge') && sys.includes('görümce'), 'Prompt must inject sister-in-law disambiguation rule');
+  }
+
   const baseTexts = ['“Oh my, what a day.”'];
   const gA = { 'Student Council': 'Öğrenci Konseyi' };
   const gB = { 'Student Council': 'Öğrenci Kurulu' };
+  const gDisambigChanged = {
+    'Student Council': 'Öğrenci Konseyi',
+    _disambiguation: { household_roles: { mistress: 'custom-test-rule-v2' } },
+  };
   const kGoogle = computeChunkCacheKey(baseTexts, gA, { provider: 'google' });
   const kDeepl = computeChunkCacheKey(baseTexts, gA, { draftFirst: true, deeplKey: 'fake-deepl-key' });
   const kOpenai = computeChunkCacheKey(baseTexts, gA, { provider: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini' });
@@ -2124,6 +2145,7 @@ async function testChapterScopedContextCacheV4AndArgoPromptRules() {
   const kAnthropic = computeChunkCacheKey(baseTexts, gA, { provider: 'anthropic', apiKey: 'ant-test' });
   const kDraftEdit = computeChunkCacheKey(baseTexts, gA, { draftFirst: true, deeplKey: 'fake-deepl-key', llmEdit: true, provider: 'openai', apiKey: 'sk-test' });
   const kGlossaryChanged = computeChunkCacheKey(baseTexts, gB, { provider: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini' });
+  const kDisambigChanged = computeChunkCacheKey(baseTexts, gDisambigChanged, { provider: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini' });
   const kPromptChanged = computeChunkCacheKey(baseTexts, gA, { provider: 'openai', apiKey: 'sk-test', model: 'gpt-4o-mini', promptSalt: 'v2-prompt' });
 
   const uniqueKeys = new Set([
@@ -2135,9 +2157,36 @@ async function testChapterScopedContextCacheV4AndArgoPromptRules() {
     kAnthropic,
     kDraftEdit,
     kGlossaryChanged,
+    kDisambigChanged,
     kPromptChanged,
   ]);
-  assert.strictEqual(uniqueKeys.size, 9, 'computeChunkCacheKey v4 must produce distinct SHA-256 keys across engines, models, llmEdit, glossary, and prompt changes');
+  assert.strictEqual(uniqueKeys.size, 10, 'computeChunkCacheKey v4 must produce distinct SHA-256 keys across engines, models, llmEdit, glossary, _disambiguation, and prompt changes');
+
+  // 3b) shouldPolishParagraph selects 100% of role, grade, and kinship calques during --polish-only runs while skipping valid exclusions
+  const polishTargets = [
+    ['That day, Ayano gained a secret she could never share with her mistress.', 'O gün Ayano, metresiyle asla paylaşamayacağı bir sırrı elde etti.'],
+    ['“Yes, master, please write your name here.”', '“Evet usta, lütfen isminizi buraya yazınız.”'],
+    ['“Well, I guess that’s typical for seniors.”', '“Eh, sanırım bu yaşlılar için tipik bir durum.”'],
+    ['“That leaves us four third-years…”', '“Bu bize dört üçüncü yıl bırakıyor…”'],
+    ['Masachika greeted his upperclassman politely.', 'Masachika alt sınıf öğrencisini kibarca selamladı.'],
+    ['“Uncle… Naotaka?”', '“Amca… Naotaka?”'],
+  ];
+  for (const [enSample, trSample] of polishTargets) {
+    assert.strictEqual(
+      shouldPolishParagraph(enSample, trSample, { score: 0 }),
+      true,
+      `shouldPolishParagraph must select bilingual calque for polish-only: ${trSample}`
+    );
+  }
+  assert.strictEqual(
+    shouldPolishParagraph(
+      'The former student council president was a master of his craft.',
+      'Eski öğrenci konseyi başkanı işinin ustasıydı.',
+      { score: 0 }
+    ),
+    false,
+    'shouldPolishParagraph must not select valid craft exclusion'
+  );
   assert.strictEqual(resolveTranslationEngineDescriptor({ provider: 'google' }).provider, 'google');
   assert.strictEqual(resolveTranslationEngineDescriptor({ provider: 'google' }).model, 'gtx');
 
