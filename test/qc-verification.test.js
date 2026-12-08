@@ -1075,6 +1075,153 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
   );
   assert(detectPairMeaningIssues('“Saa-kun… *sniff*…”', '“Saa-kun… *nif*…”').some((x) => x.kind === 'leaked-nif-token'));
 
+  // 3b) Role, grade, and kinship calque detectors (all 6 subcategories)
+  assert(
+    detectPairMeaningIssues(
+      'That day, Ayano gained a secret she could never share with her mistress.',
+      'O gün Ayano, metresiyle asla paylaşamayacağı bir sırrı elde etti.'
+    ).some((x) => x.kind === 'mistress-metres-calque'),
+    'mistress -> metres must trigger mistress-metres-calque'
+  );
+  assert(
+    detectPairMeaningIssues(
+      'She wanted to do a shoulder massage for her master, who was exhausted.',
+      'Yorgun olan ustasına omuz masajı yapmak istedi.'
+    ).some((x) => x.kind === 'master-usta-calque'),
+    'retainer master -> usta must trigger master-usta-calque'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“So we can write Nonoa’s and Master’s name here~”',
+      '“Böylece Nonoa’nın ve Master’ın adını buraya yazabiliriz~”'
+    ).some((x) => x.kind === 'master-usta-calque'),
+    'untranslated Master in TR must trigger master-usta-calque'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“Well, I guess that’s typical for seniors.”',
+      '“Eh, sanırım bu yaşlılar için tipik bir durum.”'
+    ).some((x) => x.kind === 'age-epithet-calque'),
+    'school senior -> yaşlılar must trigger age-epithet-calque'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“Waaah, poor ol’ Elena-senpai feels so lonely~!”',
+      '“Waah, zavallı ihtiyar Elena-senpai kendini çok yalnız hissediyor~!”'
+    ).some((x) => x.kind === 'age-epithet-calque'),
+    'ol’ epithet -> ihtiyar must trigger age-epithet-calque'
+  );
+  assert(
+    detectPairMeaningIssues(
+      'More than half of the staff were older than Masachika.',
+      'Personelin yarısından fazlası Masachika’dan yaşlıydı.'
+    ).some((x) => x.kind === 'age-epithet-calque'),
+    'teen older than -> yaşlıydı must trigger age-epithet-calque'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“That leaves us four third-years…” Masachika uttered.',
+      '“Bu bize dört üçüncü yıl bırakıyor…” diye söylendi Masachika.'
+    ).some((x) => x.kind === 'school-grade-year-calque'),
+    'third-years -> üçüncü yıl must trigger school-grade-year-calque'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“Should we start with the first years?”',
+      '“O halde ilk yıllarla mı başlamalıyız?”'
+    ).some((x) => x.kind === 'school-grade-year-calque'),
+    'first years -> ilk yıllarla must trigger school-grade-year-calque'
+  );
+  assert(
+    detectPairMeaningIssues(
+      'Masachika greeted his upperclassman politely.',
+      'Masachika alt sınıf öğrencisini kibarca selamladı.'
+    ).some((x) => x.kind === 'school-rank-inversion'),
+    'upperclassman -> alt sınıf must trigger school-rank-inversion'
+  );
+  assert(
+    detectPairMeaningIssues(
+      'Elena teased her underclassman in the council room.',
+      'Elena konsey odasında üst sınıf öğrencisine takıldı.'
+    ).some((x) => x.kind === 'school-rank-inversion'),
+    'underclassman -> üst sınıf must trigger school-rank-inversion'
+  );
+  assert(
+    detectPairMeaningIssues(
+      'Tomohisa, his paternal grandfather, had once told him that he and Yumi were alike.',
+      'Babasının büyükbabası Tomohisa bir keresinde ona kendisinin ve Yumi’nin birbirine benzediğini söylemişti.'
+    ).some((x) => x.kind === 'kinship-shift'),
+    'paternal grandfather -> Babasının büyükbabası must trigger kinship-shift'
+  );
+  assert(
+    detectPairMeaningIssues('“Uncle… Naotaka?”', '“Amca… Naotaka?”').some((x) => x.kind === 'kinship-shift'),
+    'Uncle Naotaka -> Amca must trigger kinship-shift'
+  );
+  assert(
+    detectPairMeaningIssues(
+      'the main character gives his remaining right hand to the headmaster’s granddaughter',
+      'başkarakter kalan sağ elini müdür yardımcısının kızına verip'
+    ).some((x) => x.kind === 'kinship-shift'),
+    'headmaster’s granddaughter -> müdür yardımcısının kızı must trigger kinship-shift'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“No way you’ll cut it out as my sister-in-law if you’re already breaking down over something like this…”',
+      '“Eğer zaten böyle bir şey yüzünden moralin bozulduysa, görümcem olmayı bırakmanın imkanı yok…”'
+    ).some((x) => x.kind === 'kinship-shift'),
+    'Yuki sister-in-law -> görümcem must trigger kinship-shift'
+  );
+
+  // 3c) Verified false-positive exclusions (all 6 craft, alumnus, armor, game-master, and temporal patterns)
+  assert.deepStrictEqual(
+    detectPairMeaningIssues(
+      'The former student council president was a master of his craft, and the people gathered at the meeting listened to him with complete trust.',
+      'Eski öğrenci konseyi başkanı işinin ustasıydı ve toplantıda toplanan insanlar onu tam bir güven ve inançla dinlediler.'
+    ),
+    [],
+    'Craft idiom "master of his craft" must produce zero issues'
+  );
+  assert.deepStrictEqual(
+    detectPairMeaningIssues(
+      'After receiving an apology from Touya, the oldest and most senior member of the group spoke up on behalf of the others.',
+      'Touya’dan özür aldıktan sonra grubun en yaşlı ve en kıdemli üyesi diğerleri adına konuştu.'
+    ),
+    [],
+    'Elderly Raikokai alumnus "oldest and most senior member" must produce zero issues'
+  );
+  assert.deepStrictEqual(
+    detectPairMeaningIssues(
+      'I remember thinking it was really cool when I read about the master’s armor that had tiger embroidery.',
+      'Ustanın kaplan işlemeli zırhını okuduğumda bunun gerçekten harika olduğunu düşündüğümü hatırlıyorum.'
+    ),
+    [],
+    'Martial-arts "master’s armor" must produce zero issues'
+  );
+  assert.deepStrictEqual(
+    detectPairMeaningIssues(
+      '“Fufufu… resisting the game master’s plan to force you all to fight over snacks… Impressive.”',
+      '“Fufufu… oyun ustasının hepinizi atıştırmalıklar için kavga etmeye zorlama planına direniyorum… Etkileyici.”'
+    ),
+    [],
+    'Game master ("oyun ustasının") must produce zero issues'
+  );
+  assert.deepStrictEqual(
+    detectPairMeaningIssues(
+      'In the winter of our first year of high school, Kyotarou-san confessed his feelings to me, and we began dating.',
+      'Lisedeki ilk yılımızın kışında Kyotarou-san bana duygularını itiraf etti ve çıkmaya başladık.'
+    ),
+    [],
+    'Temporal "first year of high school" must produce zero issues'
+  );
+  assert.deepStrictEqual(
+    detectPairMeaningIssues(
+      'Finally, in the third year of serialization, I got to meet her in person.',
+      'Serinin üçüncü yılında nihayet şahsen görüşme fırsatı buldum.'
+    ),
+    [],
+    'Temporal "third year of serialization" must produce zero issues'
+  );
+
   // 4) Full 11-volume corpus passes auditAllVolumes() with zero violations and never writes data/audit_meaning.json
   const auditJsonPath = path.join(ROOT, 'data', 'audit_meaning.json');
   const hadAuditJson = fs.existsSync(auditJsonPath);
@@ -1111,6 +1258,24 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     const cliFail = runCLI(['--volume', '5', '--strict'], false);
     assert.strictEqual(cliFail.code, 1, 'cli.js --strict must exit 1 when audit_meaning detects polarity/calque violation');
     assert(cliFail.out.includes('anlam / kutupluluk (polarity) ihlali'), 'cli.js --strict must report semantic polarity violation');
+  });
+
+  const v95Path = path.join(ROOT, 'data95', 'paragraphs_final.json');
+  withExactFileRestore(v95Path, (origV95) => {
+    const d95 = JSON.parse(origV95);
+    d95['116'][7] = 'O gün Ayano, metresiyle asla paylaşamayacağı bir sırrı elde etti.';
+    fs.writeFileSync(v95Path, JSON.stringify(d95));
+
+    const roleAuditFail = spawnSync(
+      process.execPath,
+      [path.join(ROOT, 'scripts', 'qc', 'audit_meaning.js'), '--vol', '9.5', '--check'],
+      { cwd: ROOT, encoding: 'utf8' }
+    );
+    assert.strictEqual(roleAuditFail.status, 1, 'audit_meaning.js --check must exit 1 on role/grade/kinship calque');
+    assert(
+      roleAuditFail.stderr.includes('mistress-metres-calque') && roleAuditFail.stderr.includes('116.7'),
+      'audit_meaning.js --check must print offending key and mistress-metres-calque kind'
+    );
   });
 
   console.log('  ✓ Source ligature, argo sarcastic-hell, and audit_meaning --check semantic gates verified');

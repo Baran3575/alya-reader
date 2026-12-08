@@ -51,9 +51,50 @@ const TR_AFFIRMATIVE_COK_DAHA_AZ_RE =
 // 5. Sızmış OCR / ligatür kalıntıları (*nif* vb.)
 const TR_LEAKED_NIF_RE = /\*nif\*/iu;
 
+// 6. Hane/hizmetkâr rolleri, okul sınıf/kıdem hiyerarşisi ve akrabalık kalkeleri
+const EN_MISTRESS_RE = /(?<!\p{L})mistress(?:es)?(?!\p{L})/iu;
+const TR_METRES_CALQUE_RE = /(?<!\p{L})metres\p{L}*(?!\p{L})/iu;
+
+const EN_MASTER_RE = /(?<!\p{L})masters?(?:[’']s)?(?!\p{L})/iu;
+const EN_MASTER_VALID_EXCLUSION_RE =
+  /(?<!\p{L})(?:master\s+of\s+(?:his|her|their|one[’']s)\s+craft|master\s+at\b|manage(?:d|s)?\s+to\s+master\b|if\s+\p{L}+\s+master\b|game\s+master(?:[’']s)?|guild\s*master(?:[’']s)?|master[’']s\s+armor)(?!\p{L})/iu;
+const TR_USTA_ROLE_CALQUE_RE = /(?<!\p{L})usta(?:lık\p{L}*|lığ\p{L}*|lar\p{L}*|s\p{L}*|m\p{L}*|n\p{L}*|y\p{L}*|d\p{L}*)?(?!\p{L})/iu;
+const TR_USTA_CRAFT_VALID_RE = /(?<!\p{L})(?:ustalıkla|ustaca|ustalaş\p{L}*|işinin\s+ustas\p{L}*|oyun\s+ustas\p{L}*|lonca\s+ustas\p{L}*)(?!\p{L})/iu;
+const TR_UNTRANSLATED_MASTER_RE = /(?<!\p{L})Master(?:[’']\p{L}+)?(?!\p{L})/u;
+
+const EN_OL_EPITHET_RE = /(?<!\p{L})ol[’'](?=\s+\p{L})/iu;
+const EN_SENIOR_RE = /(?<!\p{L})seniors?(?!\p{L})/iu;
+const EN_OLDER_TEEN_RE =
+  /(?<!\p{L})(?:older\s+than\s+\p{L}+|older\s+lady|someone\s+younger\b[^.!?]{0,80}\bsomeone\s+older)(?!\p{L})/iu;
+const EN_ELDERLY_ALUMNUS_EXCLUSION_RE =
+  /(?<!\p{L})(?:oldest\s+and\s+most\s+senior|senior\s+citizen|elderly)(?!\p{L})/iu;
+const TR_YASLI_IHTIYAR_RE = /(?<!\p{L})(?:yaşlı\p{L}*|ihtiyar\p{L}*)(?!\p{L})/iu;
+const TR_TEARY_EYES_RE = /(?<!\p{L})yaşlı\s+göz\p{L}*/iu;
+
+const EN_SCHOOL_YEAR_GRADE_RE =
+  /(?<!\p{L})(?:first|second|third|1st|2nd|3rd)[-\s]+years?(?!\p{L})/iu;
+const EN_SCHOOL_YEAR_TEMPORAL_EXCLUSION_RE =
+  /(?<!\p{L})(?:while\s+still\s+in\s+the\s+first\s+year\s+of\s+high\s+school|opening\s+ceremony\s+of\s+the\s+first\s+year\s+of\s+high\s+school|winter\s+of\s+(?:our|his|her|my)\s+first\s+year\s+of\s+high\s+school|third\s+year\s+of\s+serialization|since\s+my\s+second\s+year\s+of\s+junior\s+high)(?!\p{L})/iu;
+const TR_GRADE_YIL_CALQUE_RE =
+  /(?<!\p{L})(?:(?:birinci|ikinci|üçüncü|ilk|1\.|2\.|3\.)\s+yıl\p{L}*|(?:birinci|ikinci|üçüncü)\s+(?:ve|ya\s+da|veya)\s+(?:ikinci|üçüncü)\s+yıl\p{L}*)(?!\p{L})/iu;
+
+const EN_UPPER_RANK_RE = /(?<!\p{L})(?:upperclassm[ae]n|seniors?)(?!\p{L})/iu;
+const EN_LOWER_RANK_RE = /(?<!\p{L})(?:underclassm[ae]n|lowerclassm[ae]n|juniors?)(?!\p{L})/iu;
+const TR_ALT_SINIF_RE = /(?<!\p{L})alt\s+sınıf\p{L}*(?!\p{L})/iu;
+const TR_UST_SINIF_RE = /(?<!\p{L})(?:üst\s+sınıf\p{L}*|son\s+sınıf\p{L}*)(?!\p{L})/iu;
+
+const EN_PATERNAL_GRANDFATHER_RE = /(?<!\p{L})paternal\s+grandfather(?!\p{L})/iu;
+const EN_PATERNAL_GRANDPARENTS_RE = /(?<!\p{L})paternal\s+grandparents?(?!\p{L})/iu;
+const EN_UNCLE_NAOTAKA_RE = /(?<!\p{L})(?:uncle[\s….,—–-]*naotaka|naotaka[\s….,—–-]*uncle)(?!\p{L})/iu;
+const EN_HEADMASTER_GRANDDAUGHTER_RE = /(?<!\p{L})headmaster[’']s\s+granddaughter(?!\p{L})/iu;
+const EN_GRANDSON_NEPHEW_NAOTAKA_RE =
+  /(?<!\p{L})grandson[^.!?]{0,40}nephew[,\s]+naotaka(?!\p{L})/iu;
+const EN_SISTER_IN_LAW_CUT_IT_RE =
+  /(?<!\p{L})cut\s+it\s+(?:out\s+)?as\s+my\s+sister-in-law(?!\p{L})/iu;
+
 // Hızlı sayfa ön filtresi: pahalı DP paragraf hizalamasını yalnızca tetikleyici kalıp içeren sayfalarda çalıştırır
 const EN_PAGE_MEANING_TRIGGER_RE =
-  /(?:like\s+hell|no\s+way\s+in\s+hell|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\bwhen\b|much\s+less)/iu;
+  /(?:like\s+hell|no\s+way\s+in\s+hell|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\bwhen\b|much\s+less|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b)/iu;
 
 function hasTurkishRejectionOrNegation(trText) {
   const s = String(trText || '');
@@ -170,6 +211,84 @@ function detectPairMeaningIssues(enText, trText) {
         reason: '"much less" olumsuz kapsam pekiştirmesi olumlu/kıyaslamalı ifadeye dönmüş',
       });
     }
+  }
+
+  // 6a. Hane rolü: mistress -> metres
+  if (EN_MISTRESS_RE.test(en) && TR_METRES_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'mistress-metres-calque',
+      reason: 'Hizmetkâr bağlamındaki "mistress" sözcüğü "hanımı / hanımefendi" yerine "metres" olarak çevrilmiş',
+    });
+  }
+
+  // 6b. Hane/kafe rolü: master -> usta/ustalık veya çevrilmemiş Master
+  if (EN_MASTER_RE.test(en) && !EN_MASTER_VALID_EXCLUSION_RE.test(en)) {
+    const trWithoutValidCraft = tr.replace(TR_USTA_CRAFT_VALID_RE, '');
+    if (TR_USTA_ROLE_CALQUE_RE.test(trWithoutValidCraft) || TR_UNTRANSLATED_MASTER_RE.test(tr)) {
+      issues.push({
+        kind: 'master-usta-calque',
+        reason: 'Hizmetkâr/hizmetçi kafesi bağlamındaki "master" sözcüğü "efendisi / Efendim" yerine "usta" veya "Master" bırakılmış',
+      });
+    }
+  }
+
+  // 6c. Yaş/hitap sıfatı: senior / older / ol' -> yaşlı / ihtiyar
+  const trWithoutTearyEyes = tr.replace(TR_TEARY_EYES_RE, '');
+  if (
+    TR_YASLI_IHTIYAR_RE.test(trWithoutTearyEyes) &&
+    !EN_ELDERLY_ALUMNUS_EXCLUSION_RE.test(en) &&
+    (EN_OL_EPITHET_RE.test(en) || EN_SENIOR_RE.test(en) || EN_OLDER_TEEN_RE.test(en))
+  ) {
+    issues.push({
+      kind: 'age-epithet-calque',
+      reason: 'Genç/öğrenci bağlamındaki "senior / older / ol’" ifadesi "yaşlı" veya "ihtiyar" olarak çevrilmiş',
+    });
+  }
+
+  // 6d. Okul sınıf derecesi: first/second/third-year(s) -> yıl
+  if (
+    EN_SCHOOL_YEAR_GRADE_RE.test(en) &&
+    !EN_SCHOOL_YEAR_TEMPORAL_EXCLUSION_RE.test(en) &&
+    TR_GRADE_YIL_CALQUE_RE.test(tr)
+  ) {
+    issues.push({
+      kind: 'school-grade-year-calque',
+      reason: 'Okul sınıf derecesi ("first/second/third-year") "sınıf" yerine kelimesi kelimesine "yıl" ile çevrilmiş',
+    });
+  }
+
+  // 6e. Okul kıdem/sınıf tersine çevirmesi: upperclassman/senior <-> underclassman/junior
+  const enNoJuniorHigh = en.replace(/(?<!\p{L})junior\s+high(?:\s+school)?(?!\p{L})/giu, '');
+  const hasEnUpper = EN_UPPER_RANK_RE.test(enNoJuniorHigh);
+  const hasEnLower = EN_LOWER_RANK_RE.test(enNoJuniorHigh);
+  if (hasEnUpper && !hasEnLower && TR_ALT_SINIF_RE.test(tr)) {
+    issues.push({
+      kind: 'school-rank-inversion',
+      reason: 'Üst sınıf ("upperclassman / senior") ifadesi "alt sınıf" olarak ters çevrilmiş',
+    });
+  } else if (hasEnLower && !hasEnUpper && TR_UST_SINIF_RE.test(tr)) {
+    issues.push({
+      kind: 'school-rank-inversion',
+      reason: 'Alt sınıf ("underclassman / junior") ifadesi "üst sınıf / son sınıf" olarak ters çevrilmiş',
+    });
+  }
+
+  // 6f. Akrabalık kaymaları (Suou-Kuze soyu ve aile ilişkileri)
+  if (
+    (EN_PATERNAL_GRANDFATHER_RE.test(en) &&
+      /(?<!\p{L})(?:babasının\s+(?:büyükbabası|dedesi)|anne\s+taraf\p{L}*)(?!\p{L})/iu.test(tr)) ||
+    (EN_PATERNAL_GRANDPARENTS_RE.test(en) &&
+      /(?<!\p{L})(?:babasının\s+anne\s+ve\s+babas\p{L}*|anne\s+taraf\p{L}*)(?!\p{L})/iu.test(tr)) ||
+    (EN_UNCLE_NAOTAKA_RE.test(en) && /(?<!\p{L})amca\p{L}*(?!\p{L})/iu.test(tr)) ||
+    (EN_HEADMASTER_GRANDDAUGHTER_RE.test(en) && !/(?<!\p{L})torun\p{L}*(?!\p{L})/iu.test(tr)) ||
+    (EN_GRANDSON_NEPHEW_NAOTAKA_RE.test(en) &&
+      /(?<!\p{L})torununuz\s+ve\s+yeğeniniz\s+Naotaka(?!\p{L})/iu.test(tr)) ||
+    (EN_SISTER_IN_LAW_CUT_IT_RE.test(en) && /(?<!\p{L})görümce\p{L}*(?!\p{L})/iu.test(tr))
+  ) {
+    issues.push({
+      kind: 'kinship-shift',
+      reason: 'Akrabalık ilişkisi (paternal grandfather, Naotaka Dayı, müdürün torunu, yenge/görümce) yanlış aktarılmış',
+    });
   }
 
   return issues;

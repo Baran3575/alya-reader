@@ -38,5 +38,26 @@
   "Başkan Vekili": "Başkan Yardımcısı",
   "Vice-Başkan": "Başkan Yardımcısı",
   "Başkan Yardımcısı-san": "Başkan Yardımcısı",
-  "Başkan-san": "Başkan"
+  "Başkan-san": "Başkan",
+  "_disambiguation": {
+    "household_roles": {
+      "mistress": "Ayano veya hizmetkâr/hizmetçi bağlamında 'hanımı' / 'hanımefendi' kullan; ASLA 'metres' diye çevirme.",
+      "master": "Hizmetkâr (Ayano, uşak) veya hizmetçi kafesi (maid cafe) bağlamında 'efendisi' / 'Efendim' kullan; ASLA 'usta' ya da İngilizce 'Master' bırakma. 'usta' yalnızca zanaat/uzmanlık ('master of his craft' -> 'işinin ustası'), dövüş sanatı ustası ('master’s armor') veya 'oyun ustası' ('game master') için geçerlidir."
+    },
+    "school_grades": {
+      "first-year / second-year / third-year": "Öğrenci grubu veya sınıf derecesi olarak 'birinci/ikinci/üçüncü sınıf öğrencisi' ya da 'birinci/ikinci/üçüncü sınıflar' kullan; ASLA 'birinci yıl' / 'ilk yıl' / 'ikinci yıl' / 'üçüncü yıl' kalkesi yapma (yalnızca 'first year of high school' gibi zamansal ifadelerde 'lisenin ilk yılı' kabul edilir).",
+      "senior / upperclassman": "Lise/okul bağlamında 'üst sınıf' / 'üst sınıf öğrencisi' / 'son sınıf öğrencisi' / 'kıdemli' kullan; ASLA genç öğrenciler için 'yaşlı' veya 'ihtiyar' kullanma ve 'alt sınıf' ile ters çevirme (yalnızca yaşlı mezunlar gibi gerçek yaşlılık bağlamında 'en yaşlı' uygundur).",
+      "junior / underclassman": "Okul bağlamında 'alt sınıf' / 'alt sınıf öğrencisi' kullan; ASLA 'üst sınıf' veya 'son sınıf' ile ters çevirme."
+    },
+    "colloquial_epithets": {
+      "ol'": "Sevecen/alaycı İngilizce 'ol’' ('ol’ Onii-chan', 'ol’ Onee-chan', 'ol’ Elena-senpai', 'ol’ Erona-senpai', 'ol’ dad') sıfatını ASLA 'yaşlı' veya 'ihtiyar' diye çevirme; bağlama göre düşür ya da 'sevgili / şu / bizim' ile doğal karşıla.",
+      "older": "Gençler arasındaki yaş farkında ('older than Masachika', 'older lady', 'someone older') 'yaşça büyük' / 'kendinden büyük' kullan; ASLA 'yaşlı' yapma."
+    },
+    "kinship": {
+      "paternal grandfather / grandparents": "'paternal grandfather' -> 'baba tarafından dedesi' (ASLA 'babasının büyükbabası' değil); 'paternal grandparents' -> 'baba tarafındaki dedesiyle babaannesi' (ASLA 'babasının anne ve babası' değil).",
+      "Uncle Naotaka": "Naotaka, Yumi’nin (Masachika’nın annesinin) ağabeyidir; anne tarafı olduğu için 'Naotaka Dayı' kullan, ASLA 'Amca' değil.",
+      "headmaster's granddaughter": "'müdürün torunu' kullan; ASLA 'müdür yardımcısının kızı' diye kaydırma.",
+      "sister-in-law": "Kardeşinin/ağabeyinin eşi için 'yenge' ('yengem'), eşinin kız kardeşi için 'görümce' kullan; Yuki’nin ağabeyi Masachika’nın müstakbel eşi için 'görümcem' değil 'yengem' kullan."
+    }
+  }
 }
