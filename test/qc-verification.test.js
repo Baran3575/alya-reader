@@ -1542,6 +1542,136 @@ function testArgoAllahTanriSofteningPatchAndMultiVolLedgerGates() {
   console.log('  ✓ Argo Allah/Tanrım/softening/hayır gates, stateless patch.js + bilingual sync, and multi-volume patches*.json validation verified');
 }
 
+function testAsteriskMarkupAndEnglishInterjectionGates() {
+  console.log('Testing literal asterisk markup, case-insensitive repeat collapsing, and 18 English interjection family gates...');
+  const {
+    collapseRepeatedLetters,
+    findEnSlangMatches,
+    hasLiteralAsteriskProse,
+  } = require(path.join(ROOT, 'scripts', 'qc', 'verify.js'));
+  const { score } = require(path.join(ROOT, 'scripts', 'qc', 'quality.js'));
+  const { validatePatches } = require(PATCH_SCRIPT);
+  const { normalizeStretchedSlang } = require(path.join(ROOT, 'scripts', 'translate_llm.js'));
+  const { VOLUME_KEYS, VOLUMES: REGISTRY } = require(path.join(ROOT, 'scripts', 'lib', 'volumes.js'));
+
+  // 1. Literal asterisk prose detection vs standalone divider / ÇN: exemptions
+  assert.strictEqual(hasLiteralAsteriskProse('“*Munch*”'), true, 'Wrapped *Munch* must be flagged');
+  assert.strictEqual(hasLiteralAsteriskProse('Masachika baktı. *Kimse bilmiyordu.'), true, 'Unpaired * must be flagged');
+  assert.strictEqual(hasLiteralAsteriskProse('⋆⋅☆⋅⋆ *Hışırtı.* Bir ses geldi.'), true, 'Fused divider + * must be flagged');
+  assert.strictEqual(hasLiteralAsteriskProse('* * *'), false, 'Standalone * * * scene divider must be preserved');
+  assert.strictEqual(hasLiteralAsteriskProse('***'), false, 'Standalone *** scene divider must be preserved');
+  assert.strictEqual(hasLiteralAsteriskProse('⋆⋅☆⋅⋆'), false, 'Standalone star scene divider must be preserved');
+  assert.strictEqual(hasLiteralAsteriskProse('◇◇◇◇'), false, 'Standalone diamond scene divider must be preserved');
+  assert.strictEqual(hasLiteralAsteriskProse('ÇN: *örnek dipnot*'), false, 'Standalone ÇN: footnote must be preserved');
+
+  // 2. Case-insensitive repeat collapsing for capitalized stretched interjections (Eeek)
+  assert.strictEqual(collapseRepeatedLetters('Eeek', 1), 'Ek', 'collapseRepeatedLetters must collapse mixed-case Eeek');
+  assert.strictEqual(collapseRepeatedLetters('Eeek', 2), 'EEk', 'collapseRepeatedLetters(2) must collapse mixed-case Eeek');
+  assert.ok(findEnSlangMatches('“Eeek! Beni ürpertiyorsun!”').length > 0, 'Capitalized Eeek must be caught');
+
+  // 3. All 18+ audited English interjection families caught; valid Turkish & anime laughs preserved
+  const interjectionSamples = [
+    '“Uh, bilmiyorum.”',
+    '“Uhhh… ne desem…”',
+    '(Uh-oh, bu kötü.)',
+    '“Um, bir dakika.”',
+    '“Ugh, ne can sıkıcı!”',
+    '“Hmph, fark etmez.”',
+    '“Mm-hmm, anladım.”',
+    '“Mhm—”',
+    '“Pfft, ciddi olamazsın!”',
+    '“Huh? Ne dedin?”',
+    '“Boing-boing.”',
+    '“Tch, yine mi?”',
+    '“Tsk.”',
+    '“Eep!”',
+    '“Eek!”',
+    '“Eeek!”',
+    '“Ta-da! İşte burada!”',
+    'Phew… sonunda bitti.',
+    'Ahem, sözümü bitireyim.',
+    '“…Teehee☆”',
+    '“Oof! Canım yandı!”',
+    'Yaramaz bir “meh” sesi çıkardı.',
+    '“Mwah…”',
+    'Hemen ardından—Smack!',
+    'Clack. Kapı açıldı.',
+    'Kalplerine bir BANG!',
+    'Telefonu Buzz diye titredi.',
+    '“Grrr… unutmayacağım!”',
+  ];
+  for (const sample of interjectionSamples) {
+    assert.ok(findEnSlangMatches(sample).length > 0, `Must flag English interjection: ${sample}`);
+    assert.ok(score('1', 0, sample).score >= 3, `quality.js score() must penalize English interjection: ${sample}`);
+  }
+
+  // Valid Turkish interjections, words, apostrophe suffixes, and anime laughs must pass cleanly
+  const validSamples = [
+    '“Eh, ne yapalım, er ya da geç bir yay çizip of çekeriz, off!”',
+    '“Fufufu, kyaa~! Bu J-POP şarkısı ve hoge’um çok hoş.”',
+  ];
+  for (const sample of validSamples) {
+    assert.deepStrictEqual(findEnSlangMatches(sample), [], `Valid Turkish/anime sample must not trigger slang: ${sample}`);
+  }
+  assert.strictEqual(score('1', 0, '* * *').score, 0, 'Standalone * * * divider must have 0 quality penalty');
+  assert.strictEqual(score('1', 0, 'ÇN: *not*').score, 0, 'Standalone ÇN: line must have 0 quality penalty');
+  assert.ok(score('1', 0, '“*Munch*”').score >= 3, 'Literal asterisk prose must incur quality penalty');
+
+  // 4. ORTHOGRAPHY_FIXES emits plain Turkish prose without literal asterisks
+  for (const [raw, expected] of [
+    ['*munch*', 'çiğner'],
+    ['*munch…*', 'çiğner…'],
+    ['*sniff*', 'burnunu çeker'],
+    ['*hic*', 'hık'],
+    ['*hisss!*', 'tısss!'],
+  ]) {
+    const out = normalizeStretchedSlang(raw);
+    assert.strictEqual(out, expected, `ORTHOGRAPHY_FIXES must convert ${raw} -> ${expected}`);
+    assert.ok(!out.includes('*'), `ORTHOGRAPHY_FIXES output must not contain literal *: ${out}`);
+  }
+
+  // 5. validatePatches rejects literal asterisks and English interjections
+  const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
+  const v4Data = JSON.parse(fs.readFileSync(v4Path, 'utf8'));
+  const astPatch = validatePatches({ '14.0': '“*Munch*”' }, v4Data);
+  assert.strictEqual(astPatch.ok, false, 'validatePatches must reject literal * in prose');
+  assert.ok(astPatch.errors.some((e) => e.includes('ham yıldız imi')), 'Error must mention ham yıldız imi');
+
+  const slangPatch = validatePatches({ '14.0': '“Hmph, pekâlâ.”' }, v4Data);
+  assert.strictEqual(slangPatch.ok, false, 'validatePatches must reject English interjections');
+  assert.ok(slangPatch.errors.some((e) => e.includes('İngilizce ünlem/argo')), 'Error must mention İngilizce ünlem/argo');
+
+  // 6. Strict CLI integration checks (exit code 1 on injected defects)
+  withExactFileRestore(v4Path, (orig) => {
+    for (const [sample, expectedMsg] of [
+      ['“*Munch*”', 'ham yıldız imi (*)'],
+      ['Masachika baktı. *Kimse bilmiyordu.', 'ham yıldız imi (*)'],
+      ['“Eeek! Beni ürpertiyorsun!”', 'İngilizce argo kalıntısı'],
+      ['“Hmph, Pfft, Tsk, Eep, Phew, Ta-da!”', 'İngilizce argo kalıntısı'],
+    ]) {
+      const d = JSON.parse(orig);
+      d['14'][0] = sample;
+      fs.writeFileSync(v4Path, JSON.stringify(d));
+      const res = runCLI(['--volume', '4', '--strict'], false);
+      assert.strictEqual(res.code, 1, `Strict CLI must exit 1 for: ${sample}`);
+      assert.ok(res.out.includes(expectedMsg), `CLI output must include "${expectedMsg}" for: ${sample}`);
+    }
+  });
+
+  // 7. Full 11-volume corpus assertion: 0 literal asterisks and 0 English interjections
+  for (const k of VOLUME_KEYS) {
+    const fin = JSON.parse(fs.readFileSync(REGISTRY[k].finalFile, 'utf8'));
+    for (const [pg, arr] of Object.entries(fin)) {
+      arr.forEach((p, idx) => {
+        assert.strictEqual(hasLiteralAsteriskProse(p), false, `Literal * leaked at C${k} ${pg}.${idx}: ${p}`);
+        assert.deepStrictEqual(findEnSlangMatches(p), [], `English interjection leaked at C${k} ${pg}.${idx}: ${p}`);
+      });
+    }
+  }
+
+  console.log('  ✓ Literal asterisk markup, case-insensitive repeat collapsing, and 18 English interjection family gates verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -1566,6 +1696,7 @@ function runAll() {
   testSourceLigatureArgoAndAuditMeaningSemanticGates();
   testCorpusContaminationAndHardenedQcGates();
   testArgoAllahTanriSofteningPatchAndMultiVolLedgerGates();
+  testAsteriskMarkupAndEnglishInterjectionGates();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 

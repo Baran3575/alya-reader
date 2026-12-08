@@ -15,6 +15,7 @@ const {
   runVerify,
   findEnResidueMatches,
   findEnSlangMatches,
+  hasLiteralAsteriskProse,
   hasUnbalancedDelim,
   hasNestedDoubleQuotes,
   hasBrokenSingleQuotes,
@@ -131,6 +132,7 @@ const ZERO_TOLERANCE = [
   'boş paragraf',
   'İngilizce kalıntı',
   'İngilizce argo kalıntısı',
+  'ham yıldız imi (*)',
   'Roshidere terminoloji/hitap ihlali',
   'bozuk ek / kök birleşimi',
   'çevirmen notu',
@@ -764,6 +766,8 @@ function main() {
           details = findPatternDetails(data, /\p{Script=Cyrillic}+/gu);
         } else if (row[2].includes('İngilizce argo kalıntısı')) {
           details = findEnglishSlangDetails(data);
+        } else if (row[2].includes('ham yıldız imi (*)')) {
+          details = findPredicateDetails(data, hasLiteralAsteriskProse);
         } else if (row[2].includes('Roshidere terminoloji/hitap ihlali')) {
           details = findPatternDetails(data, /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|Rus\s+Deresi|Rusça\s+Cilve)(?!\p{L})/gui);
         } else if (row[2].includes('bozuk ek / kök birleşimi')) {

@@ -10,14 +10,14 @@ const EN_RESIDUE_RE =
   /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which|because|through|between|without|before|after|while|where|another|something|anything|everything|nothing|someone|anyone|everyone|girlfriend|boyfriend|actually|probably|maybe|welcome|hello)(?!\p{L})/gui;
 
 const EN_SLANG_RE =
-  /(?<!\p{L})(?:amirite|n-whoa|welp|kinda|sorta|dunno|gotcha|gonna|wanna|gotta|lemme|gimme|outta|ain[’']t|li[’']l|lil[’']|m[’']?kay|mkay|okay|okie|alrighty?|aight|roger|geez|jeez|sheesh|yikes|oops|whoops|eww+|bruh|dude|brocon|siscon|yeah|yep|yup|nope|nah|shadap|whaat|vaaat|munch|snif|sniff|hic|hisss+|hack!|yardım\s+edemedi\s+ama|Sağ\s*(?:\.{2,}|…)*\s*[?!])(?!\p{L})/gui;
+  /(?<![\p{L}’'])(?:amirite|n-whoa|welp|kinda|sorta|dunno|gotcha|gonna|wanna|gotta|lemme|gimme|outta|ain[’']t|li[’']l|lil[’']|m[’']?kay|mkay|okay|okie|alrighty?|aight|roger|geez|jeez|sheesh|yikes|oops|whoops|eww+|bruh|dude|brocon|siscon|yeah|yep|yup|nope|nah|shadap|whaat|vaaat|munch|snif|sniff|hic|hisss+|hack!|u+h+(?:-oh|-huh|-uh)?|u+m+|u+g+h+|h+m+p+h*|h+u+m+p+h+|mm-?hmm+|mhm+|p+f{2,}t*|h+u+h+|boing|t+c+h+|t+s+k+|e{2,}p+|e{2,}k+|ta-?da+|p+h+e+w+|w+h+e+w+|a+h+e+m+|t+e+e+-?h+e+e*|o{2,}f+|m+e+h+|m+w+a+h+|w+h+o+a+|w+o+a+h+|o+u+c+h+|b+l+e+h+|s+n+r+k+|smack|clack|bang|buzz|g+r{2,}|y+a{2,}y+|yardım\s+edemedi\s+ama|Sağ\s*(?:\.{2,}|…)*\s*[?!])(?!\p{L})/gui;
 
 const STRETCHED_EN_STEM_RE =
-  /^(?:amirite|okay|mkay|m[’']kay|kay|ka+|like|but|geez|jeez|sheesh|hurt|maybe|go|goo|eww|ew|wave|it|is|fan|much|cute|well|vell|shadap|me|my|back|man|wow|here|high|beam|what|vat|good|agood|sis|yeah|yay|yeay|hey|heya|huh|eek|no|so|why|wait|stop|stare|sta+|please|sorry|help|sweet|nice|cool|alright|right|boys?|girls?|love|c[’']mon|cmon|nuo+|err+|u-?u+m+|whoo+)$/iu;
+  /^(?:amirite|okay|mkay|m[’']kay|kay|ka+|like|but|geez|jeez|sheesh|hurt|maybe|go|goo|eww|ew|wave|it|is|fan|much|cute|well|vell|shadap|me|my|back|man|wow|here|high|beam|what|vat|good|agood|sis|yeah|yay|yeay|hey|heya|huh|eek|eep|no|so|why|wait|stop|stare|sta+|please|sorry|help|sweet|nice|cool|alright|right|boys?|girls?|love|c[’']mon|cmon|nuo+|err+|u-?u+m+|whoo+)$/iu;
 
 function collapseRepeatedLetters(str, maxRepeat = 1) {
   const rep = maxRepeat === 2 ? '$1$1' : '$1';
-  return String(str || '').replace(/(\p{L})\1{2,}/gu, rep);
+  return String(str || '').replace(/(\p{L})\1{2,}/gui, rep);
 }
 
 function stripTokenAffixes(tok) {
@@ -78,6 +78,16 @@ const TN_RE = /(?:(?<!\p{L})TN\s*:|\[\s*[1-9]\s*\]\s*:)/gu;
 const CN_RE = /(?<!\p{L})ÇN\s*:/gu;
 const CORNER_QUOTE_RE = /[『』「」]/g;
 const CYRILLIC_RE = /\p{Script=Cyrillic}+/gu;
+const STANDALONE_ASTERISK_DIVIDER_RE = /^\s*(?:\*\s*){3,}\s*$/u;
+const STANDALONE_CN_LINE_RE = /^\s*ÇN\s*:/u;
+
+function hasLiteralAsteriskProse(text) {
+  const s = String(text || '');
+  if (!s.includes('*')) return false;
+  if (STANDALONE_ASTERISK_DIVIDER_RE.test(s)) return false;
+  if (STANDALONE_CN_LINE_RE.test(s)) return false;
+  return true;
+}
 
 function hasUnbalancedDelim(str, open, close) {
   let depth = 0;
@@ -363,8 +373,10 @@ function runVerify(filePath) {
   const countWatermark = paras.reduce((a, x) => a + (AD_RE.test(x.t) ? 1 : 0), 0);
   const countBracketFootnote = paras.reduce((a, x) => a + (LEAKED_FOOTNOTE_RE.test(x.t) ? 1 : 0), 0);
   const countOcrGarble = paras.reduce((a, x) => a + (isOcrGarbleParagraph(x.t) ? 1 : 0), 0);
+  const countLiteralAsterisk = paras.reduce((a, x) => a + (hasLiteralAsteriskProse(x.t) ? 1 : 0), 0);
   row('6. yasaklı', countEnResidue, 'İngilizce kalıntı');
   row('  ', countEnSlang, 'İngilizce argo kalıntısı');
+  row('  ', countLiteralAsterisk, 'ham yıldız imi (*)');
   row('  ', count(HYBRID_HONORIFIC_RE), 'Roshidere terminoloji/hitap ihlali');
   row('  ', count(BROKEN_SUFFIX_RE), 'bozuk ek / kök birleşimi');
   row('  ', count(TN_RE), 'çevirmen notu');
@@ -388,6 +400,7 @@ module.exports = {
   collapseRepeatedLetters,
   findEnResidueMatches,
   findEnSlangMatches,
+  hasLiteralAsteriskProse,
   hasUnbalancedDelim,
   hasNestedDoubleQuotes,
   hasBrokenSingleQuotes,
