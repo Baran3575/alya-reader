@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const { score } = require('./qc/quality');
 const { VOLUME_KEYS, resolveVolume, parseVolumeArg } = require('./lib/volumes');
-const { hasUnbalancedDelim } = require('./qc/verify');
+const { hasUnbalancedDelim, hasLiteralAsteriskProse, findEnSlangMatches } = require('./qc/verify');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -91,6 +91,15 @@ function validatePatches(patches, data) {
 
     if (hasForbiddenPatchNote(text)) {
       errors.push(`Yama metninde çevirmen notu bulundu: "${key}"`);
+    }
+
+    if (hasLiteralAsteriskProse(text)) {
+      errors.push(`Yama metninde ham yıldız imi (*) bulundu: "${key}"`);
+    }
+
+    const slangMatches = findEnSlangMatches(text);
+    if (slangMatches.length > 0) {
+      errors.push(`Yama metninde İngilizce ünlem/argo kalıntısı bulundu: "${key}" -> ${slangMatches.join(', ')}`);
     }
 
     const cleanEn = text.replace(/https?:\s*\/\/[^\n]+/gi, '');

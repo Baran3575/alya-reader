@@ -88,10 +88,10 @@ const ORTHOGRAPHY_FIXES = [
   [/(?<!\p{L})u-?u{3,}m+(?!\p{L})/gui, (m) => matchCase('ş-şeeey', m)],
   [/(?<!\p{L})w+h+o{3,}(?!\p{L})/gui, (m) => matchCase('vuhuuu', m)],
   [/(?<!\p{L})Sağ\s*(?:\.{2,}|…)*\s*([?!])/gu, 'Değil mi$1'],
-  [/\*\s*munch[’']?\s*(…)?\s*\*/gui, (_, ell) => (ell ? '*çiğner…*' : '*çiğner*')],
-  [/\*\s*snif+\s*\*/gui, '*burnunu çeker*'],
-  [/\*\s*hic\s*\*/gui, '*hıçkırık*'],
-  [/\*\s*his{3,}!?\s*\*/gui, '*tısss!*'],
+  [/\*\s*munch[’']?\s*(…)?\s*\*/gui, (_, ell) => (ell ? 'çiğner…' : 'çiğner')],
+  [/\*\s*snif+\s*\*/gui, 'burnunu çeker'],
+  [/\*\s*hic\s*\*/gui, 'hık'],
+  [/\*\s*his{3,}!?\s*\*/gui, 'tısss!'],
 ];
 
 function normalizeStretchedSlang(text) {
@@ -368,7 +368,8 @@ function buildLlmMessages(texts, prevContext = [], glossary = loadGlossary()) {
     '1. Çevirmen notu ((ÇN: ...), (TN: ...)) ASLA ekleme; varsa sil.',
     '2. Düz tırnak (" veya \') KULLANMA; yalnızca kıvrık tırnak (“…”) ve kıvrık kesme (’) kullan.',
     '3. Üç nokta için tek karakter (…) kullan; "bir şekilde", "bir biçimde", "söz konusu", "iş oraya gelince", "-ma/-me hakkında", "açısından/bakımından", işitsel/duygusal "duruyordu" ("sesi şaşkın duruyordu" vb.) ve "-ilmektedir" gibi çeviri kokan kalıplardan kaçın.',
-    '4. Sana verilen JSON dizisindeki her İngilizce paragraf için birebir aynı uzunlukta bir JSON dize dizisi (["...", "..."]) döndür. Sadece geçerli JSON dizisi yanıtla.',
+    '4. Ses efektleri (SFX) ve İngilizce ünlemler: Düz metinde ASLA ham Markdown yıldızı (*...*) kullanma; ses efektlerini doğal düz Türkçe yansımalarla yaz (ör. *Clap, clap* -> "Şak, şak", *Knock knock* -> "Tak, tak", *Thud!* -> "Güm!", *Sniff* -> "hık", *Cough* -> "öhö"). "uh", "um", "ugh", "hmph", "mm-hmm/mhm", "pfft", "huh", "boing", "tch", "tsk", "eep", "eek", "ta-da", "phew", "ahem", "teehee", "oof", "meh", "mwah", "smack/clack/bang/buzz" gibi İngilizce ünlem ve ses efektlerini karakterin sesine uygun doğal Türkçeye yerelleştir (ör. "şey", "ııı", "of", "hıh", "hı-hı", "pöf", "ha", "cık", "iiik", "oh", "öhöm", "tadaa"); geçerli Türkçe "eh" ünlemini ve "fufufu", "kyaa" gibi anime gülüşlerini koru.',
+    '5. Sana verilen JSON dizisindeki her İngilizce paragraf için birebir aynı uzunlukta bir JSON dize dizisi (["...", "..."]) döndür. Sadece geçerli JSON dizisi yanıtla.',
   ].join('\n\n');
 
   const userPayload = {
@@ -409,7 +410,8 @@ function buildLlmEditMessages(enTexts, trDrafts, nearbyContext = {}, glossary = 
     '4. Süslü parantez içindeki {...} Rusça fısıltı bloklarının sayısını ve ayraçlarını AYNEN koru.',
     '5. Diyalog tırnak sayısını (“…”) ve tek replik içindeki sen/siz ile -sama hitap uyumunu koru; düz tırnak (" veya \') kullanma.',
     '6. "ÇN:" ile başlayan bağımsız dipnot paragraflarını silme; satır içi "(TN: ...)" notlarını temizle.',
-    '7. Girdi dizisindeki her öğe için BİREBİR aynı uzunlukta geçerli bir JSON dize dizisi (["...", "..."]) döndür.',
+    '7. Düz metinde ham Markdown yıldızı (*...*) bırakma; ses efektlerini düz Türkçe yansımalara çevir ve "uh", "um", "ugh", "hmph", "mm-hmm/mhm", "pfft", "huh", "boing", "tch", "tsk", "eep", "eek", "ta-da", "phew", "ahem", "teehee", "oof", "meh", "mwah" gibi İngilizce ünlemleri karakter tonuna uygun Türkçeye yerelleştir (bağımsız sahne ayraçlarını, "ÇN:" dipnotlarını, Türkçe "eh" ünlemini ve "fufufu"/"kyaa" anime gülüşlerini koru).',
+    '8. Girdi dizisindeki her öğe için BİREBİR aynı uzunlukta geçerli bir JSON dize dizisi (["...", "..."]) döndür.',
   ].join('\n\n');
 
   const pairs = trDrafts.map((draft, idx) => ({
@@ -1482,10 +1484,19 @@ function syncVolumePersistence(volCfg, finalData, touchedPageKeys = null) {
       const hasExistingBi =
         Object.prototype.hasOwnProperty.call(bilingualData, pg) && Array.isArray(existingBi);
       const shouldUpdate = touchedSet
-        ? !hasExistingBi || touchedSet.has(pg)
+        ? !hasExistingBi || (touchedSet.has(pg) && existingBi.length === paras.length)
         : !hasExistingBi || existingBi.length !== paras.length;
       if (!shouldUpdate) continue;
-      const nextBi = paras.map((tr) => ({ g: tr, d: tr }));
+      const nextBi =
+        hasExistingBi && existingBi.length === paras.length
+          ? paras.map((tr, idx) => {
+              const prev = existingBi[idx];
+              if (prev && typeof prev === 'object' && typeof prev.g === 'string') {
+                return prev.d === tr ? prev : { g: prev.g, d: tr };
+              }
+              return { g: tr, d: tr };
+            })
+          : paras.map((tr) => ({ g: tr, d: tr }));
       if (JSON.stringify(existingBi) !== JSON.stringify(nextBi)) {
         bilingualData[pg] = nextBi;
         biDirty = true;

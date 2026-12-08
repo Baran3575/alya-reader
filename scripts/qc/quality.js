@@ -45,6 +45,12 @@ const SIGNS = [
     4,
   ],
   ['İngilizce kalıntı', /(?<!\p{L})(?:the|and|with|that|this|from|have|would|could|should|about|there|their|which)(?!\p{L})/gui, 3],
+  [
+    'İngilizce ünlem / argo',
+    /(?<![\p{L}’'])(?:u+h+(?:-oh|-huh|-uh)?|u+m+|u+g+h+|h+m+p+h*|h+u+m+p+h+|mm-?hmm+|mhm+|p+f{2,}t*|h+u+h+|boing|t+c+h+|t+s+k+|e{2,}p+|e{2,}k+|ta-?da+|p+h+e+w+|w+h+e+w+|a+h+e+m+|t+e+e+-?h+e+e*|o{2,}f+|m+e+h+|m+w+a+h+|w+h+o+a+|w+o+a+h+|o+u+c+h+|b+l+e+h+|s+n+r+k+|smack|clack|bang|buzz|g+r{2,}|y+a{2,}y+|munch|snif|sniff|hic|hisss+)(?!\p{L})/gui,
+    3,
+  ],
+  ['ham yıldız imi (*)', /\*/g, 3],
   ['çevirmen notu', /(?<!\p{L})TN\s*:/gu, 5],
   ['düz tırnak', /["']/g, 2],
   ['çift boşluk', / {2,}/g, 1],
@@ -77,6 +83,8 @@ function score(p, i, x) {
     let target = x;
     if (name === 'İngilizce kalıntı') {
       target = x.replace(/https?:\s*\/\/[^\n]+/gi, '');
+    } else if (name === 'ham yıldız imi (*)') {
+      if (/^\s*(?:\*\s*){3,}\s*$/u.test(x) || /^\s*ÇN\s*:/u.test(x)) continue;
     }
     const m = target.match(re);
     if (m) {
