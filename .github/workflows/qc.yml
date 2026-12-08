@@ -24,12 +24,13 @@ jobs:
       - name: Kaynak dosyalarını salt okunur kilitle
         run: |
           chmod 444 data/source.json data45/source.json data5/source.json data6/source.json data7/source.json data8/source.json data9/source.json data95/source.json data10/source.json data11/source.json data12/source.json
-      - name: Birim, boru hattı, sadakat ve ÇN dipnot kapıları
+      - name: Birim, boru hattı, sadakat, anlam ve ÇN dipnot kapıları
         run: |
           node test/qc-verification.test.js
           node test/ingest-and-pipeline.test.js
           node test/fidelity.test.js
           node scripts/qc/argo.js --check
+          node scripts/qc/audit_meaning.js --check
           node scripts/qc/caps.js --check
           node scripts/insert_notes.js --check
       - name: Kaynak dosyalarının değişmediğini doğrula
