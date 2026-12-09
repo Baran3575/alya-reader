@@ -204,6 +204,38 @@ function hasTurkishNumberMatch(trTextRaw, numStr) {
   return compoundRe.test(lower);
 }
 
+function isEllipsisOnlyParagraph(text) {
+  const s = String(text || '').trim();
+  if (!s || s.startsWith('ÇN:')) return false;
+  return /(?:\.{2,}|…)/.test(s) && !/[\p{L}\p{N}]/u.test(s);
+}
+
+function isBareEllipsisParagraph(text) {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  return /^(?:…|\.{2,})+$/.test(s);
+}
+
+const EN_QUOTED_ELLIPSIS_RE = /[“"「『]+\s*(?:…|\.{2,})+[?!….\s]*[”"」』]+/gu;
+
+function countSourceEllipsisStats(enRaw) {
+  const lines = stripNonStoryLines(enRaw).split(/\n+/);
+  let bare = 0;
+  let total = 0;
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (isEllipsisOnlyParagraph(line)) {
+      total++;
+      if (isBareEllipsisParagraph(line)) bare++;
+      continue;
+    }
+    const quoted = line.match(EN_QUOTED_ELLIPSIS_RE);
+    if (quoted) total += quoted.length;
+  }
+  return { bare, total };
+}
+
 function scorePage(enRaw, trRaw) {
   // Çevirmen notları ve OCR çöp/dipnot satırları sadakat hesabına girmez.
   const enWithoutHeading = String(enRaw || '').replace(
@@ -305,14 +337,27 @@ function scorePage(enRaw, trRaw) {
   const ratio = ew ? tw / ew : 1;
 
   const enParas = unwrapEN(enStory).split(/\n{2,}/).filter(Boolean).length;
-  const trParas = tr.split('\n').filter((s) => s.trim()).length;
+  const trLines = tr.split('\n').filter((s) => s.trim());
+  const trParas = trLines.length;
   const paraRatio = enParas ? trParas / enParas : 1;
+
+  const enEllStats = countSourceEllipsisStats(enRaw);
+  let trBareEll = 0;
+  let trEll = 0;
+  for (const line of trLines) {
+    if (isEllipsisOnlyParagraph(line)) {
+      trEll++;
+      if (isBareEllipsisParagraph(line)) trBareEll++;
+    }
+  }
+  const excessEll = Math.max(0, trBareEll - enEllStats.bare) + Math.max(0, trEll - trBareEll - Math.max(0, enEllStats.total - enEllStats.bare));
 
   let s = 100;
   s -= Math.min(48, dlgLoss * 12 + dlgExcess * 8);
   s -= Math.min(40, ruDelta * 20);
   s -= Math.min(30, missingNames.length * 6);
   s -= Math.min(12, missingNums.length * 4);
+  s -= Math.min(30, excessEll * 15);
   // Sondan eklemeli (aglütinatif) Türkçe kelime oranı kalibrasyonu
   if (ratio < 0.4 || ratio > 2.1) s -= 30;
   else if (ratio < 0.5 || ratio > 1.85) s -= 15;
@@ -325,10 +370,25 @@ function scorePage(enRaw, trRaw) {
   if (ruDelta) notes.push(`rusça -${ruDelta}`);
   if (missingNames.length) notes.push(`ad yok: ${missingNames.join('/')}`);
   if (missingNums.length) notes.push(`sayı yok: ${missingNums.join('/')}`);
+  if (excessEll) notes.push(`kaynaksız üç nokta +${excessEll}`);
   if (ratio < 0.58) notes.push(`kısa x${ratio.toFixed(2)}`);
   if (ratio > 1.65) notes.push(`uzun x${ratio.toFixed(2)}`);
 
-  return { score: Math.max(0, Math.round(s)), notes, ratio, enDlg, trDlg, enRu, trRu, ruDelta, ew, tw };
+  return {
+    score: Math.max(0, Math.round(s)),
+    notes,
+    ratio,
+    enDlg,
+    trDlg,
+    enRu,
+    trRu,
+    ruDelta,
+    enEll: enEllStats.total,
+    trEll,
+    excessEll,
+    ew,
+    tw,
+  };
 }
 
 function normalizeSourcePageMap(sourceData) {
@@ -507,6 +567,65 @@ function findUnbackedDuplicateParagraphs(sourceData, trData, opts = {}) {
   return issues;
 }
 
+function findSourceAbsentEllipses(sourceData, trData) {
+  const srcMap = normalizeSourcePageMap(sourceData);
+  const issues = [];
+  if (!trData || typeof trData !== 'object') return issues;
+
+  const pageNums = Object.keys(trData)
+    .filter((k) => /^\d+$/.test(k))
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  for (const p of pageNums) {
+    const rawPage = trData[String(p)];
+    const arr = Array.isArray(rawPage)
+      ? rawPage
+      : (rawPage && (rawPage.p || rawPage.paragraphs)) || [];
+    if (!arr.length) continue;
+
+    const bareItems = [];
+    const quotedItems = [];
+    for (let idx = 0; idx < arr.length; idx++) {
+      const rawText = String(arr[idx] || '');
+      if (!isEllipsisOnlyParagraph(rawText)) continue;
+      const entry = { page: p, index: idx, key: `${p}.${idx}`, text: rawText.trim() };
+      if (isBareEllipsisParagraph(rawText)) bareItems.push(entry);
+      else quotedItems.push(entry);
+    }
+    if (!bareItems.length && !quotedItems.length) continue;
+
+    const enRaw = srcMap.get(String(p)) || '';
+    const enStats = countSourceEllipsisStats(enRaw);
+    const enQuoted = Math.max(0, enStats.total - enStats.bare);
+
+    if (bareItems.length > enStats.bare) {
+      const excessBare = bareItems.slice(enStats.bare);
+      for (const item of excessBare) {
+        issues.push({
+          ...item,
+          kind: 'bare',
+          enCount: enStats.bare,
+          trCount: bareItems.length,
+        });
+      }
+    }
+    if (quotedItems.length > enQuoted) {
+      const excessQuoted = quotedItems.slice(enQuoted);
+      for (const item of excessQuoted) {
+        issues.push({
+          ...item,
+          kind: 'quoted',
+          enCount: enQuoted,
+          trCount: quotedItems.length,
+        });
+      }
+    }
+  }
+
+  return issues;
+}
+
 function analyze(vol) {
   const {
     extractCleanSourceParagraphs,
@@ -521,6 +640,7 @@ function analyze(vol) {
   const tr = JSON.parse(fs.readFileSync(trPath, 'utf8'));
   const srcArr = Array.isArray(src) ? src : Array.isArray(src.pages) ? src.pages : Object.values(src);
   const unbackedDuplicates = findUnbackedDuplicateParagraphs(src, tr);
+  const sourceAbsentEllipses = findSourceAbsentEllipses(src, tr);
   const dupPages = new Map();
   for (const dup of unbackedDuplicates) {
     const list = dupPages.get(dup.pageB) || [];
@@ -589,12 +709,22 @@ function analyze(vol) {
     rows.push(row);
   }
   const avg = rows.reduce((a, b) => a + b.score, 0) / Math.max(1, rows.length);
-  return { vol, rows, avg, low: rows.filter((r) => r.score < 70).length, unbackedDuplicates };
+  return {
+    vol,
+    rows,
+    avg,
+    low: rows.filter((r) => r.score < 70).length,
+    unbackedDuplicates,
+    sourceAbsentEllipses,
+  };
 }
 
 module.exports = {
   analyze,
   scorePage,
+  isEllipsisOnlyParagraph,
+  isBareEllipsisParagraph,
+  findSourceAbsentEllipses,
   findUnbackedDuplicateParagraphs,
   cleanLines,
   hasTurkishNumberMatch,

@@ -852,7 +852,7 @@ function testInnerSingleQuoteMaskingAndKnownExceptionAudit() {
   const { findUnclosedQuotes } = require(path.join(ROOT, 'scripts', 'qc', 'cli.js'));
   const formerInBoundsSplitKeys = {
     '4': [
-      '31.1', '36.0', '54.13', '115.14', '156.5', '172.9', '173.4', '175.14',
+      '31.1', '36.0', '54.10', '115.14', '156.5', '172.9', '173.4', '175.14',
       '190.13', '196.13', '197.7', '217.8', '233.6', '234.6', '235.1', '254.14',
     ],
     '4.5': [
@@ -1793,6 +1793,46 @@ function testAsteriskMarkupAndEnglishInterjectionGates() {
   console.log('  ✓ Literal asterisk markup, case-insensitive repeat collapsing, and 18 English interjection family gates verified');
 }
 
+function testIntentionalDuplicatesAndExcessEllipses() {
+  console.log('Testing intentional unbacked duplicate paragraph and excess ellipsis gates...');
+  const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
+
+  // 1. Injected unbacked duplicate paragraph
+  withExactFileRestore(v4Path, (orig) => {
+    const data = JSON.parse(orig);
+    data['14'].splice(1, 0, data['14'][0]);
+    fs.writeFileSync(v4Path, JSON.stringify(data));
+
+    const res = runCLI(['--volume', '4', '--strict'], false);
+    assert.strictEqual(res.code, 1, 'Duplicate paragraph overwrite must fail strict CLI');
+    assert(res.out.includes('kaynaksız yinelenen paragraf'), 'Diagnostics must mention unbacked duplicate paragraph');
+  });
+
+  // 2. Injected excess bare ellipsis
+  withExactFileRestore(v4Path, (orig) => {
+    const data = JSON.parse(orig);
+    data['14'].splice(1, 0, '…');
+    fs.writeFileSync(v4Path, JSON.stringify(data));
+
+    const res = runCLI(['--volume', '4', '--strict'], false);
+    assert.strictEqual(res.code, 1, 'Excess bare ellipsis must fail strict CLI');
+    assert(res.out.includes('kaynaksız üç nokta paragrafı'), 'Diagnostics must mention source-absent ellipsis');
+  });
+
+  // 3. Injected excess quoted ellipsis
+  withExactFileRestore(v4Path, (orig) => {
+    const data = JSON.parse(orig);
+    data['14'].splice(1, 0, '“……”');
+    fs.writeFileSync(v4Path, JSON.stringify(data));
+
+    const res = runCLI(['--volume', '4', '--strict'], false);
+    assert.strictEqual(res.code, 1, 'Excess quoted ellipsis must fail strict CLI');
+    assert(res.out.includes('kaynaksız üç nokta paragrafı'), 'Diagnostics must mention source-absent ellipsis');
+  });
+
+  console.log('  ✓ Unbacked duplicate paragraph and excess bare/quoted ellipsis gates verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -1818,6 +1858,7 @@ function runAll() {
   testCorpusContaminationAndHardenedQcGates();
   testArgoAllahTanriSofteningPatchAndMultiVolLedgerGates();
   testAsteriskMarkupAndEnglishInterjectionGates();
+  testIntentionalDuplicatesAndExcessEllipses();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 

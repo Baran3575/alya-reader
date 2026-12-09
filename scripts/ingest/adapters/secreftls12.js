@@ -82,20 +82,28 @@ function parseChapterHeadingMeta(chapterTitle) {
   return { label: 'Bölüm', enTitle: raw, isIllustrations: false };
 }
 
+const TRANSLATION_IN_PROGRESS_RE = /\[\s*Translation\s+In\s+Progress\s*\]/gi;
+
 function isTranslationInProgress(bodyHtml) {
   const plain = decodeHtml(String(bodyHtml || '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-  if (/\[\s*Translation\s+In\s+Progress\s*\]/i.test(plain)) return true;
-  if (/Translation\s+In\s+Progress/i.test(plain) && plain.length < 240) return true;
-  return false;
+  if (!/Translation\s+In\s+Progress/i.test(plain)) return false;
+  const withoutMarker = plain
+    .replace(TRANSLATION_IN_PROGRESS_RE, ' ')
+    .replace(/Translation\s+In\s+Progress/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return withoutMarker.length < 240;
 }
 
 async function parseSecreftlsBodyFlow(chapter, opts = {}) {
   let html = String(chapter.body || '');
 
-  // Satır içi dipnot balonlarını, sup dipnot numaralarını ve alt dipnot listelerini temizle
+  // Satır içi dipnot referans sarmalayıcılarının hikâye metnini koru (etiketi soy, iç metni tut);
+  // alt dipnot listelerini, dipnot balonlarını ve sup numaralarını temizle
   html = html
     .replace(/<section[^>]*class=["'][^"']*footnotes[^"']*["'][\s\S]*?<\/section>/gi, '')
     .replace(/<div[^>]*class=["'][^"']*footnote[^"']*["'][\s\S]*?<\/div>/gi, '')
+    .replace(/<span[^>]*class=["'][^"']*footnote-ref[^"']*["'][^>]*>([\s\S]*?)<\/span>/gi, '$1')
     .replace(/<span[^>]*class=["'][^"']*footnote[^"']*["'][\s\S]*?<\/span>/gi, '')
     .replace(/<sup[^>]*>[\s\S]*?<\/sup>/gi, '')
     .replace(/<a[^>]*href=["']#fn[^"']*["'][^>]*>[\s\S]*?<\/a>/gi, '');
@@ -145,10 +153,12 @@ async function parseSecreftlsBodyFlow(chapter, opts = {}) {
         .replace(/<br\s*\/?>/gi, ' ')
         .replace(/<[^>]+>/g, '')
         .replace(/\[\d+\]/g, '')
+        .replace(TRANSLATION_IN_PROGRESS_RE, '')
         .replace(/\s+/g, ' ')
         .trim()
     );
     if (!text) continue;
+    if (/^Translation\s+In\s+Progress$/i.test(text)) continue;
     if (/^(?:Illustrations|Prologue|Chapter\s+\d+)\b/i.test(text) && text.length < 90 && items.length === 0) {
       continue;
     }
@@ -265,5 +275,6 @@ module.exports = {
   SECREFTLS_V12_URL,
   isTranslationInProgress,
   parseChapterHeadingMeta,
+  parseSecreftlsBodyFlow,
   ingestSecreftls12,
 };
