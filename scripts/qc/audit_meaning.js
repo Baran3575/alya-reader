@@ -6,8 +6,9 @@ const { extractCleanSourceParagraphs, alignParagraphsOnPage } = require('../tran
 
 const STANDALONE_CN_RE = /^\s*\(?ÇN\s*:/iu;
 
-// 1. Sarkastik İngilizce ret kalıpları ("Like hell", "No way in hell", "my ass", bağımsız "As if")
-const EN_HELL_DENIAL_RE = /(?<!\p{L})(?:like\s+hell|no\s+way\s+in\s+hell)(?!\p{L})/iu;
+// 1. Sarkastik İngilizce ret kalıpları ("Like hell", "No way in hell", "The hell <özne>", "my ass", bağımsız "As if")
+const EN_HELL_DENIAL_RE =
+  /(?<!\p{L})(?:like\s+hell|no\s+way\s+in\s+hell)(?!\p{L})|(?:^|[“"‘'—–]\s*|[.!?]\s+)the\s+hell\s+(?:i|you|he|she|it|we|they)(?:\s+(?:am|are|is|was|were|will|would|can|could|do|did|does|have|had|shall|should|might|say|care|won[’']t)|[’'](?:m|re|s|ll|d|ve))(?!\p{L})/iu;
 const TR_LITERAL_HELL_RE = /(?<!\p{L})cehennem\p{L}*/iu;
 
 // Bedensel/deyimsel "my ass" kullanımlarını hariç tut ("got off my ass", "kick my ass", "pain in my ass")
@@ -26,19 +27,26 @@ const TR_STANDALONE_SANKI_CALQUE_RE =
 
 // Türkçe ret / olumsuzluk / alaycı reddiye belirteçleri
 const TR_REJECTION_LEXICAL_RE =
-  /(?<!\p{L})(?:değil\p{L}*|yok(?:tur)?|asla|hayır|hiçbir|hiç\s+de|olmaz|olamaz|imkânsız\p{L}*|mümkün\s+değil|ne\s+münasebet|hadi\s+oradan|çok\s+beklersin\p{L}*|ne\s+gezer|yok\s+daha\s+neler|nah|saçmalama\p{L}*|unut\s+onu|hayatta\s+olmaz|aklından\s+bile\s+geçirme|işi\s+yok|alakası\s+yok|olur\s+mu\s+öyle\s+şey|külahıma\s+anlat\p{L}*|pabucumun|palavra\p{L}*|kimi\s+kandırıyor\p{L}*|neresi|neyine|güya|sözde|ne\s+\p{L}+\s+ama)(?!\p{L})/iu;
+  /(?<!\p{L})(?:değil\p{L}*|yok(?:tur)?|asla|hayır|hiçbir|hiç\s+de|olmaz|olamaz|imkânsız\p{L}*|mümkün\s+değil|ne\s+münasebet|hadi\s+oradan|çok\s+beklersin\p{L}*|ne\s+gezer|yok\s+daha\s+neler|nah|saçmalama\p{L}*|başlatma\p{L}*|unut\s+onu|hayatta\s+olmaz|aklından\s+bile\s+geçirme|işi\s+yok|alakası\s+yok|olur\s+mu\s+öyle\s+şey|külahıma\s+anlat\p{L}*|pabucumun|palavra\p{L}*|kimi\s+kandırıyor\p{L}*|neresi|neyine|güya|sözde|ne\s+\p{L}+\s+ama)(?!\p{L})/iu;
+// Olumlu veya isim-fiil / zarf-fiil sahte olumsuzluklarını dışla (tamam, komedi, konuşmam, başlamam, yamamaya, giymiş, duymuş, doğruymuş, düşünmeden)
+const TR_VERBAL_NEG_FALSE_POSITIVE_RE =
+  /(?<!\p{L})(?:tamam|komedi|konuşmam|başlamam|yamamaya|giymiş|duymuş|doğruymuş)(?!\p{L})/giu;
 const TR_VERBAL_NEG_RE =
-  /(?<!\p{L})\p{L}{2,}(?:ma|me)(?:m|z|zsın|zsin|yız|yiz|zler|dım|dim|dık|dik|dı|di|mış|miş|yacak|yecek|yacaktı|yecekti|sın|sin|mak|mek|maya|meye)(?!\p{L})|(?<!\p{L})\p{L}{2,}(?:mıyor|miyor|muyor|müyor|amam|emem|amaz\p{L}*|emez\p{L}*|amad\p{L}*|emed\p{L}*|mayıp|meyip|madan|meden)(?!\p{L})|(?<!\p{L})\p{L}{2,}(?:ymiş|ymuş|ymüş)(?!\p{L})/iu;
+  /(?<!\p{L})\p{L}{2,}(?:ma|me)(?:m|z|zsın|zsin|yız|yiz|zler|dım|dim|dık|dik|dı|di|mış|miş|yacak|yecek|yacaktı|yecekti|sın|sin|mak|mek)(?!\p{L})|(?<!\p{L})\p{L}{2,}(?:mama|meme)(?:ya|ye)(?!\p{L})|(?<!\p{L})\p{L}{2,}(?:mıyor|miyor|muyor|müyor|amam|emem|amaz\p{L}*|emez\p{L}*|amad\p{L}*|emed\p{L}*|mayıp|meyip)(?!\p{L})/iu;
 
 // 2. "quote unquote" -> "alıntı" kalkesi
 const EN_QUOTE_UNQUOTE_RE = /(?<!\p{L})quote[- ]*(?:un|on)[- ]*quote(?!\p{L})/iu;
 const TR_LITERAL_ALINTI_RE = /(?<!\p{L})alıntı\p{L}*/iu;
 
-// 3. "barely / scarcely / hardly ... when" zamansal tersine çevirme
+// 3. "barely / scarcely / hardly ... when / before" ve "barely stopped/kept/held ... from" tersine çevirmesi
 const EN_BARELY_WHEN_RE =
-  /(?<!\p{L})(?:had\s+)?(?:barely|scarcely|hardly)(?!\p{L})[^.!?]{1,110}(?<!\p{L})when(?!\p{L})/iu;
+  /(?<!\p{L})(?:had\s+)?(?:barely|scarcely|hardly)(?!\p{L})[^.!?]{1,110}(?<!\p{L})(?:when|before)(?!\p{L})/iu;
+const EN_BARELY_RESTRAINT_RE =
+  /(?<!\p{L})(?:had\s+)?(?:barely|scarcely|hardly)\s+(?:stopped|kept|held|restrained|prevented|managed\s+to\s+stop)(?!\p{L})/iu;
 const TR_BARELY_NEGATED_EVENT_RE =
-  /(?<!\p{L})(?:aklından\s+bile\s+geçme\p{L}*|bile\s+\p{L}*(?:mamıştı|memişti)|henüz\s+[^.!?]{0,60}\p{L}*(?:mamıştı|memişti))(?!\p{L})/iu;
+  /(?<!\p{L})(?:aklından\s+bile\s+geçme\p{L}*|bile\s+\p{L}*(?:mamıştı|memişti|mamış\s+olan|memiş\s+olan)|henüz\s+[^.!?]{0,60}\p{L}*(?:mamıştı|memişti|mamış\s+olan|memiş\s+olan)|\p{L}{2,}(?:mamış|memiş)\s+olan)(?!\p{L})/iu;
+const TR_BARELY_FAILED_RESTRAINT_RE =
+  /(?<!\p{L})(?:alıkoyamad\p{L}*|kendini\s+alam\p{L}*|kendini\s+tutamad\p{L}*|engel\s+olamad\p{L}*)(?!\p{L})/iu;
 const TR_TEMPORAL_IMMEDIACY_RE =
   /(?<!\p{L})(?:daha\s+yeni|henüz|ancak|geçmişti\s+ki|olmuştu\s+ki|etmişti\s+ki|varmıştı\s+ki|demişti\s+ki|düşmüştü\s+ki|başlamıştı\s+ki|bitirmişti\s+ki|çıkmıştı\s+ki|\p{L}+(?:masıyla|mesiyle)\s+[^.!?]{1,80}(?:bir\s+oldu|ki))(?!\p{L})/iu;
 
@@ -47,6 +55,36 @@ const EN_INVERTED_MUCH_LESS_RE =
   /(?:^|[.!?]\s+)much\s+less\s+(?:would|could|should|did|do|does|can|will|had|dare)\b|(?<!\p{L})(?:never|not|no\s+one|nobody|nothing|hardly|barely|scarcely)(?!\p{L})[^.!?]{0,120},\s*much\s+less\s+(?:would|could|dare|interfere|challenge|do|say|go|make|take|touch)/iu;
 const TR_AFFIRMATIVE_COK_DAHA_AZ_RE =
   /(?<!\p{L})çok\s+daha\s+az\b[^.!?]{0,80}(?<!\p{L})(?:vardır|eder(?:di)?|olur(?:du)?|yapabilir\p{L}*|cesaret\p{L}*\s+vardır)(?!\p{L})/iu;
+
+// 4b. Ek kutupluluk, deyim ve sıralı zamir (the former / the latter) kalkeleri
+const EN_DIDNT_JUST_BECAUSE_RE =
+  /(?<!\p{L})(?:didn[’']t|did\s+not)\s+just\b[^.!?]{1,100}(?<!\p{L})because(?!\p{L})/iu;
+const TR_DIDNT_JUST_SPLIT_FLIP_RE =
+  /(?<!\p{L})\p{L}{2,}(?:madı|medi)\s+ve\s+[^.!?]{1,80}(?<!\p{L})(?:kabul\s+etti|onayladı|uydu|gitti|yaptı|geçti)(?!\p{L})/iu;
+
+const EN_COULDNT_BRING_RE =
+  /(?<!\p{L})(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b/iu;
+const TR_COULDNT_BRING_INVERTED_RE =
+  /(?<!\p{L})kendini\s+(?:alam\p{L}*|alıkoyam\p{L}*)(?!\p{L})/iu;
+
+const EN_FRUSTRATIVE_ONLY_FOR_RE =
+  /(?:,|…|—|–|\.\.\.)\s*only\s+for\s+[^.!?]{1,160}(?<!\p{L})to\s+\p{L}+/iu;
+const TR_FRUSTRATIVE_ONLY_FOR_CALQUE_RE =
+  /(?:(?<!\p{L})(?:yalnızca|sadece)\s+[^.!?]{1,140}(?<!\p{L})için(?!\p{L})|(?:…|\.\.\.|—)\s*[^.!?]{1,140}(?:ması|mesi|maları|meleri)\s+için(?!\p{L}))/iu;
+
+const EN_ANYTHING_BUT_RE = /(?<!\p{L})anything\s+but(?!\p{L})/iu;
+const TR_DISINDA_HER_SEY_RE = /(?<!\p{L})dışında\s+her\s+şey(?!\p{L})/iu;
+
+const EN_TELL_ME_ABOUT_IT_RE =
+  /(?:^|[“"‘'—–]\s*|[.!?]\s+)tell\s+me\s+about\s+it\s*[.!?,…”"’']/iu;
+const TR_BANA_ANLAT_CALQUE_RE =
+  /(?:^|[“"‘'—–]\s*|[.!?]\s+)bana\s+(?:ondan\s+|bunu\s+)?anlat\p{L}*\s*[.!?,…”"’']/iu;
+
+const EN_FORMER_LATTER_RE = /(?<!\p{L})the\s+(?:former|latter)(?!\p{L})/iu;
+const EN_FORMER_MASOCHIST_EXCLUSION_RE =
+  /(?<!\p{L})of\s+course,\s*the\s+former\.\s*i\s+am\s+not\s+a\s+masochist(?!\p{L})/iu;
+const TR_ORDINAL_REFERENT_CALQUE_RE =
+  /(?<!\p{L})(?:[eE]skisi\p{L}*|[eE]skinin|[iİ]lki\p{L}*|[bB]irincisi\p{L}*|[iİ]kincisi\p{L}*)(?!\p{L})/u;
 
 // 5. Sızmış OCR / ligatür kalıntıları (*nif* vb.)
 const TR_LEAKED_NIF_RE = /\*nif\*/iu;
@@ -94,11 +132,64 @@ const EN_SISTER_IN_LAW_CUT_IT_RE =
 
 // Hızlı sayfa ön filtresi: pahalı DP paragraf hizalamasını yalnızca tetikleyici kalıp içeren sayfalarda çalıştırır
 const EN_PAGE_MEANING_TRIGGER_RE =
-  /(?:like\s+hell|no\s+way\s+in\s+hell|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\bwhen\b|much\s+less|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b)/iu;
+  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b)/iu;
 
 function hasTurkishRejectionOrNegation(trText) {
-  const s = String(trText || '');
+  const s = String(trText || '').replace(TR_VERBAL_NEG_FALSE_POSITIVE_RE, ' ');
   return TR_REJECTION_LEXICAL_RE.test(s) || TR_VERBAL_NEG_RE.test(s);
+}
+
+function splitSentences(text) {
+  return String(text || '')
+    .split(/(?<=[.!?…]+(?:[”"’'])?)\s+(?=[A-ZÇĞİÖŞÜ“"‘'—–])/u)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function hasScopedTurkishRejectionOrNegation(enText, trText, enMatcher) {
+  const en = String(enText || '');
+  const tr = String(trText || '');
+  const enQuotes = en.match(/[“"]([^”"]+)[”"]/g) || [];
+  const trQuotes = tr.match(/[“"]([^”"]+)[”"]/g) || [];
+  const matchedEnQuoteIndices = [];
+  for (let i = 0; i < enQuotes.length; i++) {
+    if (enMatcher(enQuotes[i])) matchedEnQuoteIndices.push(i);
+  }
+
+  if (matchedEnQuoteIndices.length > 0 && trQuotes.length > 0) {
+    if (enQuotes.length === trQuotes.length) {
+      return matchedEnQuoteIndices.every((qi) => {
+        const enInner = enQuotes[qi].replace(/^[“"]|[”"]$/g, '');
+        const trInner = trQuotes[qi].replace(/^[“"]|[”"]$/g, '');
+        const enSents = splitSentences(enInner);
+        const trSents = splitSentences(trInner);
+        if (enSents.length > 1 && enSents.length === trSents.length) {
+          const matchedSents = enSents.map((s, idx) => (enMatcher(s) ? idx : -1)).filter((idx) => idx >= 0);
+          if (matchedSents.length > 0) {
+            return matchedSents.every((si) => hasTurkishRejectionOrNegation(trSents[si]));
+          }
+        }
+        return hasTurkishRejectionOrNegation(trInner);
+      });
+    }
+    return trQuotes.some((q) => hasTurkishRejectionOrNegation(q));
+  }
+
+  const enNarrative = enQuotes.length > 0 ? en.replace(/[“"]([^”"]+)[”"]/g, ' ').trim() : en;
+  const trNarrative = enQuotes.length > 0 && trQuotes.length > 0 ? tr.replace(/[“"]([^”"]+)[”"]/g, ' ').trim() : tr;
+  const enScope = enNarrative && enMatcher(enNarrative) ? enNarrative : en;
+  const trScope = enNarrative && enMatcher(enNarrative) && trNarrative ? trNarrative : tr;
+
+  const enSents = splitSentences(enScope);
+  const trSents = splitSentences(trScope);
+  if (enSents.length > 1 && enSents.length === trSents.length) {
+    const matchedSents = enSents.map((s, idx) => (enMatcher(s) ? idx : -1)).filter((idx) => idx >= 0);
+    if (matchedSents.length > 0) {
+      return matchedSents.every((si) => hasTurkishRejectionOrNegation(trSents[si]));
+    }
+  }
+
+  return hasTurkishRejectionOrNegation(trScope);
 }
 
 function isSarcasticMyAss(enText) {
@@ -106,11 +197,6 @@ function isSarcasticMyAss(enText) {
   if (!/(?<!\p{L})my\s+ass(?!\p{L})/iu.test(s)) return false;
   const stripped = s.replace(EN_PHYSICAL_MY_ASS_RE, '');
   return EN_SARCASTIC_MY_ASS_RE.test(stripped);
-}
-
-function extractHellDenialDialogues(enText) {
-  const quotes = String(enText || '').match(/[“"]([^”"]+)[”"]/g) || [];
-  return quotes.filter((q) => EN_HELL_DENIAL_RE.test(q));
 }
 
 function detectPairMeaningIssues(enText, trText) {
@@ -127,30 +213,18 @@ function detectPairMeaningIssues(enText, trText) {
 
   if (!en || !tr) return issues;
 
-  // 1a. "Like hell" / "No way in hell"
+  // 1a. "Like hell" / "No way in hell" / "The hell <özne>"
   if (EN_HELL_DENIAL_RE.test(en)) {
     if (TR_LITERAL_HELL_RE.test(tr)) {
       issues.push({
         kind: 'sarcastic-hell-calque',
-        reason: 'Sarkastik ret ("Like hell" / "No way in hell") kelimesi kelimesine "cehennem" ile çevrilmiş',
+        reason: 'Sarkastik ret ("Like hell" / "No way in hell" / "The hell") kelimesi kelimesine "cehennem" ile çevrilmiş',
       });
-    } else {
-      const enHellQuotes = extractHellDenialDialogues(en);
-      const trQuotes = tr.match(/[“"]([^”"]+)[”"]/g) || [];
-      if (enHellQuotes.length > 0 && trQuotes.length > 0) {
-        const anyRejectedQuote = trQuotes.some((q) => hasTurkishRejectionOrNegation(q));
-        if (!anyRejectedQuote) {
-          issues.push({
-            kind: 'sarcastic-hell-polarity-flip',
-            reason: 'Tırnak içi "Like hell" / "No way in hell" reddiyesi olumlu ifadeye dönmüş',
-          });
-        }
-      } else if (!hasTurkishRejectionOrNegation(tr)) {
-        issues.push({
-          kind: 'sarcastic-hell-polarity-flip',
-          reason: '"Like hell" / "No way in hell" reddiyesi olumlu ifadeye dönmüş',
-        });
-      }
+    } else if (!hasScopedTurkishRejectionOrNegation(en, tr, (seg) => EN_HELL_DENIAL_RE.test(seg))) {
+      issues.push({
+        kind: 'sarcastic-hell-polarity-flip',
+        reason: '"Like hell" / "No way in hell" / "The hell" reddiyesi ilgili replik/cümlede olumlu ifadeye dönmüş',
+      });
     }
   }
 
@@ -161,7 +235,7 @@ function detectPairMeaningIssues(enText, trText) {
         kind: 'my-ass-calque',
         reason: 'Sarkastik "my ass" reddiyesi kelimesi kelimesine ("kıçım" vb.) çevrilmiş',
       });
-    } else if (!hasTurkishRejectionOrNegation(tr)) {
+    } else if (!hasScopedTurkishRejectionOrNegation(en, tr, (seg) => isSarcasticMyAss(seg))) {
       issues.push({
         kind: 'my-ass-polarity-flip',
         reason: 'Sarkastik "my ass" reddiyesi çeviride ret/alay anlamını yitirmiş',
@@ -176,7 +250,7 @@ function detectPairMeaningIssues(enText, trText) {
         kind: 'standalone-as-if-calque',
         reason: 'Bağımsız sarkastik "As if." ifadesi kelimesi kelimesine "Sanki." / "Evet sanki." olarak bırakılmış',
       });
-    } else if (!hasTurkishRejectionOrNegation(tr)) {
+    } else if (!hasScopedTurkishRejectionOrNegation(en, tr, (seg) => EN_STANDALONE_AS_IF_RE.test(seg))) {
       issues.push({
         kind: 'standalone-as-if-polarity-flip',
         reason: 'Bağımsız "As if." reddiyesi çeviride ret anlamını yitirmiş',
@@ -192,25 +266,86 @@ function detectPairMeaningIssues(enText, trText) {
     });
   }
 
-  // 3. "barely / scarcely / hardly ... when" tersine çevirmesi
+  // 3. "barely / scarcely / hardly ... when / before" ve "barely stopped/kept/held ... from" tersine çevirmesi
   if (EN_BARELY_WHEN_RE.test(en)) {
-    const hasPastNegation = /(?<!\p{L})\p{L}{2,}(?:mamıştı|memişti)(?!\p{L})/iu.test(tr);
+    const hasPastNegation = /(?<!\p{L})\p{L}{2,}(?:mamıştı|memişti|mamış\s+olan|memiş\s+olan)(?!\p{L})/iu.test(tr);
     if (TR_BARELY_NEGATED_EVENT_RE.test(tr) || (hasPastNegation && !TR_TEMPORAL_IMMEDIACY_RE.test(tr))) {
       issues.push({
         kind: 'barely-when-inversion',
-        reason: '"barely/scarcely/hardly ... when" kalıbındaki gerçekleşmiş ilk eylem Türkçede gerçekleşmemiş gibi olumsuzlanmış',
+        reason: '"barely/scarcely/hardly ... when/before" kalıbındaki gerçekleşmiş ilk eylem Türkçede gerçekleşmemiş gibi olumsuzlanmış',
       });
     }
+  }
+  if (EN_BARELY_RESTRAINT_RE.test(en) && TR_BARELY_FAILED_RESTRAINT_RE.test(tr)) {
+    issues.push({
+      kind: 'barely-when-inversion',
+      reason: '"barely stopped/kept/held ... from" güçlükle kendini tutma ifadesi "alıkoyamadığı / kendini tutamadığı" şeklinde tersine çevrilmiş',
+    });
   }
 
   // 4. "Much less would..." kapsam tersine çevirmesi
   if (EN_INVERTED_MUCH_LESS_RE.test(en)) {
-    if (TR_AFFIRMATIVE_COK_DAHA_AZ_RE.test(tr) || !hasTurkishRejectionOrNegation(tr)) {
+    if (
+      TR_AFFIRMATIVE_COK_DAHA_AZ_RE.test(tr) ||
+      !hasScopedTurkishRejectionOrNegation(en, tr, (seg) => EN_INVERTED_MUCH_LESS_RE.test(seg))
+    ) {
       issues.push({
         kind: 'much-less-polarity-flip',
         reason: '"much less" olumsuz kapsam pekiştirmesi olumlu/kıyaslamalı ifadeye dönmüş',
       });
     }
+  }
+
+  // 4b. "didn't just ... because" bölünmüş kutupluluk tersine çevirmesi
+  if (EN_DIDNT_JUST_BECAUSE_RE.test(en) && TR_DIDNT_JUST_SPLIT_FLIP_RE.test(tr)) {
+    issues.push({
+      kind: 'didnt-just-polarity-flip',
+      reason: '"didn’t just ... because" kuşku sorusu Türkçede olumsuz + olumlu çelişkili yüklemle tersine dönmüş',
+    });
+  }
+
+  // 4c. "couldn't bring oneself to" -> "kendini alamıyordu" tersine çevirmesi
+  if (EN_COULDNT_BRING_RE.test(en) && TR_COULDNT_BRING_INVERTED_RE.test(tr)) {
+    issues.push({
+      kind: 'couldnt-bring-inversion',
+      reason: '"couldn’t bring oneself to" çekinme ifadesi "kendini alamıyordu" şeklinde zıt anlama çevrilmiş',
+    });
+  }
+
+  // 4d. Beklentiyi boşa çıkaran (frustrative) "only for ... to ..." -> amaçsal "yalnızca ... için" kalkesi
+  if (EN_FRUSTRATIVE_ONLY_FOR_RE.test(en) && TR_FRUSTRATIVE_ONLY_FOR_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'frustrative-only-for-calque',
+      reason: 'Beklentiyi boşa çıkaran "only for ... to ..." kalıbı amaçsal "yalnızca ... için" kalkesiyle çevrilmiş',
+    });
+  }
+
+  // 4e. "Anything but" -> "dışında her şey" kalkesi
+  if (EN_ANYTHING_BUT_RE.test(en) && TR_DISINDA_HER_SEY_RE.test(tr)) {
+    issues.push({
+      kind: 'anything-but-calque',
+      reason: '"Anything but ..." kaçınma deyimi kelimesi kelimesine "dışında her şey" kalkesiyle çevrilmiş',
+    });
+  }
+
+  // 4f. Bağımsız "Tell me about it." -> "Bana anlat." kalkesi
+  if (EN_TELL_ME_ABOUT_IT_RE.test(en) && TR_BANA_ANLAT_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'tell-me-about-it-calque',
+      reason: 'Onaylama deyimi "Tell me about it." kelimesi kelimesine "Bana anlat." olarak çevrilmiş',
+    });
+  }
+
+  // 4g. "the former / the latter" -> sıralı zamir kalkesi (eskisi, eskinin, ilki, birincisi, ikincisi)
+  if (
+    EN_FORMER_LATTER_RE.test(en) &&
+    !EN_FORMER_MASOCHIST_EXCLUSION_RE.test(en) &&
+    TR_ORDINAL_REFERENT_CALQUE_RE.test(tr)
+  ) {
+    issues.push({
+      kind: 'ordinal-referent-calque',
+      reason: '"the former / the latter" göndermesi bağlamdaki kişi/kavram adı yerine "eskisi / ilki / birincisi / ikincisi" kalkesiyle bırakılmış',
+    });
   }
 
   // 6a. Hane rolü: mistress -> metres
@@ -397,11 +532,22 @@ function auditVolumeMeaning(vol, opts = {}) {
       nextStoryHead: nextTr.slice(0, 2),
     });
 
-    for (const pair of alignment.pairs) {
+    for (let pairIdx = 0; pairIdx < alignment.pairs.length; pairIdx++) {
+      const pair = alignment.pairs[pairIdx];
       if (!pair.enIndices.length || !pair.trIndices.length) continue;
       const enCombined = pair.enIndices.map((i) => enParas[i]).join(' ');
       const trCombined = pair.trIndices.map((i) => cleanTr[i]).join(' ');
-      const pairIssues = detectPairMeaningIssues(enCombined, trCombined);
+      let pairIssues = detectPairMeaningIssues(enCombined, trCombined);
+      if (pairIssues.some((iss) => /-polarity-flip$/.test(iss.kind)) && pair.trIndices[0] > 0) {
+        const prevTrPara = cleanTr[pair.trIndices[0] - 1];
+        const prevPair = pairIdx > 0 ? alignment.pairs[pairIdx - 1] : null;
+        const prevEn = prevPair ? prevPair.enIndices.map((i) => enParas[i]).join(' ') : '';
+        if (prevTrPara && /[“"][^”"]+[”"]/.test(prevTrPara) && !isSarcasticMyAss(prevEn) && !EN_HELL_DENIAL_RE.test(prevEn)) {
+          const withPrevIssues = detectPairMeaningIssues(enCombined, `${prevTrPara} ${trCombined}`);
+          const remainingKinds = new Set(withPrevIssues.map((x) => x.kind));
+          pairIssues = pairIssues.filter((iss) => !/-polarity-flip$/.test(iss.kind) || remainingKinds.has(iss.kind));
+        }
+      }
       const rawIndices = pair.trIndices.map((si) => rawIdxMap[si]);
       const trKey = `${pageKey}.${rawIndices.join(',')}`;
       for (const issue of pairIssues) {

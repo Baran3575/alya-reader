@@ -992,7 +992,9 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
   const { spawnSync } = require('child_process');
   const { analyse, findLigaturePages } = require(path.join(ROOT, 'scripts', 'qc', 'en_quality.js'));
   const { evaluatePageArgo, TR_STRONG } = require(path.join(ROOT, 'scripts', 'qc', 'argo.js'));
-  const { detectPairMeaningIssues, auditAllVolumes } = require(path.join(ROOT, 'scripts', 'qc', 'audit_meaning.js'));
+  const { detectPairMeaningIssues, auditAllVolumes, hasTurkishRejectionOrNegation } = require(
+    path.join(ROOT, 'scripts', 'qc', 'audit_meaning.js')
+  );
 
   // 1) en_quality.js detects uncleaned ff, ffi, and dropped-f stems while allowing valid words & three-dot ellipses
   assert(analyse('She was in a dif erent class.').includes('kopuk ligatür'), 'Uncleaned ff stem must fail en_quality');
@@ -1025,6 +1027,10 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
   assert.strictEqual(calqueHell1.hellCalque, true, 'Cehennem gibi on Like hell must flag hellCalque');
   const calqueHell2 = evaluatePageArgo('“Huh? No way in hell.”', '“Ha? Cehennemde olamaz.”');
   assert.strictEqual(calqueHell2.hellCalque, true, 'Cehennemde olamaz on No way in hell must flag hellCalque');
+  const calqueHell3 = evaluatePageArgo('“The hell I will!”', '“Cehennem gibi yaparım!”');
+  assert.strictEqual(calqueHell3.hellCalque, true, 'Literal cehennem on The hell denial must flag hellCalque');
+  const questionHell = evaluatePageArgo('“The hell are you saying?”', '“Sen ne diyorsun?”');
+  assert.strictEqual(questionHell.hellCalque, false, 'Interrogative The hell are you saying must not flag hellCalque');
   const idiomaticHell = evaluatePageArgo('“Like hell it is!”', '“Ne münasebet be!”');
   assert.strictEqual(idiomaticHell.hellCalque, false);
   assert.strictEqual(idiomaticHell.deficit, 0, 'Idiomatic rejection must satisfy mild hell without deficit');
@@ -1220,6 +1226,121 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     ),
     [],
     'Temporal "third year of serialization" must produce zero issues'
+  );
+
+  // 3d) Clause-scoped negation & verbal-negation false-positive exclusions
+  for (const affirmativeWord of [
+    'tamam',
+    'komedi',
+    'konuşmam',
+    'başlamam',
+    'yamamaya',
+    'giymiş',
+    'duymuş',
+    'doğruymuş',
+    'düşünmeden',
+  ]) {
+    assert.strictEqual(
+      hasTurkishRejectionOrNegation(affirmativeWord),
+      false,
+      `hasTurkishRejectionOrNegation("${affirmativeWord}") must return false`
+    );
+  }
+  assert(
+    detectPairMeaningIssues(
+      '“The hell I am!” he shouted without thinking.',
+      '“Öyleyim!” diye bağırdı hiç düşünmeden.'
+    ).some((x) => x.kind === 'sarcastic-hell-polarity-flip'),
+    'Narrative düşünmeden outside quote must not mask affirmative flip inside The hell quote'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“Like hell we can!”',
+      '“Tamam, yapabiliriz!”'
+    ).some((x) => x.kind === 'sarcastic-hell-polarity-flip'),
+    'Affirmative tamam inside quote must not mask sarcastic-hell-polarity-flip'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“The hell I will!”',
+      '“Cehennem gibi yaparım!”'
+    ).some((x) => x.kind === 'sarcastic-hell-calque'),
+    'The hell denial with literal cehennem must trigger sarcastic-hell-calque'
+  );
+  assert.deepStrictEqual(
+    detectPairMeaningIssues('“Kimishima… The hell are you saying?”', '“Kimishima… Sen ne diyorsun?”'),
+    [],
+    'Interrogative "The hell are you saying?" must not trigger sarcastic-hell-polarity-flip'
+  );
+
+  // 3e) Expanded barely...before, barely stopped, couldn't bring, only for, didn't just, Anything but, Tell me about it, and ordinal calques
+  assert(
+    detectPairMeaningIssues(
+      'Masachika—who had barely even stepped a foot into the room before being ambushed—muffled a strained voice.',
+      'Pusuya düşürülmeden önce odaya bir adım bile atmamış olan Masachika boğuk bir ses çıkardı.'
+    ).some((x) => x.kind === 'barely-when-inversion'),
+    'barely ... before with participial -mamış olan must trigger barely-when-inversion'
+  );
+  assert(
+    detectPairMeaningIssues(
+      'He thought about asking the question he had barely stopped himself from asking Elena earlier.',
+      'Daha önce Elena’ya sormaktan kendini alıkoyamadığı soruyu sormayı düşündü.'
+    ).some((x) => x.kind === 'barely-when-inversion'),
+    'barely stopped himself with alıkoyamadığı must trigger barely-when-inversion'
+  );
+  assert(
+    detectPairMeaningIssues(
+      'Alisa just simply couldn’t bring herself to declare and insist that she’d stay by his side.',
+      'Alisa onun yanında kalacağını beyan edip ısrar etmekten kendini alamıyordu.'
+    ).some((x) => x.kind === 'couldnt-bring-inversion'),
+    'couldn’t bring herself with kendini alamıyordu must trigger couldnt-bring-inversion'
+  );
+  assert(
+    detectPairMeaningIssues(
+      'Alisa had suggested she’d stay, only for Takeshi and Hikaru to bring her back with them.',
+      'Alisa kalmayı önermişti… yalnızca Takeshi ve Hikaru için onu yanlarında geri getirmeleri için.'
+    ).some((x) => x.kind === 'frustrative-only-for-calque'),
+    'Frustrative only for translated as yalnızca ... için must trigger frustrative-only-for-calque'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“…Are you sure? He didn’t just nod because you asked a question, and went along with it without thinking?”',
+      '“…Emin misin? Bir soru sorduğun için başını sallamadı ve hiç düşünmeden soruyu kabul etti?”'
+    ).some((x) => x.kind === 'didnt-just-polarity-flip'),
+    'didn’t just ... because split negation must trigger didnt-just-polarity-flip'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“Wait, not the basement! Anything but the basement!”',
+      '“Bir dakika, bodrum değil! Bodrum dışında her şey!”'
+    ).some((x) => x.kind === 'anything-but-calque'),
+    'Anything but -> dışında her şey must trigger anything-but-calque'
+  );
+  assert(
+    detectPairMeaningIssues(
+      '“Tell me about it. Good dancers always do their own thing.”',
+      '“Bana anlat. İyi dansçılar her zaman bildiklerini okur.”'
+    ).some((x) => x.kind === 'tell-me-about-it-calque'),
+    'Tell me about it. -> Bana anlat. must trigger tell-me-about-it-calque'
+  );
+  for (const [enOrd, trOrd] of [
+    ['“We’ll have to tell you,” the former mused.', '“Sana söylememiz gerekecek,” eskisi düşündü.'],
+    ['The culprits were among the former’s supporters.', 'Failler eskinin destekçileri arasındaydı.'],
+    ['“Yeah?” the former answered.', '“Evet?” ilki cevap verdi.'],
+    ['“Really,” the former said.', 'İlki, “Gerçekten,” dedi.'],
+    ['“Is this it?” the former inquired.', '“Bu o mu?” birincisi sordu.'],
+    ['“Hm?” the latter replied.', '“Hım?” ikincisi cevap verdi.'],
+    ['The latter met her gaze.', 'İkincisi bakışlarıyla karşılaştı.'],
+  ]) {
+    assert(
+      detectPairMeaningIssues(enOrd, trOrd).some((x) => x.kind === 'ordinal-referent-calque'),
+      `Pronominal ordinal calque must trigger ordinal-referent-calque for: ${trOrd}`
+    );
+  }
+  assert.deepStrictEqual(
+    detectPairMeaningIssues('“Of course, the former. I am not a masochist.”', '“Elbette birincisi. Ben mazoşist değilim.”'),
+    [],
+    'Exempted Vol 8 s.81.10 "Of course, the former. I am not a masochist." must produce zero issues'
   );
 
   // 4) Full 11-volume corpus passes auditAllVolumes() with zero violations and never writes data/audit_meaning.json

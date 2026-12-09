@@ -45,7 +45,8 @@ const TR_STRONG = [
   'kahrolası', 'lanet olası', 'siktiriboktan', 'sahtekâr', 'düpedüz',
   'düzenbaz', 'adi', 'bela',
 ];
-const SARCASTIC_HELL_EN_RE = /(?<!\p{L})(?:like\s+hell|no\s+way\s+in\s+hell)(?!\p{L})/iu;
+const SARCASTIC_HELL_EN_RE =
+  /(?<!\p{L})(?:like\s+hell|no\s+way\s+in\s+hell)(?!\p{L})|(?:^|[“"‘'—–]\s*|[.!?]\s+)the\s+hell\s+(?:i|you|he|she|it|we|they)(?:\s+(?:am|are|is|was|were|will|would|can|could|do|did|does|have|had|shall|should|might|say|care|won[’']t)|[’'](?:m|re|s|ll|d|ve))(?!\p{L})/iu;
 const LITERAL_HELL_CALQUE_TR_RE = /(?<!\p{L})cehennem(?:\s+gibi|de\s+olamaz|de\s+yok|\s+yok)(?!\p{L})/iu;
 // Sıfır tolerans yumuşatma kelimeleri ("velet" / "serseri" yasaktır).
 const TR_FORBIDDEN_SOFTENERS = ['velet', 'serseri'];

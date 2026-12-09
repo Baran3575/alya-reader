@@ -43,9 +43,10 @@ jobs:
           node test/ingest-and-pipeline.test.js
           node test/fidelity.test.js
 
-      - name: Run slang, capitalization, and ÇN footnote gates
+      - name: Run slang, meaning, capitalization, and ÇN footnote gates
         run: |
           node scripts/qc/argo.js --check
+          node scripts/qc/audit_meaning.js --check
           node scripts/qc/caps.js --check
           node scripts/insert_notes.js --check
 
