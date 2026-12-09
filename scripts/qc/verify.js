@@ -374,6 +374,26 @@ function runVerify(filePath) {
   const countBracketFootnote = paras.reduce((a, x) => a + (LEAKED_FOOTNOTE_RE.test(x.t) ? 1 : 0), 0);
   const countOcrGarble = paras.reduce((a, x) => a + (isOcrGarbleParagraph(x.t) ? 1 : 0), 0);
   const countLiteralAsterisk = paras.reduce((a, x) => a + (hasLiteralAsteriskProse(x.t) ? 1 : 0), 0);
+  const countBareEllipsis = paras.reduce((a, x) => a + (/^\s*(?:…|\.{2,})+\s*$/u.test(x.t) ? 1 : 0), 0);
+  let samePageDupCount = 0;
+  for (const arr of Object.values(f)) {
+    if (!Array.isArray(arr) || arr.length < 2) continue;
+    const seen = new Set();
+    for (const raw of arr) {
+      const s = String(raw || '').trim();
+      if (!s || s.startsWith('ÇN:')) continue;
+      const norm = s
+        .replace(/[\u201c\u201d\u2018\u2019"'{}()\[\]….,!?;:—–~\-♪☆♡⋆⋅《》【】]/gu, ' ')
+        .toLocaleLowerCase('tr')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!norm) continue;
+      const wc = norm.split(' ').filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+      if (wc < 3) continue;
+      if (seen.has(norm)) samePageDupCount++;
+      else seen.add(norm);
+    }
+  }
   row('6. yasaklı', countEnResidue, 'İngilizce kalıntı');
   row('  ', countEnSlang, 'İngilizce argo kalıntısı');
   row('  ', countLiteralAsterisk, 'ham yıldız imi (*)');
@@ -384,6 +404,8 @@ function runVerify(filePath) {
   row('  ', countWatermark, 'filigran / reklam sızıntısı');
   row('  ', countBracketFootnote, 'köşeli dipnot kalıntısı ([n]:)');
   row('  ', countOcrGarble, 'OCR çöp / bozuk dizgi');
+  row('  ', countBareEllipsis, 'yalın üç nokta paragrafı (bilgi)');
+  row('  ', samePageDupCount, 'aynı sayfada yinelenen paragraf (bilgi)');
 
   return { rows, paras, pageCount: Object.keys(f).length };
 }

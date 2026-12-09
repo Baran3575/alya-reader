@@ -1484,19 +1484,33 @@ function syncVolumePersistence(volCfg, finalData, touchedPageKeys = null) {
       const hasExistingBi =
         Object.prototype.hasOwnProperty.call(bilingualData, pg) && Array.isArray(existingBi);
       const shouldUpdate = touchedSet
-        ? !hasExistingBi || (touchedSet.has(pg) && existingBi.length === paras.length)
+        ? !hasExistingBi || touchedSet.has(pg)
         : !hasExistingBi || existingBi.length !== paras.length;
       if (!shouldUpdate) continue;
-      const nextBi =
-        hasExistingBi && existingBi.length === paras.length
-          ? paras.map((tr, idx) => {
-              const prev = existingBi[idx];
-              if (prev && typeof prev === 'object' && typeof prev.g === 'string') {
-                return prev.d === tr ? prev : { g: prev.g, d: tr };
-              }
-              return { g: tr, d: tr };
-            })
-          : paras.map((tr) => ({ g: tr, d: tr }));
+      let nextBi;
+      if (hasExistingBi && existingBi.length === paras.length) {
+        nextBi = paras.map((tr, idx) => {
+          const prev = existingBi[idx];
+          if (prev && typeof prev === 'object' && typeof prev.g === 'string') {
+            return prev.d === tr ? prev : { g: prev.g, d: tr };
+          }
+          return { g: tr, d: tr };
+        });
+      } else if (hasExistingBi) {
+        const used = new Set();
+        nextBi = paras.map((tr) => {
+          const matchIdx = existingBi.findIndex(
+            (prev, idx) => !used.has(idx) && prev && typeof prev === 'object' && prev.d === tr
+          );
+          if (matchIdx !== -1) {
+            used.add(matchIdx);
+            return existingBi[matchIdx];
+          }
+          return { g: tr, d: tr };
+        });
+      } else {
+        nextBi = paras.map((tr) => ({ g: tr, d: tr }));
+      }
       if (JSON.stringify(existingBi) !== JSON.stringify(nextBi)) {
         bilingualData[pg] = nextBi;
         biDirty = true;

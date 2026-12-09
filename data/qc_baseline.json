@@ -2,7 +2,7 @@
  "4": {
   "avg": 0.11,
   "flagged": 15,
-  "paragraphs": 3258
+  "paragraphs": 3222
  },
  "5": {
   "avg": 0.07,
@@ -40,9 +40,9 @@
   "paragraphs": 3822
  },
  "12": {
-  "avg": 0.1,
+  "avg": 0.09,
   "flagged": 0,
-  "paragraphs": 494
+  "paragraphs": 510
  },
  "4.5": {
   "avg": 0.07,

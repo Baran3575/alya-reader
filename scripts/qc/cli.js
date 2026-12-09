@@ -25,7 +25,7 @@ const {
 const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph, scanSourceAds } = require('./en_ads');
 const { findLigaturePages } = require('./en_quality');
 const { auditVolumeMeaning } = require('./audit_meaning');
-const { findUnbackedDuplicateParagraphs } = require('./fidelity');
+const { findUnbackedDuplicateParagraphs, findSourceAbsentEllipses } = require('./fidelity');
 const { evaluateData, score } = require('./quality');
 const { validatePatches } = require('../patch');
 const { ROOT, VOLUME_KEYS, VOLUMES: REGISTRY } = require('../lib/volumes');
@@ -574,6 +574,25 @@ function findVolumeUnbackedDuplicates(vol, data) {
   return findUnbackedDuplicateParagraphs(srcRaw, data);
 }
 
+function findVolumeSourceAbsentEllipses(vol, data) {
+  const reg = REGISTRY[vol];
+  if (!reg || !reg.sourceFile || !fs.existsSync(reg.sourceFile)) return [];
+  const srcRaw = JSON.parse(fs.readFileSync(reg.sourceFile, 'utf8'));
+  return findSourceAbsentEllipses(srcRaw, data);
+}
+
+function findVolumeFidelityStructuralIssues(vol, data) {
+  const reg = REGISTRY[vol];
+  if (!reg || !reg.sourceFile || !fs.existsSync(reg.sourceFile)) {
+    return { unbackedDuplicates: [], sourceAbsentEllipses: [] };
+  }
+  const srcRaw = JSON.parse(fs.readFileSync(reg.sourceFile, 'utf8'));
+  return {
+    unbackedDuplicates: findUnbackedDuplicateParagraphs(srcRaw, data),
+    sourceAbsentEllipses: findSourceAbsentEllipses(srcRaw, data),
+  };
+}
+
 function findEnglishResidueDetails(data) {
   const matches = [];
   for (const [pg, arr] of Object.entries(data)) {
@@ -836,12 +855,19 @@ function main() {
         details: meaningIssues.map((m) => `s${m.trKey} [${m.kind}]: ${m.tr.slice(0, 95)}`),
       });
     }
-    const unbackedDuplicates = findVolumeUnbackedDuplicates(vol, data);
+    const { unbackedDuplicates, sourceAbsentEllipses } = findVolumeFidelityStructuralIssues(vol, data);
     if (unbackedDuplicates.length > 0) {
       hardFails.push({
         label: 'kaynaksız yinelenen paragraf',
         value: unbackedDuplicates.length,
         details: unbackedDuplicates.map((d) => `s${d.firstKey} == s${d.secondKey}: ${d.text.slice(0, 95)}`),
+      });
+    }
+    if (sourceAbsentEllipses.length > 0) {
+      hardFails.push({
+        label: 'kaynaksız üç nokta paragrafı',
+        value: sourceAbsentEllipses.length,
+        details: sourceAbsentEllipses.map((e) => `s${e.key} [${e.kind}]: ${e.text}`),
       });
     }
 

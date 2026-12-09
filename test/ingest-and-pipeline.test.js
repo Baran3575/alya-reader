@@ -18,7 +18,11 @@ const { fixLigatures, selectVolumes } = require('../scripts/fix_en_ocr');
 const { repairBoundaries } = require('../scripts/fix_boundaries');
 const { solveAnubisHash, parseAnubisChallenge } = require('../scripts/ingest/lib/anubis');
 const { classifyEpubHeading } = require('../scripts/ingest/adapters/epub11');
-const { isTranslationInProgress, parseChapterHeadingMeta } = require('../scripts/ingest/adapters/secreftls12');
+const {
+  isTranslationInProgress,
+  parseChapterHeadingMeta,
+  parseSecreftlsBodyFlow,
+} = require('../scripts/ingest/adapters/secreftls12');
 const { cleanOcrText } = require('../scripts/ingest/adapters/glucosetl95');
 const { polish, balanceCurlyQuotes, preservePairedSingleQuotes } = require('../scripts/merge');
 const { notes, naturalize } = require('../scripts/naturalize');
@@ -207,10 +211,35 @@ function testPostProcessorsAndTranslatorHelpers() {
   console.log('   ✓ Post-processor rules and optional .deepl-key verified');
 }
 
-function testSecreftlsPendingHandling() {
-  console.log('5. Testing SecreFTLs [Translation In Progress] pending state (Vol 12)...');
+async function testSecreftlsPendingHandling() {
+  console.log('5. Testing SecreFTLs [Translation In Progress] pending state & footnote-ref unwrapping (Vol 12)...');
   assert.strictEqual(isTranslationInProgress('<p>[Translation In Progress]</p>'), true);
   assert.strictEqual(isTranslationInProgress('<p>Normal translated chapter text.</p>'.repeat(20)), false);
+  const partialWithStoryHtml =
+    '<p>Alisa stood off to the side like a <span class="footnote-ref fn-1">wallflower.</span></p>' +
+    '<p><span class="footnote-ref fn-2">“Holy night? More like holy war!!”</span></p>' +
+    '<p>Normal translated chapter story text continuing the scene cleanly.</p>'.repeat(6) +
+    '<p>[Translation In Progress]</p>' +
+    '<h1><strong>[Translation In Progress]</strong></h1>';
+  assert.strictEqual(
+    isTranslationInProgress(partialWithStoryHtml),
+    false,
+    'Chapters with >= 240 chars of story prose plus trailing [Translation In Progress] must not be dropped as pending'
+  );
+  const parsedItems = await parseSecreftlsBodyFlow({ body: partialWithStoryHtml });
+  const parsedTexts = parsedItems.filter((x) => x.type === 'para').map((x) => x.text);
+  assert.ok(
+    parsedTexts.some((t) => t.includes('wallflower.')),
+    'parseSecreftlsBodyFlow must unwrap inline footnote-ref spans and preserve story words'
+  );
+  assert.ok(
+    parsedTexts.some((t) => t.includes('“Holy night? More like holy war!!”')),
+    'parseSecreftlsBodyFlow must preserve full-paragraph footnote-ref dialogue lines'
+  );
+  assert.ok(
+    !parsedTexts.some((t) => /Translation\s+In\s+Progress/i.test(t)),
+    'parseSecreftlsBodyFlow must strip trailing [Translation In Progress] markers'
+  );
   const head = parseChapterHeadingMeta('Chapter 2 - Christmas Eve with Everyone');
   assert.strictEqual(head.label, 'Bölüm 2');
   assert.strictEqual(parseChapterHeadingMeta('Prologue - Our First Dance Together').label, 'Önsöz');
@@ -2354,7 +2383,7 @@ async function run() {
   testFlipHtml5UrlRules();
   testAnubisSolverAndOcrCleanup();
   testPostProcessorsAndTranslatorHelpers();
-  testSecreftlsPendingHandling();
+  await testSecreftlsPendingHandling();
   testAllVolumesCanonicalArtifactsAndServer();
   testVols5To7StructuralAndTocInvariants();
   testFlipIllustrationPositionAlignment();

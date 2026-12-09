@@ -4,6 +4,7 @@ const assert = require('assert');
 const {
   analyze,
   scorePage,
+  findSourceAbsentEllipses,
   findUnbackedDuplicateParagraphs,
   PAIRS,
 } = require('../scripts/qc/fidelity.js');
@@ -43,6 +44,11 @@ function collectFidelityProblems(results, opts = {}) {
     for (const dup of r.unbackedDuplicates || []) {
       problems.push(
         `C${r.vol} s.${dup.firstKey} == s.${dup.secondKey}: kaynaksız yinelenen paragraf (${dup.text.slice(0, 80)})`
+      );
+    }
+    for (const ell of r.sourceAbsentEllipses || []) {
+      problems.push(
+        `C${r.vol} s.${ell.key}: kaynaksız üç nokta paragrafı [${ell.kind}] (${ell.text})`
       );
     }
   }
@@ -106,6 +112,30 @@ function buildSimulatedResults(mode) {
     const unbackedDuplicates = findUnbackedDuplicateParagraphs(src, tr);
     const row = { page: 174, ...scorePage(src.pages[0].text, tr['174'].join('\n')) };
     return [{ vol: 'sim', rows: [row], avg: row.score, low: 0, unbackedDuplicates }];
+  }
+  if (mode === 'excess_ellipsis') {
+    const src = {
+      pages: [
+        {
+          page: 72,
+          text: [
+            'Even while silently moving his pen over the paper, Masachika felt a strange pressure from across the table.',
+            '“Are you really going to finish this by just studying alone?”',
+          ].join('\n\n'),
+        },
+      ],
+    };
+    const tr = {
+      '72': [
+        'Kalemini kâğıt üzerinde sessizce gezdirirken bile Masachika masanın karşısından tuhaf bir baskı hissediyordu.',
+        '…',
+        '“Bunu gerçekten tek başına çalışarak mı bitireceksin?”',
+        '“……”',
+      ],
+    };
+    const sourceAbsentEllipses = findSourceAbsentEllipses(src, tr);
+    const row = { page: 72, ...scorePage(src.pages[0].text, tr['72'].join('\n')) };
+    return [{ vol: 'sim', rows: [row], avg: row.score, low: 0, sourceAbsentEllipses }];
   }
   throw new Error(`Bilinmeyen FIDELITY_SIMULATE modu: ${mode}`);
 }
@@ -189,8 +219,66 @@ function runDuplicateDetectorUnitTests() {
   );
 }
 
+function runEllipsisDetectorUnitTests() {
+  // 1. Kaynaksız yalın ve tırnaklı üç nokta paragrafları yakalanmalı
+  const src = {
+    pages: [
+      {
+        page: 72,
+        text: 'Masachika looked across the table.\n\n“Are you studying alone?”',
+      },
+    ],
+  };
+  const trBad = {
+    '72': [
+      'Masachika masanın karşısına baktı.',
+      '…',
+      '“Tek başına mı çalışıyorsun?”',
+      '“……”',
+    ],
+  };
+  const hits = findSourceAbsentEllipses(src, trBad);
+  assert.strictEqual(hits.length, 2, 'Hem yalın hem tırnaklı kaynaksız üç nokta yakalanmalı');
+  assert.strictEqual(hits[0].key, '72.1');
+  assert.strictEqual(hits[0].kind, 'bare');
+  assert.strictEqual(hits[1].key, '72.3');
+  assert.strictEqual(hits[1].kind, 'quoted');
+
+  const scored = scorePage(src.pages[0].text, trBad['72'].join('\n'));
+  assert.strictEqual(scored.excessEll, 2, 'scorePage excessEll=2 raporlamalı');
+  assert.ok(scored.score < 100, 'scorePage kaynaksız üç nokta için puan düşürmeli');
+
+  const simProblems = collectFidelityProblems(buildSimulatedResults('excess_ellipsis'), { silent: true });
+  assert.ok(
+    simProblems.some((p) => p.includes('kaynaksız üç nokta paragrafı [bare]')),
+    'collectFidelityProblems kaynaksız yalın üç noktayı raporlamalı'
+  );
+  assert.ok(
+    simProblems.some((p) => p.includes('kaynaksız üç nokta paragrafı [quoted]')),
+    'collectFidelityProblems kaynaksız tırnaklı üç noktayı raporlamalı'
+  );
+
+  // 2. Kaynakta karşılığı olan yalın (C10 s.50) ve tırnaklı (C10 s.101) üç noktalar yanlış pozitif üretmemeli
+  const backedSrc = {
+    pages: [
+      { page: 50, text: 'This time, I’ll…\n…\n…\nThe clock signaled.' },
+      { page: 101, text: '“……” Masachika quietly watched Ayano as she lowered her head.' },
+    ],
+  };
+  const backedTr = {
+    '50': ['Bu kez…', '…', '…', 'Saat çaldı.'],
+    '101': ['“……”', 'Masachika başını eğen Ayano’yu sessizce izledi.'],
+  };
+  assert.deepStrictEqual(
+    findSourceAbsentEllipses(backedSrc, backedTr),
+    [],
+    'Kaynakta karşılığı olan üç noktalar yanlış pozitif sayılmamalı'
+  );
+}
+
 if (require.main === module) {
   runDuplicateDetectorUnitTests();
+  runEllipsisDetectorUnitTests();
   console.log('Metne sadakat denetimi...');
   const simulateMode = process.env.FIDELITY_SIMULATE;
   const results = [];
@@ -215,4 +303,5 @@ module.exports = {
   collectFidelityProblems,
   buildSimulatedResults,
   runDuplicateDetectorUnitTests,
+  runEllipsisDetectorUnitTests,
 };
