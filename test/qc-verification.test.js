@@ -1343,6 +1343,53 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     'Exempted Vol 8 s.81.10 "Of course, the former. I am not a masochist." must produce zero issues'
   );
 
+  // 3b) All 15 false-friend and idiom-calque rules detect mistranslations while preserving valid loanwords & literal contexts
+  const falseFriendAndIdiomCases = [
+    ['Casting a slightly sympathetic glance at Elena.', 'Elena’ya biraz sempatik bir bakış attı.', 'sympathetic-sempatik-false-friend'],
+    ['Unbeknownst to them, a shadowy figure observed them.', 'Onların haberi olmadan gölgeli bir figür onları gözlemledi.', 'figure-figur-false-friend'],
+    ['The darkness sent a blend of nervousness and excitement.', 'Karanlık vücudunda garip bir sinirlilik ve heyecan dolaştırdı.', 'nervous-sinirli-false-friend'],
+    ['Following a D1 college American football tackle.', 'D1 kolejindeki Amerikan futbolu müdahalesinin ardından.', 'college-kolej-false-friend'],
+    ['I didn’t see any burnt, intoxicated dishes.', 'Yanmış ya da sarhoş gibi görünen yemeklere rastlamadım.', 'intoxicated-sarhos-false-friend'],
+    ['She is a fundamentally sensible person.', 'Özünde çok hassas bir insan.', 'sensible-sensitive-false-friend'],
+    ['She is actually quite sensitive about that.', 'Bu konuda aslında oldukça mantıklı.', 'sensible-sensitive-false-friend'],
+    ['Masachika asked back with a straight face.', 'Masachika düz bir yüzle sordu.', 'straight-face-calque'],
+    ['“I see, my bad.”', '“Anlıyorum, kötüyüm.”', 'my-bad-calque'],
+    ['It had become second nature to her.', 'Bu onun ikinci doğası hâline gelmişti.', 'second-nature-calque'],
+    ['I wouldn’t have gone out of my way to demand a recount.', 'Yeniden sayım talep etmek için yolumdan çıkmazdım.', 'go-out-of-way-calque'],
+    ['As if to throw cold water on the wave of sympathy.', 'Sanki anlayış dalgasına soğuk su serpmek istercesine.', 'cold-water-calque'],
+    ['She quickly looked away and muttered under her breath.', 'Hemen bakışlarını çevirdi ve nefesinin altında mırıldandı.', 'under-breath-calque'],
+    ['“Takeshi, read the room.”', '“Takeshi, odayı oku.”', 'read-the-room-calque'],
+    ['“Phew… well, let’s call it a day for now.”', '“Oh… peki, şimdilik buna bir gün diyelim.”', 'call-it-a-day-calque'],
+    ['Someone eventually addressed the elephant in the room.', 'Sonunda birisi odadaki file seslendi.', 'elephant-in-room-calque'],
+  ];
+  for (const [enCase, trCase, expectedKind] of falseFriendAndIdiomCases) {
+    const found = detectPairMeaningIssues(enCase, trCase);
+    assert(
+      found.some((x) => x.kind === expectedKind),
+      `Expected ${expectedKind} for "${trCase}", got: ${JSON.stringify(found)}`
+    );
+  }
+
+  const falseFriendValidExclusions = [
+    ['My parents were perfect leading figures of the Suou family.', 'Annem ve babam Suou ailesinin mükemmel lider figürleriydi.'],
+    ['He remained an unwavering public figure to the end.', 'Sonuna kadar sarsılmaz bir halk figürü olarak kaldı.'],
+    ['The pitiful figure of a father who loved his daughter.', 'Kızını ölesiye seven acınası bir baba figürü ortaya çıktı.'],
+    ['When it comes to character figures in particular, Alya looks great.', 'Özellikle karakter figürlerinde Alya harika görünüyor.'],
+    ['The day after the “Maria intoxication incident,” everyone gathered.', '“Maria sarhoşluğu olayının” ertesi günü herkes toplandı.'],
+    ['What if, in her intoxicated state, Maria mistakenly called him that?', 'Ya sarhoş hâlindeki Maria yanlışlıkla ona öyle seslenirse?'],
+    ['She’s actually shy and sensitive, yet a fundamentally sensible person.', 'Aslında utangaç ve hassas ama özünde sağduyulu bir insan.'],
+    ['I didn’t see any burnt, intoxicated dishes.', 'Yanmış ya da alkollü yemeklere rastlamadım.'],
+    ['“I see, my bad.”', '“Anlıyorum, benim hatam.”'],
+    ['As if to throw cold water on the wave of sympathy.', 'Salondaki o anlayış dalgasının üzerine buz gibi bir hava çöktürdü.'],
+  ];
+  for (const [enClean, trClean] of falseFriendValidExclusions) {
+    assert.deepStrictEqual(
+      detectPairMeaningIssues(enClean, trClean),
+      [],
+      `Valid loanword or clean translation must not be flagged: "${trClean}"`
+    );
+  }
+
   // 4) Full 11-volume corpus passes auditAllVolumes() with zero violations and never writes data/audit_meaning.json
   const auditJsonPath = path.join(ROOT, 'data', 'audit_meaning.json');
   const hadAuditJson = fs.existsSync(auditJsonPath);
@@ -1396,6 +1443,26 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     assert(
       roleAuditFail.stderr.includes('mistress-metres-calque') && roleAuditFail.stderr.includes('116.7'),
       'audit_meaning.js --check must print offending key and mistress-metres-calque kind'
+    );
+  });
+
+  const v10Path = path.join(ROOT, 'data10', 'paragraphs_final.json');
+  withExactFileRestore(v10Path, (origV10) => {
+    const d10 = JSON.parse(origV10);
+    d10['216'][2] = 'Ah, pekâlâ, bunun böyle bitmesinin imkânı yok, diye düşündü özgüvenle, sanki sempati dalgasına soğuk su serpmek istercesine, seyircilerin çeşitli üyelerinden yorumlar yükselmeye başladı.';
+    fs.writeFileSync(v10Path, JSON.stringify(d10));
+
+    const calqueAuditFail = spawnSync(
+      process.execPath,
+      [path.join(ROOT, 'scripts', 'qc', 'audit_meaning.js'), '--vol', '10', '--check'],
+      { cwd: ROOT, encoding: 'utf8' }
+    );
+    assert.strictEqual(calqueAuditFail.status, 1, 'audit_meaning.js --check must exit 1 on injected false-friend/idiom-calque');
+    assert(
+      calqueAuditFail.stderr.includes('sympathetic-sempatik-false-friend') &&
+        calqueAuditFail.stderr.includes('cold-water-calque') &&
+        calqueAuditFail.stderr.includes('216.2'),
+      'audit_meaning.js --check must report sympathetic-sempatik-false-friend, cold-water-calque, and 216.2'
     );
   });
 

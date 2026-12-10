@@ -130,9 +130,69 @@ const EN_GRANDSON_NEPHEW_NAOTAKA_RE =
 const EN_SISTER_IN_LAW_CUT_IT_RE =
   /(?<!\p{L})cut\s+it\s+(?:out\s+)?as\s+my\s+sister-in-law(?!\p{L})/iu;
 
+// 7. İngilizce-Türkçe yalancı eşdeğerler (false friends) ve deyim kalkeleri (idiom calques)
+// 7a. False friends (6 kural)
+const EN_SYMPATHETIC_RE = /(?<!\p{L})sympath(?:etic(?:ally)?|y|iz(?:e|ed|es|ing))(?!\p{L})/iu;
+const TR_SEMPATI_CALQUE_RE = /(?<!\p{L})sempati\p{L}*(?!\p{L})/iu;
+
+const EN_FIGURE_RE = /(?<!\p{L})figures?(?!\p{L})/iu;
+const EN_FIGURE_VALID_LOANWORD_RE =
+  /(?<!\p{L})(?:leading|public|father|mother|authority|central|historical|key|iconic|character|action|scale|anime|collectible|miniature|plastic|pvc)\s+figures?(?!\p{L})|(?<!\p{L})figures?\s+of\s+(?:a\s+)?(?:father|mother|authority)(?!\p{L})/iu;
+const TR_FIGUR_CALQUE_RE = /(?<!\p{L})figür\p{L}*(?!\p{L})/iu;
+
+const EN_NERVOUS_RE = /(?<!\p{L})nervous(?:ly|ness)?(?!\p{L})/iu;
+const TR_SINIRLI_CALQUE_RE = /(?<!\p{L})(?:sinirli\p{L}*|sinirlen\p{L}*)(?!\p{L})/iu;
+const EN_ANGRY_COOCCUR_RE = /(?<!\p{L})(?:angry|anger|mad|furious|irritat(?:ed|ing)|annoy(?:ed|ing)|frustrat(?:ed|ing))(?!\p{L})/iu;
+
+const EN_COLLEGE_RE = /(?<!\p{L})colleges?(?!\p{L})/iu;
+const TR_KOLEJ_CALQUE_RE = /(?<!\p{L})kolej\p{L}*(?!\p{L})/iu;
+
+const EN_INTOXICATED_RE = /(?<!\p{L})intoxicat(?:ed|ing|ion)(?!\p{L})/iu;
+const EN_INTOXICATED_ALCOHOL_EXCLUSION_RE =
+  /(?<!\p{L})(?:maria\s+intoxication|in\s+her\s+intoxicated\s+state,\s*maria|alcohol\p{L}*|drunk\p{L}*|liquor|booze|whiskey|vodka|sake|beer|cocktail)(?!\p{L})/iu;
+const TR_SARHOS_CALQUE_RE = /(?<!\p{L})sarhoş\p{L}*(?!\p{L})/iu;
+
+const EN_SENSIBLE_RE = /(?<!\p{L})sensib(?:le|ly)(?!\p{L})/iu;
+const EN_SENSITIVE_RE = /(?<!\p{L})sensitive(?:ly|ness)?(?!\p{L})/iu;
+const TR_SENSITIVE_WORDS_RE = /(?<!\p{L})(?:hassas\p{L}*|duyarlı\p{L}*|alıngan\p{L}*|duygusal\p{L}*)(?!\p{L})/iu;
+const TR_SENSIBLE_WORDS_RE = /(?<!\p{L})(?:sağduyulu\p{L}*|mantıklı\p{L}*|akıllıca\p{L}*)(?!\p{L})/iu;
+
+// 7b. Idiom calques (9 kural)
+const EN_STRAIGHT_FACE_RE = /(?<!\p{L})straight\s+face(?!\p{L})/iu;
+const TR_DUZ_YUZ_CALQUE_RE = /(?<!\p{L})düz\s+(?:bir\s+)?yüz\p{L}*(?!\p{L})/iu;
+
+const EN_MY_BAD_RE = /(?<!\p{L})(?:my\s+bad|mb)(?!\p{L})/iu;
+const TR_KOTUYUM_CALQUE_RE = /(?<!\p{L})(?:kötüyüm|benim\s+kötü\p{L}*|kötü\s+oldum)(?!\p{L})/iu;
+
+const EN_SECOND_NATURE_RE = /(?<!\p{L})second\s+nature(?!\p{L})/iu;
+const TR_IKINCI_DOGA_CALQUE_RE = /(?<!\p{L})ikinci\s+(?:bir\s+)?doğa\p{L}*(?!\p{L})/iu;
+
+const EN_GO_OUT_OF_WAY_RE =
+  /(?<!\p{L})(?:go|went|gone|going|goin[’']?|goes)\s+out\s+of\s+(?:his|her|my|your|their|our|one[’']s)\s+way(?!\p{L})/iu;
+const TR_YOLUNDAN_CALQUE_RE =
+  /(?<!\p{L})(?:yol\p{L}*\s+(?:çık|çekil|ayrıl|sap|dışına)|yoldan\s+çık)\p{L}*(?!\p{L})/iu;
+
+const EN_COLD_WATER_IDIOM_RE =
+  /(?<!\p{L})(?:throw|threw|thrown|throwing|pour|poured|pouring|splash|splashed|dump|dumped)\s+cold\s+water\s+on(?!\p{L})/iu;
+const TR_SOGUK_SU_CALQUE_RE = /(?<!\p{L})soğuk\s+su\p{L}*(?!\p{L})/iu;
+
+const EN_UNDER_BREATH_RE =
+  /(?<!\p{L})under\s+(?:his|her|my|your|their|our)\s+breath(?!\p{L})/iu;
+const TR_NEFESININ_ALTINDA_CALQUE_RE = /(?<!\p{L})nefes\p{L}*\s+alt\p{L}*(?!\p{L})/iu;
+
+const EN_READ_THE_ROOM_RE = /(?<!\p{L})read(?:ing)?\s+the\s+room(?!\p{L})/iu;
+const TR_ODAYI_OKU_CALQUE_RE = /(?<!\p{L})oda\p{L}*\s+oku\p{L}*(?!\p{L})/iu;
+
+const EN_CALL_IT_A_DAY_RE = /(?<!\p{L})call(?:ed|ing|s)?\s+it\s+a\s+day(?!\p{L})/iu;
+const TR_BIR_GUN_DIYELIM_CALQUE_RE =
+  /(?<!\p{L})(?:bir\s+gün\s+(?:de|diyelim|ilan)|gün\s+(?:diyelim|ilan))\p{L}*(?!\p{L})/iu;
+
+const EN_ELEPHANT_IN_ROOM_RE = /(?<!\p{L})elephant\s+in\s+the\s+room(?!\p{L})/iu;
+const TR_ODADAKI_FIL_CALQUE_RE = /(?<!\p{L})odadaki\s+fil\p{L}*(?!\p{L})/iu;
+
 // Hızlı sayfa ön filtresi: pahalı DP paragraf hizalamasını yalnızca tetikleyici kalıp içeren sayfalarda çalıştırır
 const EN_PAGE_MEANING_TRIGGER_RE =
-  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b)/iu;
+  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b|\bsympath(?:etic(?:ally)?|y|iz(?:e|ed|es|ing))\b|\bfigures?\b|\bnervous(?:ly|ness)?\b|\bcolleges?\b|\bintoxicat(?:ed|ing|ion)\b|\bsensib(?:le|ly)\b|\bsensitive(?:ly|ness)?\b|\bstraight\s+face\b|\bmy\s+bad\b|\bmb\b|\bsecond\s+nature\b|\bout\s+of\s+(?:his|her|my|your|their|our|one[’']s)\s+way\b|\bcold\s+water\s+on\b|\bunder\s+(?:his|her|my|your|their|our)\s+breath\b|\bread(?:ing)?\s+the\s+room\b|\bcall(?:ed|ing|s)?\s+it\s+a\s+day\b|\belephant\s+in\s+the\s+room\b)/iu;
 
 function hasTurkishRejectionOrNegation(trText) {
   const s = String(trText || '').replace(TR_VERBAL_NEG_FALSE_POSITIVE_RE, ' ');
@@ -423,6 +483,116 @@ function detectPairMeaningIssues(enText, trText) {
     issues.push({
       kind: 'kinship-shift',
       reason: 'Akrabalık ilişkisi (paternal grandfather, Naotaka Dayı, müdürün torunu, yenge/görümce) yanlış aktarılmış',
+    });
+  }
+
+  // 7a. Yalancı eşdeğerler (false friends)
+  if (EN_SYMPATHETIC_RE.test(en) && TR_SEMPATI_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'sympathetic-sempatik-false-friend',
+      reason: '"sympathetic / sympathy / sympathize" merhamet/empati ifadesi yalancı eşdeğer "sempatik / sempati" ile çevrilmiş',
+    });
+  }
+
+  if (EN_FIGURE_RE.test(en) && !EN_FIGURE_VALID_LOANWORD_RE.test(en) && TR_FIGUR_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'figure-figur-false-friend',
+      reason: 'Kişi/siluet/vücut bağlamındaki "figure" sözcüğü yalancı eşdeğer "figür" ile çevrilmiş ("siluet / beden / fizik / görünüş" kullanılmalı)',
+    });
+  }
+
+  if (EN_NERVOUS_RE.test(en) && !EN_ANGRY_COOCCUR_RE.test(en) && TR_SINIRLI_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'nervous-sinirli-false-friend',
+      reason: '"nervous / nervousness" gerginlik/heyecan ifadesi "sinirli / sinirlenmek" olarak yanlış çevrilmiş',
+    });
+  }
+
+  if (EN_COLLEGE_RE.test(en) && TR_KOLEJ_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'college-kolej-false-friend',
+      reason: 'Yükseköğretim anlamındaki "college" sözcüğü yalancı eşdeğer "kolej" ile çevrilmiş ("üniversite" kullanılmalı)',
+    });
+  }
+
+  if (EN_INTOXICATED_RE.test(en) && !EN_INTOXICATED_ALCOHOL_EXCLUSION_RE.test(en) && TR_SARHOS_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'intoxicated-sarhos-false-friend',
+      reason: 'Mutfak veya mecazi bağlamdaki "intoxicated / intoxicating" ifadesi "sarhoş" ile çevrilmiş ("alkollü yemek" veya "başı dönmüş / kendinden geçmiş" kullanılmalı)',
+    });
+  }
+
+  if (
+    (EN_SENSIBLE_RE.test(en) && !EN_SENSITIVE_RE.test(en) && TR_SENSITIVE_WORDS_RE.test(tr) && !TR_SENSIBLE_WORDS_RE.test(tr)) ||
+    (EN_SENSITIVE_RE.test(en) && !EN_SENSIBLE_RE.test(en) && TR_SENSIBLE_WORDS_RE.test(tr) && !TR_SENSITIVE_WORDS_RE.test(tr))
+  ) {
+    issues.push({
+      kind: 'sensible-sensitive-false-friend',
+      reason: '"sensible" (sağduyulu/mantıklı) ile "sensitive" (hassas/duyarlı) birbirine karıştırılmış',
+    });
+  }
+
+  // 7b. Deyim kalkeleri (idiom calques)
+  if (EN_STRAIGHT_FACE_RE.test(en) && TR_DUZ_YUZ_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'straight-face-calque',
+      reason: '"straight face" deyimi kelimesi kelimesine "düz bir yüzle" olarak çevrilmiş ("ciddi bir yüzle / istifini bozmadan" kullanılmalı)',
+    });
+  }
+
+  if (EN_MY_BAD_RE.test(en) && TR_KOTUYUM_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'my-bad-calque',
+      reason: '"my bad" özür deyimi kelimesi kelimesine "kötüyüm" olarak çevrilmiş ("benim hatam / kusura bakma" kullanılmalı)',
+    });
+  }
+
+  if (EN_SECOND_NATURE_RE.test(en) && TR_IKINCI_DOGA_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'second-nature-calque',
+      reason: '"second nature" deyimi kelimesi kelimesine "ikinci doğa" olarak çevrilmiş ("alışkanlık / refleks / huy" kullanılmalı)',
+    });
+  }
+
+  if (EN_GO_OUT_OF_WAY_RE.test(en) && TR_YOLUNDAN_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'go-out-of-way-calque',
+      reason: '"go out of one’s way" deyimi kelimesi kelimesine "yolundan çıkmak / çekilmek" olarak çevrilmiş ("özellikle zahmete girmek / üşenmeden" kullanılmalı)',
+    });
+  }
+
+  if (EN_COLD_WATER_IDIOM_RE.test(en) && TR_SOGUK_SU_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'cold-water-calque',
+      reason: '"throw / pour cold water on" deyimi "soğuk su dökmek / serpmek" kalkesiyle çevrilmiş ("coşkusunu söndürmek / havayı buz gibi yapmak" kullanılmalı)',
+    });
+  }
+
+  if (EN_UNDER_BREATH_RE.test(en) && TR_NEFESININ_ALTINDA_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'under-breath-calque',
+      reason: '"under one’s breath" deyimi kelimesi kelimesine "nefesinin altında" olarak çevrilmiş ("alçak sesle / kısık sesle / kendi kendine" kullanılmalı)',
+    });
+  }
+
+  if (EN_READ_THE_ROOM_RE.test(en) && TR_ODAYI_OKU_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'read-the-room-calque',
+      reason: '"read the room" deyimi kelimesi kelimesine "odayı oku" olarak çevrilmiş ("ortamı oku / havayı kokla" kullanılmalı)',
+    });
+  }
+
+  if (EN_CALL_IT_A_DAY_RE.test(en) && TR_BIR_GUN_DIYELIM_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'call-it-a-day-calque',
+      reason: '"call it a day" deyimi kelimesi kelimesine "buna bir gün diyelim" olarak çevrilmiş ("bugünlük bu kadar yeter / paydos edelim" kullanılmalı)',
+    });
+  }
+
+  if (EN_ELEPHANT_IN_ROOM_RE.test(en) && TR_ODADAKI_FIL_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'elephant-in-room-calque',
+      reason: '"elephant in the room" deyimi kelimesi kelimesine "odadaki fil" olarak çevrilmiş ("asıl mesele / herkesin bildiği ama dile getirmediği gerçek" kullanılmalı)',
     });
   }
 
