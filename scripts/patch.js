@@ -163,10 +163,8 @@ function applyVolumePatches(volCfg, opts = {}) {
   for (const item of result.applied) {
     if (fin[item.pg][item.idx] !== item.text) {
       touchedPages.add(String(item.pg));
-    } else {
-      touchedPages.add(String(item.pg));
+      fin[item.pg][item.idx] = item.text;
     }
-    fin[item.pg][item.idx] = item.text;
   }
 
   fs.writeFileSync(targetFile, JSON.stringify(fin, null, 2) + '\n');

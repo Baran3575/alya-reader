@@ -1390,6 +1390,114 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     );
   }
 
+  // 3f) Gesture polarity & bilingual sense inversion rules (6 rules + physical/literal exclusions)
+  const gestureAndSenseCases = [
+    ['However, Yuki shook her head.', 'Ancak Yuki başını salladı.', 'head-shake-polarity-flip'],
+    [
+      'No one nodded in response. Exchanging glances, they all shook their heads.',
+      'Cevap olarak kimse başını sallamadı. Bakışlarını değiştirerek hepsi başlarını salladı.',
+      'head-shake-polarity-flip',
+    ],
+    [
+      'But since Alisa hadn’t done anything of the sort, she shook her own head.',
+      'Ancak Alisa böyle bir şey yapmadığı için kafasını salladı.',
+      'head-shake-polarity-flip',
+    ],
+    [
+      'According to Ayano, who’d been nursing Yuki all night with Natsu, her fever had already subsided.',
+      'Bütün gece Yuki’yi Natsu’yla birlikte emziren Ayano’ya göre ateşi çoktan düşmüştü.',
+      'nursing-emzir-inversion',
+    ],
+    [
+      '“Whom would you like to be nursed by, Masachika-sama?”',
+      '“Kimin tarafından emzirilmesini istersin, Masachika-sama?”',
+      'nursing-emzir-inversion',
+    ],
+    [
+      'Masachika continued to update himself with black history one after another.',
+      'Masachika birbiri ardına siyah tarihle ilgili bilgileri öğrenmeye devam etti.',
+      'black-history-calque',
+    ],
+    [
+      'Masachika returned to the topic when reminded of his black history.',
+      'Masachika, siyah geçmişi hatırlatıldığında konuya geri döndü.',
+      'black-history-calque',
+    ],
+    [
+      'And thus, the student council president quietly got a painful dose of black-history cringe.',
+      'Ve böylece, öğrenci konseyi başkanı sessizce acı verici bir dozda kara tarih utancına maruz kaldı.',
+      'black-history-calque',
+    ],
+    [
+      'It couldn’t be helped, after all. They were opposing candidates.',
+      'Sonuçta yardım edilemezdi. Adaylara karşı çıkıyorlardı.',
+      'cant-be-helped-inversion',
+    ],
+    [
+      'It can’t be helped if it just can’t be helped, I guess.',
+      'Eğer yardım edilemiyorsa, yardım da edilemez sanırım.',
+      'cant-be-helped-inversion',
+    ],
+    [
+      '“Whoaaa, that’s incredibleee~” Alisa remarked, unable to help as she marveled in amazement as well.',
+      '“Vay be, bu inanılmaz~” diye belirtti Alisa, kendisi de şaşkınlıktan hayrete düştüğü için yardım edemedi.',
+      'cant-be-helped-inversion',
+    ],
+    ['“... Nee, Masachika-kun.”', '“…Hayır, Masachika-kun.”', 'nee-hayir-inversion'],
+    ['“Nee~ could this be the person Maria onee-chan mentioned a lot?”', '“Hayır〜 bu Maria onee-chan’ın en çok bahsettiği kişi olabilir mi?”', 'nee-hayir-inversion'],
+    ['Touya crossed his arms as he thoughtfully hummed.', 'Touya düşünceli bir tavırla mırıldanırken kollarını çaprazladı.', 'crossed-arms-calque'],
+    ['Elena then hurriedly crossed both her arms to cover her body in a panic.', 'Elena, ardından panikle iki kolunu göğsünde çaprazlayıp kendini kapattı.', 'crossed-arms-calque'],
+  ];
+  for (const [enCase, trCase, expectedKind] of gestureAndSenseCases) {
+    const found = detectPairMeaningIssues(enCase, trCase);
+    assert(
+      found.some((x) => x.kind === expectedKind),
+      `Expected ${expectedKind} for "${trCase}", got: ${JSON.stringify(found)}`
+    );
+  }
+
+  const gestureAndSenseExclusions = [
+    // Qualified head-shakes & 9.5:13.0 nod-vs-head-shake distinction
+    ['However, Yuki shook her head.', 'Ancak Yuki başını iki yana salladı.'],
+    ['No one nodded in response. Exchanging glances, they all shook their heads.', 'Cevap olarak kimse başını sallamadı. Birbirlerine bakışarak hepsi başlarını iki yana salladılar.'],
+    ['Alisa shook her head firmly.', 'Alisa hayır anlamında başını salladı.'],
+    ['Masachika shook his head slowly.', 'Masachika başını olumsuz anlamda salladı.'],
+    // 4:60.0 physical hair-shake after undoing twintails
+    [
+      'She then took off her twintail hairstyle, shook her head lightly, and spoke to Sayaka with a graceful smile.',
+      'Peşinden ikiz kuyruk saç stilini çözdü, başını hafifçe salladı ve zarif bir gülümsemeyle Sayaka’ya seslendi.',
+    ],
+    // 4:211.2 physical jostling of sleeping head on shoulder
+    [
+      'For now, the first thing he had to do was to take care of Maria’s head resting on his shoulder. No matter which way he went, shaking her head was something Masachika had to avoid.',
+      'Her şeyden önce omzunu Maria’nın başının altından dikkatlice çekmeliydi, başını sallamaktan kaçınmalıydı.',
+    ],
+    // 6:51.14 stuffed animal shaking its head after cork bullet hit
+    [
+      'Masachika hit it cleanly on the forehead and it just shook its head a little.',
+      'Masachika alnına açıkça vurdu ve o yalnızca başını hafifçe salladı.',
+    ],
+    // 7:153.5 literal active-voice help sentence
+    [
+      'Just as he was about to explain that she couldn’t help them, Masachika suddenly realized something.',
+      'Tam onlara yardım edemeyeceğini açıklamak üzereyken Masachika aniden bir şeyin farkına vardı.',
+    ],
+    // Valid clean rewrites for the other 5 rules
+    ['According to Ayano, who’d been nursing Yuki all night with Natsu, her fever had already subsided.', 'Bütün gece Natsu’yla birlikte Yuki’ye bakan Ayano’ya göre ateşi çoktan düşmüştü.'],
+    ['Masachika returned to the topic when reminded of his black history.', 'Masachika, utanç verici geçmişi hatırlatıldığında konuya geri döndü.'],
+    ['It couldn’t be helped, after all.', 'Sonuçta elde değildi.'],
+    ['“... Nee, Masachika-kun.”', '“…Şey, Masachika-kun.”'],
+    ['“Ow, that hurts, Sumire-nee-san!”', '“Hayır, canım acıyor Sumire-nee-san!”'],
+    ['Touya crossed his arms as he thoughtfully hummed.', 'Touya düşünceli bir tavırla mırıldanırken kollarını kavuşturdu.'],
+  ];
+  for (const [enClean, trClean] of gestureAndSenseExclusions) {
+    assert.deepStrictEqual(
+      detectPairMeaningIssues(enClean, trClean),
+      [],
+      `Valid exclusion or clean translation must not be flagged: "${trClean}"`
+    );
+  }
+
   // 4) Full 11-volume corpus passes auditAllVolumes() with zero violations and never writes data/audit_meaning.json
   const auditJsonPath = path.join(ROOT, 'data', 'audit_meaning.json');
   const hadAuditJson = fs.existsSync(auditJsonPath);
