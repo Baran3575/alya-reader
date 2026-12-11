@@ -190,9 +190,41 @@ const TR_BIR_GUN_DIYELIM_CALQUE_RE =
 const EN_ELEPHANT_IN_ROOM_RE = /(?<!\p{L})elephant\s+in\s+the\s+room(?!\p{L})/iu;
 const TR_ODADAKI_FIL_CALQUE_RE = /(?<!\p{L})odadaki\s+fil\p{L}*(?!\p{L})/iu;
 
+// 8. Jest kutupluluğu ve iki dilli anlam tersine çevirmeleri (6 kural)
+const EN_HEAD_SHAKE_RE =
+  /(?<!\p{L})(?:shook|shak(?:e|es|ing))\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+heads?(?!\p{L})/iu;
+const EN_HEAD_SHAKE_PHYSICAL_EXCLUSION_RE =
+  /(?<!\p{L})(?:twintail\s+hairstyle[^.!?]{0,40}shook\s+her\s+head|shaking\s+her\s+head\s+was\s+something\s+\p{L}+\s+had\s+to\s+avoid|head\s+resting\s+on\s+(?:his|her|my|their)\s+shoulder[^.!?]{0,80}shaking\s+(?:his|her)\s+head|shook\s+its\s+head)(?!\p{L})/iu;
+const TR_HEAD_SHAKE_BARE_RE =
+  /(?<!\p{L})(?:baş(?:ını|ımı|larını|ımızı|ınızı)|kafa(?:sını|mı|larını|mızı|nızı))\s+(?:[^.!?]{0,35}\s+)?salla(?:d[ıiuü]\p{L}*|yıp|yarak|rken|mak\p{L}*|yan\p{L}*|mış\p{L}*|yor\p{L}*|ma(?:sı|sına|dan|sıyla)\p{L}*)(?!\p{L})/iu;
+const TR_HEAD_SHAKE_QUALIFIER_RE =
+  /(?<!\p{L})(?:iki\s+yana|sağa\s+sola|bir\s+yandan\s+diğer\s+yana|hayır\s+anlamında|olumsuz\p{L}*|itiraz\p{L}*|istemezcesine)(?!\p{L})/iu;
+
+const EN_NURSING_RE = /(?<!\p{L})nurs(?:e|ed|es|ing)(?!\p{L})/iu;
+const TR_EMZIR_RE = /(?<!\p{L})emzir\p{L}*(?!\p{L})/iu;
+
+const EN_BLACK_HISTORY_RE = /(?<!\p{L})black[-\s]+history(?!\p{L})/iu;
+const TR_BLACK_HISTORY_CALQUE_RE =
+  /(?<!\p{L})(?:siyah\s+(?:tarih|geçmiş)\p{L}*|kara\s+tarih\p{L}*)(?!\p{L})/iu;
+
+const EN_CANT_BE_HELPED_RE =
+  /(?<!\p{L})(?:(?:can[’']t|cannot|couldn[’']t|could\s+not)\s+be\s+helped|unable\s+to\s+help\s+as)(?!\p{L})/iu;
+const TR_YARDIM_EDEME_RE =
+  /(?<!\p{L})yardım\s+(?:da\s+|de\s+)?(?:edeme\p{L}*|edileme\p{L}*|edilemi\p{L}*)(?!\p{L})/iu;
+
+const EN_NEE_VOCATIVE_RE =
+  /(?:^|[“"‘'—–]\s*(?:(?:\.\.\.|…)\s*)?|[.!?]\s+)nee\s*(?:[,…!~〜]|\.{1,3})(?!\s*-?\s*san\b)/iu;
+const TR_NEE_HAYIR_OPENING_RE =
+  /(?:^|[“"‘'—–]\s*(?:(?:\.\.\.|…)\s*)?|[.!?]\s+)hayır(?:\s*[,…!.~〜]|(?!\p{L}))/iu;
+
+const EN_CROSSED_ARMS_RE =
+  /(?<!\p{L})cross(?:ed|ing|es)?\s+(?:both\s+)?(?:(?:his|her|my|their|your|our)(?:\s+own)?\s+)?arms(?!\p{L})/iu;
+const TR_CROSSED_ARMS_CALQUE_RE =
+  /(?<!\p{L})(?:kollar\p{L}*|iki\s+kol\p{L}*)\s+(?:[^.!?]{0,25}\s+)?çaprazla\p{L}*(?!\p{L})/iu;
+
 // Hızlı sayfa ön filtresi: pahalı DP paragraf hizalamasını yalnızca tetikleyici kalıp içeren sayfalarda çalıştırır
 const EN_PAGE_MEANING_TRIGGER_RE =
-  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b|\bsympath(?:etic(?:ally)?|y|iz(?:e|ed|es|ing))\b|\bfigures?\b|\bnervous(?:ly|ness)?\b|\bcolleges?\b|\bintoxicat(?:ed|ing|ion)\b|\bsensib(?:le|ly)\b|\bsensitive(?:ly|ness)?\b|\bstraight\s+face\b|\bmy\s+bad\b|\bmb\b|\bsecond\s+nature\b|\bout\s+of\s+(?:his|her|my|your|their|our|one[’']s)\s+way\b|\bcold\s+water\s+on\b|\bunder\s+(?:his|her|my|your|their|our)\s+breath\b|\bread(?:ing)?\s+the\s+room\b|\bcall(?:ed|ing|s)?\s+it\s+a\s+day\b|\belephant\s+in\s+the\s+room\b)/iu;
+  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b|\bsympath(?:etic(?:ally)?|y|iz(?:e|ed|es|ing))\b|\bfigures?\b|\bnervous(?:ly|ness)?\b|\bcolleges?\b|\bintoxicat(?:ed|ing|ion)\b|\bsensib(?:le|ly)\b|\bsensitive(?:ly|ness)?\b|\bstraight\s+face\b|\bmy\s+bad\b|\bmb\b|\bsecond\s+nature\b|\bout\s+of\s+(?:his|her|my|your|their|our|one[’']s)\s+way\b|\bcold\s+water\s+on\b|\bunder\s+(?:his|her|my|your|their|our)\s+breath\b|\bread(?:ing)?\s+the\s+room\b|\bcall(?:ed|ing|s)?\s+it\s+a\s+day\b|\belephant\s+in\s+the\s+room\b|\b(?:shook|shak(?:e|es|ing))\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+heads?\b|\bnurs(?:e|ed|es|ing)\b|\bblack[-\s]+history\b|\b(?:can[’']t|cannot|couldn[’']t|could\s+not)\s+be\s+helped\b|\bunable\s+to\s+help\s+as\b|(?:^|[“"‘'—–\n]\s*(?:(?:\.\.\.|…)\s*)?|[.!?]\s+)nee\s*(?:[,…!~〜]|\.{1,3})|\bcross(?:ed|ing|es)?\s+(?:both\s+)?(?:(?:his|her|my|their|your|our)(?:\s+own)?\s+)?arms\b)/iu;
 
 function hasTurkishRejectionOrNegation(trText) {
   const s = String(trText || '').replace(TR_VERBAL_NEG_FALSE_POSITIVE_RE, ' ');
@@ -596,6 +628,54 @@ function detectPairMeaningIssues(enText, trText) {
     });
   }
 
+  // 8. Jest kutupluluğu ve iki dilli anlam tersine çevirmeleri
+  if (
+    EN_HEAD_SHAKE_RE.test(en) &&
+    !EN_HEAD_SHAKE_PHYSICAL_EXCLUSION_RE.test(en) &&
+    TR_HEAD_SHAKE_BARE_RE.test(tr) &&
+    !TR_HEAD_SHAKE_QUALIFIER_RE.test(tr)
+  ) {
+    issues.push({
+      kind: 'head-shake-polarity-flip',
+      reason: 'İngilizce ret/olumsuzlama jesti "shake/shook one’s head", Türkçede onaylama anlamına gelen yalın "başını/kafasını salladı" olarak çevrilmiş ("başını iki yana salladı" / "hayır anlamında başını salladı" kullanılmalı)',
+    });
+  }
+
+  if (EN_NURSING_RE.test(en) && TR_EMZIR_RE.test(tr)) {
+    issues.push({
+      kind: 'nursing-emzir-inversion',
+      reason: 'Hasta bakımı anlamındaki "nurse / nursed / nursing" fiili Türkçeye yanlışlıkla "emzir-" olarak çevrilmiş ("hasta bakmak / ilgilenmek / başucunda beklemek" kullanılmalı)',
+    });
+  }
+
+  if (EN_BLACK_HISTORY_RE.test(en) && TR_BLACK_HISTORY_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'black-history-calque',
+      reason: 'Japonca kökenli "black history" (kurorekishi) deyimi "siyah tarih / siyah geçmiş / kara tarih" kalkesiyle çevrilmiş ("utanç verici geçmiş / utanç dolu anılar" kullanılmalı)',
+    });
+  }
+
+  if (EN_CANT_BE_HELPED_RE.test(en) && TR_YARDIM_EDEME_RE.test(tr)) {
+    issues.push({
+      kind: 'cant-be-helped-inversion',
+      reason: 'Deyimsel "can’t/couldn’t be helped" veya "unable to help as" ifadesi "yardım edilemez / yardım edemedi" olarak ters çevrilmiş ("elde değil / çaresi yok / yapacak bir şey yok / kendini alamadan" kullanılmalı)',
+    });
+  }
+
+  if (EN_NEE_VOCATIVE_RE.test(en) && TR_NEE_HAYIR_OPENING_RE.test(tr)) {
+    issues.push({
+      kind: 'nee-hayir-inversion',
+      reason: 'Japonca hitap/dikkat çekme ünlemi "Nee" Türkçeye "Hayır" olarak yanlış çevrilmiş ("Şey / Hey / Baksana / Dinle" kullanılmalı)',
+    });
+  }
+
+  if (EN_CROSSED_ARMS_RE.test(en) && TR_CROSSED_ARMS_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'crossed-arms-calque',
+      reason: '"cross/crossed/crossing ... arms" jesti Türkçeye "kollarını çaprazla-" kalkesiyle çevrilmiş ("kollarını kavuştur-" kullanılmalı)',
+    });
+  }
+
   return issues;
 }
 
@@ -708,14 +788,19 @@ function auditVolumeMeaning(vol, opts = {}) {
       const enCombined = pair.enIndices.map((i) => enParas[i]).join(' ');
       const trCombined = pair.trIndices.map((i) => cleanTr[i]).join(' ');
       let pairIssues = detectPairMeaningIssues(enCombined, trCombined);
-      if (pairIssues.some((iss) => /-polarity-flip$/.test(iss.kind)) && pair.trIndices[0] > 0) {
+      if (
+        pairIssues.some((iss) => /-polarity-flip$/.test(iss.kind) && iss.kind !== 'head-shake-polarity-flip') &&
+        pair.trIndices[0] > 0
+      ) {
         const prevTrPara = cleanTr[pair.trIndices[0] - 1];
         const prevPair = pairIdx > 0 ? alignment.pairs[pairIdx - 1] : null;
         const prevEn = prevPair ? prevPair.enIndices.map((i) => enParas[i]).join(' ') : '';
         if (prevTrPara && /[“"][^”"]+[”"]/.test(prevTrPara) && !isSarcasticMyAss(prevEn) && !EN_HELL_DENIAL_RE.test(prevEn)) {
           const withPrevIssues = detectPairMeaningIssues(enCombined, `${prevTrPara} ${trCombined}`);
           const remainingKinds = new Set(withPrevIssues.map((x) => x.kind));
-          pairIssues = pairIssues.filter((iss) => !/-polarity-flip$/.test(iss.kind) || remainingKinds.has(iss.kind));
+          pairIssues = pairIssues.filter(
+            (iss) => !/-polarity-flip$/.test(iss.kind) || iss.kind === 'head-shake-polarity-flip' || remainingKinds.has(iss.kind)
+          );
         }
       }
       const rawIndices = pair.trIndices.map((si) => rawIdxMap[si]);

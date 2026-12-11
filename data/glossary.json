@@ -59,13 +59,19 @@
       "headmaster's granddaughter": "'müdürün torunu' kullan; ASLA 'müdür yardımcısının kızı' diye kaydırma.",
       "sister-in-law": "Kardeşinin/ağabeyinin eşi için 'yenge' ('yengem'), eşinin kız kardeşi için 'görümce' kullan; Yuki’nin ağabeyi Masachika’nın müstakbel eşi için 'görümcem' değil 'yengem' kullan."
     },
+    "gesture_polarity": {
+      "shake one's head": "İngilizce ret/olumsuzlama/düşünceyi kovma jesti 'shook/shake/shaking one’s head' Türkçede yalın 'başını salladı' (onaylama) diye ASLA çevrilmez; mutlaka 'başını iki yana salladı', 'başını sağa sola salladı', 'başını hayır anlamında salladı' veya 'başını olumsuz anlamda salladı' biçiminde yön/olumsuzluk belirteci ekle. ('nodded' = 'başını salladı' / 'onaylayarak başını salladı'; saçını/pelüş oyuncağı fiziksel olarak silkeleme hariç.)",
+      "cross one's arms": "İngilizce 'cross/crossed/crossing one’s arms' jestini ASLA 'kollarını çaprazlamak' kalkesiyle çevirme; Türkçede doğal karşılığı olan 'kollarını kavuşturmak' (göğsünü kapatırken 'kollarını göğsünde kavuşturmak') kullan."
+    },
     "false_friends": {
       "sympathetic / sympathy / sympathize": "İngilizce 'sympathetic / sympathy / sympathize' merhamet, halden anlama ve empati bildirir; ASLA Türkçede 'sevimli / cana yakın' anlamına gelen 'sempatik / sempati' ile çevirme. Bağlama göre 'anlayışlı', 'şefkatli', 'acıyan', 'empati', 'halden anlama', 'acıma', 'üzülmek' kullan.",
       "figure": "İnsan silueti, vücut hatları, duruş veya beliren kişi bağlamında ASLA 'figür' kalkesi yapma; 'siluet', 'karaltı', 'gölge', 'beden', 'fizik', 'vücut hatları', 'görünüş', 'suret' veya 'kişi' kullan. 'figür' yalnızca koleksiyonluk anime/karakter figürleri ('character figure', 'action figure', 'scale figure') ve yerleşik toplumsal kalıplar ('leading figure' -> 'lider figür', 'public figure' -> 'halk figürü', 'father figure' -> 'baba figürü') için geçerlidir.",
       "nervous / nervousness": "'nervous' öfke değil gerginlik/heyecan bildirir; 'gergin', 'tedirgin', 'heyecanlı', 'gerilmek', 'tedirginlik' kullan; ASLA 'sinirli / sinirlenmek / sinirlilik' yapma.",
       "college": "Yükseköğretim kurumunu ifade eden 'college' sözcüğünü 'üniversite' diye çevir; ASLA Türkçede özel lise anlamına gelen 'kolej' kullanma.",
       "intoxicated / intoxicating / intoxication": "Yemek/mutfak bağlamındaki 'intoxicated dishes' ifadesini 'alkollü yemek' diye çevir (ASLA 'sarhoş gibi görünen yemekler' değil). Güç/zafer/duygu esrikliği ('intoxicated with omnipotence') için 'başı dönmüş / kendinden geçmiş / mest olmuş' kullan. 'sarhoş' yalnızca gerçek alkol sarhoşluğu bağlamında geçerlidir.",
-      "sensible / sensitive": "'sensible' = 'sağduyulu / mantıklı / akıllıca' (ASLA 'hassas / duyarlı' değil); 'sensitive' = 'hassas / duyarlı / alıngan' (ASLA 'mantıklı / sağduyulu' değil)."
+      "sensible / sensitive": "'sensible' = 'sağduyulu / mantıklı / akıllıca' (ASLA 'hassas / duyarlı' değil); 'sensitive' = 'hassas / duyarlı / alıngan' (ASLA 'mantıklı / sağduyulu' değil).",
+      "nurse / nursed / nursing": "Hasta bakımı/ilgilenme bağlamındaki 'nurse / nursed / nursing' fiilini ASLA 'emzirmek' diye çevirme; 'hasta bakmak', 'ilgilenmek', 'başucunda beklemek' veya 'bakımını üstlenmek' kullan.",
+      "Nee (Japanese vocative)": "Diyalog başındaki Japonca dikkat çekme/hitap ünlemi 'Nee,' / 'Nee~' / 'Nee...' ifadesini ASLA 'Hayır' diye çevirme; konuşanın tonuna göre 'Şey', 'Hey', 'Baksana' veya 'Dinle' kullan."
     },
     "idiom_calques": {
       "straight face": "'with a straight face / keeping a straight face' deyimini ASLA 'düz bir yüzle' diye çevirme; bağlama göre 'ciddi bir yüzle', 'istifini bozmadan', 'yüzünü hiç bozmadan', 'gülmeden' veya 'ifadesiz bir yüzle' kullan.",
@@ -76,7 +82,9 @@
       "under one's breath": "'under one’s breath' deyimini ASLA 'nefesinin altında' diye çevirme; 'alçak sesle', 'kısık sesle', 'kendi kendine' veya 'fısıldayarak' kullan.",
       "read the room": "'read the room' deyimini ASLA 'odayı oku' diye çevirme; 'ortamı oku', 'havayı kokla' veya 'ortama biraz bak' kullan.",
       "call it a day": "'call it a day' deyimini ASLA 'buna bir gün diyelim' diye çevirme; 'bugünlük bu kadar yeter', 'şimdilik paydos edelim' veya 'bugünlük bitirelim' kullan.",
-      "elephant in the room": "'elephant in the room' deyimini ASLA 'odadaki fil' diye çevirme; 'herkesin bildiği ama dile getirmediği gerçek', 'asıl mesele' veya 'ortadaki apaçık sorun' kullan."
+      "elephant in the room": "'elephant in the room' deyimini ASLA 'odadaki fil' diye çevirme; 'herkesin bildiği ama dile getirmediği gerçek', 'asıl mesele' veya 'ortadaki apaçık sorun' kullan.",
+      "black history": "Japonca 'kurorekishi' (gençlikteki utanç verici anılar) karşılığı olan 'black history' / 'black-history' ifadesini ASLA 'siyah tarih', 'siyah geçmiş' veya 'kara tarih' diye çevirme; 'utanç verici geçmiş', 'utanç dolu anılar' veya 'yüz kızartıcı geçmiş' kullan.",
+      "can't / couldn't be helped / unable to help as": "Deyimsel 'can’t/cannot/couldn’t be helped' ve 'unable to help as' kalıplarını ASLA 'yardım edilemez / yardım edemedi' diye çevirme; 'elde değil', 'çaresi yok', 'yapacak bir şey yok', 'elinden bir şey gelmedi' veya 'kendini alamadan' kullan (yalnızca gerçek yardım anlamındaki 'couldn’t help them' -> 'onlara yardım edemeyeceğini' korunur)."
     }
   }
 }

@@ -2160,9 +2160,13 @@ async function testChapterScopedContextCacheV4AndArgoPromptRules() {
     assert.ok(sys.includes('sempatik') && sys.includes('düz bir yüzle'), 'Prompt must inject false-friend and straight-face rules');
     assert.ok(sys.includes('kötüyüm') && sys.includes('alkollü yemek'), 'Prompt must inject my-bad and intoxicated-dishes rules');
     assert.ok(sys.includes('odadaki fil') && sys.includes('üniversite'), 'Prompt must inject elephant-in-room and college rules');
+    assert.ok(sys.includes('başını iki yana salladı') && sys.includes('kollarını kavuşturmak'), 'Prompt must inject gesture polarity head-shake and crossed-arms rules');
+    assert.ok(sys.includes('emzirmek') && sys.includes('utanç verici geçmiş'), 'Prompt must inject nursing and black-history disambiguation rules');
+    assert.ok(sys.includes('yardım edilemez') && sys.includes('Nee'), 'Prompt must inject cant-be-helped and Nee vocative disambiguation rules');
   }
-  assert.ok(rawGlossary._disambiguation.false_friends && Object.keys(rawGlossary._disambiguation.false_friends).length >= 6, 'data/glossary.json must define _disambiguation.false_friends');
-  assert.ok(rawGlossary._disambiguation.idiom_calques && Object.keys(rawGlossary._disambiguation.idiom_calques).length >= 9, 'data/glossary.json must define _disambiguation.idiom_calques');
+  assert.ok(rawGlossary._disambiguation.gesture_polarity && Object.keys(rawGlossary._disambiguation.gesture_polarity).length >= 2, 'data/glossary.json must define _disambiguation.gesture_polarity');
+  assert.ok(rawGlossary._disambiguation.false_friends && Object.keys(rawGlossary._disambiguation.false_friends).length >= 8, 'data/glossary.json must define _disambiguation.false_friends with nursing and Nee');
+  assert.ok(rawGlossary._disambiguation.idiom_calques && Object.keys(rawGlossary._disambiguation.idiom_calques).length >= 11, 'data/glossary.json must define _disambiguation.idiom_calques with black history and cant-be-helped');
 
   const baseTexts = ['“Oh my, what a day.”'];
   const gA = { 'Student Council': 'Öğrenci Konseyi' };
