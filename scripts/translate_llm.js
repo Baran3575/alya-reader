@@ -1177,6 +1177,22 @@ function alignParagraphsOnPage(enParas, trStoryParas, neighborCtx = {}) {
 
   const enF = enParas.map(paragraphAnchorFeatures);
   const trF = cleanStoryTr.map(paragraphAnchorFeatures);
+  const enF2 = Array.from({ length: Math.max(0, m - 1) }, (_, i) =>
+    paragraphAnchorFeatures(enParas[i] + ' ' + enParas[i + 1])
+  );
+  const enF3 = Array.from({ length: Math.max(0, m - 2) }, (_, i) =>
+    !enF[i].divider && !enF[i + 1].divider && !enF[i + 2].divider
+      ? paragraphAnchorFeatures(enParas[i] + ' ' + enParas[i + 1] + ' ' + enParas[i + 2])
+      : null
+  );
+  const trF2 = Array.from({ length: Math.max(0, n - 1) }, (_, j) =>
+    paragraphAnchorFeatures(cleanStoryTr[j] + ' ' + cleanStoryTr[j + 1])
+  );
+  const trF3 = Array.from({ length: Math.max(0, n - 2) }, (_, j) =>
+    !trF[j].divider && !trF[j + 1].divider && !trF[j + 2].divider
+      ? paragraphAnchorFeatures(cleanStoryTr[j] + ' ' + cleanStoryTr[j + 1] + ' ' + cleanStoryTr[j + 2])
+      : null
+  );
 
   function scoreShiftedTwoByTwo(i, j) {
     const e0 = enF[i];
@@ -1235,19 +1251,49 @@ function alignParagraphsOnPage(enParas, trStoryParas, neighborCtx = {}) {
         }
       }
       if (i + 1 < m && j < n) {
-        const mergedEn = paragraphAnchorFeatures(enParas[i] + ' ' + enParas[i + 1]);
-        const s21 = cur + pairSimilarityScore(mergedEn, trF[j]) - 0.35;
+        const s21 = cur + pairSimilarityScore(enF2[i], trF[j]) - 0.35;
         if (s21 > dp[i + 2][j + 1]) {
           dp[i + 2][j + 1] = s21;
           bt[i + 2][j + 1] = { di: 2, dj: 1 };
         }
       }
+      if (i + 2 < m && j < n && enF3[i] && !trF[j].divider) {
+        const mergedEn3 = enF3[i];
+        const en3Quotes = enF[i].quotes + enF[i + 1].quotes + enF[i + 2].quotes;
+        const en3Whispers = enF[i].whispers + enF[i + 1].whispers + enF[i + 2].whispers;
+        if (
+          trF[j].quotes >= en3Quotes &&
+          trF[j].whispers >= en3Whispers &&
+          trF[j].wordCount >= Math.max(4, Math.floor(mergedEn3.wordCount * 0.45))
+        ) {
+          const rawS31 = pairSimilarityScore(mergedEn3, trF[j]);
+          if (rawS31 >= 3.2) {
+            const s31 = cur + rawS31 - 0.85;
+            if (s31 > dp[i + 3][j + 1]) {
+              dp[i + 3][j + 1] = s31;
+              bt[i + 3][j + 1] = { di: 3, dj: 1 };
+            }
+          }
+        }
+      }
       if (i < m && j + 1 < n) {
-        const mergedTr = paragraphAnchorFeatures(cleanStoryTr[j] + ' ' + cleanStoryTr[j + 1]);
-        const s12 = cur + pairSimilarityScore(enF[i], mergedTr) - 0.25;
+        const s12 = cur + pairSimilarityScore(enF[i], trF2[j]) - 0.25;
         if (s12 > dp[i + 1][j + 2]) {
           dp[i + 1][j + 2] = s12;
           bt[i + 1][j + 2] = { di: 1, dj: 2 };
+        }
+      }
+      if (i < m && j + 2 < n && !enF[i].divider && trF3[j]) {
+        const mergedTr3 = trF3[j];
+        if (mergedTr3.wordCount >= Math.max(3, Math.floor(enF[i].wordCount * 0.35))) {
+          const rawS13 = pairSimilarityScore(enF[i], mergedTr3);
+          if (rawS13 >= 2.5) {
+            const s13 = cur + rawS13 - 0.55;
+            if (s13 > dp[i + 1][j + 3]) {
+              dp[i + 1][j + 3] = s13;
+              bt[i + 1][j + 3] = { di: 1, dj: 3 };
+            }
+          }
         }
       }
       if (i + 1 < m && j + 1 < n) {
