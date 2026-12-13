@@ -222,9 +222,70 @@ const EN_CROSSED_ARMS_RE =
 const TR_CROSSED_ARMS_CALQUE_RE =
   /(?<!\p{L})(?:kollar\p{L}*|iki\s+kol\p{L}*)\s+(?:[^.!?]{0,25}\s+)?çaprazla\p{L}*(?!\p{L})/iu;
 
+// 9. Çok anlamlılık (polysemy), ek deyim kalkeleri ve "It's not like..." kutupluluk/kalke kuralları (12 kural)
+// 9a. Çok anlamlılık (6 kural): lap/tur, flat/daire, treat/tedavi, date/tarih, dense/yoğun, period/dönem
+const EN_LAP_RE = /(?<!\p{L})laps?(?!\p{L})/iu;
+const EN_LAP_VALID_RACE_EXCLUSION_RE =
+  /(?<!\p{L})(?:victory|final|last|extra|first|second|third|track|pool|swimming|running|race)\s+laps?(?!\p{L})/iu;
+const TR_ROUND_TUR_VALID_RE =
+  /(?<!\p{L})(?:[iİ]lk|birinci|[iİ]kinci|üçüncü|dördüncü|son|final|1\.|2\.|3\.)\s+tur\p{L}*(?!\p{L})/giu;
+const TR_LAP_TUR_CALQUE_RE =
+  /(?<!\p{L})tur(?:u|un|una|unu|da|dan|la|lar\p{L}*)?(?!\p{L})/iu;
+
+const EN_FLAT_ADVERB_RE =
+  /(?<!\p{L})(?:stop(?:ped|ping|s)?\s+(?:him|her|them|me|you|it|\p{L}+)\s+flat|fall(?:s|ing)?\s+flat|fell\s+flat|flat\s+out|flatly)(?!\p{L})/iu;
+const TR_FLAT_DAIRE_CALQUE_RE = /(?<!\p{L})daire\p{L}*(?!\p{L})/iu;
+
+const EN_TREAT_VERB_RE = /(?<!\p{L})treat(?:s|ed|ing)(?!\p{L})/iu;
+const EN_TREAT_MEDICAL_EXCLUSION_RE =
+  /(?<!\p{L})(?:medical\s+treat\p{L}*|doctor|hospital|infirmary|clinic|medicine|fever|wound|injury|patient|treatment|chuunibyou)(?!\p{L})/iu;
+const TR_TEDAVI_CALQUE_RE = /(?<!\p{L})tedavi\p{L}*(?!\p{L})/iu;
+
+const EN_DATE_RE = /(?<!\p{L})dates?(?!\p{L})/iu;
+const EN_DATE_CALENDAR_EXCLUSION_RE =
+  /(?<!\p{L})(?:release\s+date|date\s+changed|due\s+date|expiration\s+date|start\s+date|end\s+date|birth\s+date|out\s+of\s+date|up\s+to\s+date|to\s+date)(?!\p{L})/iu;
+const TR_TARIH_CALQUE_RE = /(?<!\p{L})tarih\p{L}*(?!\p{L})/iu;
+
+const EN_DENSE_RE = /(?<!\p{L})dense(?:ly|ness)?(?!\p{L})/iu;
+const EN_DENSE_LITERAL_EXCLUSION_RE =
+  /(?<!\p{L})dense\s+(?:intensity|fog|mist|forest|woods|crowd|smoke|air|atmosphere|aura|pressure|concentration|pack|mass|population)(?!\p{L})/iu;
+const TR_YOGUN_CALQUE_RE = /(?<!\p{L})yoğun\p{L}*(?!\p{L})/iu;
+
+const EN_CLASS_PERIOD_RE =
+  /(?<!\p{L})(?:(?:first|second|third|fourth|fifth|sixth|seventh|1st|2nd|3rd|4th|5th|6th|7th)(?:\s+(?:and|or|to)\s+(?:first|second|third|fourth|fifth|sixth|seventh|1st|2nd|3rd|4th|5th|6th|7th))?\s+periods?)(?!\p{L})/iu;
+const TR_CLASS_PERIOD_DONEM_CALQUE_RE =
+  /(?<!\p{L})(?:birinci|ikinci|üçüncü|dördüncü|beşinci|altıncı|yedinci|1\.|2\.|3\.|4\.|5\.|6\.|7\.)(?:\s+(?:ve|ya\s+da|veya)\s+(?:birinci|ikinci|üçüncü|dördüncü|beşinci|altıncı|yedinci|1\.|2\.|3\.|4\.|5\.|6\.|7\.))?\s+dönem\p{L}*(?!\p{L})/iu;
+
+// 9b. Ek deyim kalkeleri (5 kural): poker face, in the dark, at this rate, don't mention it, ear to ear
+const EN_POKER_FACE_RE = /(?<!\p{L})poker\s+face(?!\p{L})/iu;
+const TR_POKER_YUZ_CALQUE_RE = /(?<!\p{L})poker\s+yüz\p{L}*(?!\p{L})/iu;
+
+const EN_IN_THE_DARK_IDIOM_RE =
+  /(?<!\p{L})(?:keep(?:ing|s)?|kept|leav(?:e|es|ing)|left|stay(?:ed|ing|s)?|be(?:ing)?|was|were|is|are)\s+(?:[^.!?]{0,40}\s+)?in\s+the\s+dark(?!\p{L})/iu;
+const TR_KARANLIKTA_CALQUE_RE = /(?<!\p{L})karanlıkta\p{L}*(?!\p{L})/iu;
+
+const EN_AT_THIS_RATE_RE = /(?<!\p{L})at\s+this\s+rate(?!\p{L})/iu;
+const TR_AT_THIS_RATE_CALQUE_RE = /(?<!\p{L})(?:bu\s+oran\p{L}*|bu\s+hızla)(?!\p{L})/iu;
+
+const EN_DONT_MENTION_IT_RE = /(?<!\p{L})(?:don[’']t|do\s+not)\s+mention\s+it(?!\p{L})/iu;
+const TR_BUNDAN_BAHSETME_CALQUE_RE =
+  /(?<!\p{L})(?:bundan\s+bahsetme\p{L}*|bunun\s+sözünü\s+etme\p{L}*)(?!\p{L})/iu;
+
+const EN_EAR_TO_EAR_RE = /(?<!\p{L})ear\s+to\s+ear(?!\p{L})/iu;
+const TR_KULAKTAN_KULAGA_CALQUE_RE = /(?<!\p{L})kulaktan\s+kulağa(?!\p{L})/iu;
+
+// 9c. "It's not like..." kutupluluk tersine çevirmeleri ve "...gibi değil" kalkeleri
+const EN_ITS_NOT_LIKE_RE =
+  /(?<!\p{L})(?:it[’']s|it\s+is|it\s+was|that[’']s)\s+not\s+like(?!\s+that(?:\s*[.,!?…”"]|$))(?!\p{L})/iu;
+const TR_GIBI_DEGIL_CALQUE_RE = /(?<!\p{L})gibi\s+değil(?:di|dir|dim|dik|ler)?(?!\s+mi\b)(?!\p{L})/iu;
+const TR_NOT_LIKE_DOUBLE_NEG_INVERSION_RE =
+  /(?<!\p{L})\p{L}{2,}(?:madığım|mediğim|madığı|mediği)\s+[^.!?]{0,60}ve\s+[^.!?]{0,80}\p{L}{2,}(?:madığım|mediğim|madığı|mediği)\s+[^.!?]{0,60}söylenemez(?!\p{L})/iu;
+const TR_NOT_LIKE_RHETORICAL_FLIP_RE =
+  /(?<!\p{L})zaten\s+[^.!?]{0,40}\p{L}{2,}(?:madık|medik|madım|medim)\s+mi(?!\p{L})/iu;
+
 // Hızlı sayfa ön filtresi: pahalı DP paragraf hizalamasını yalnızca tetikleyici kalıp içeren sayfalarda çalıştırır
 const EN_PAGE_MEANING_TRIGGER_RE =
-  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b|\bsympath(?:etic(?:ally)?|y|iz(?:e|ed|es|ing))\b|\bfigures?\b|\bnervous(?:ly|ness)?\b|\bcolleges?\b|\bintoxicat(?:ed|ing|ion)\b|\bsensib(?:le|ly)\b|\bsensitive(?:ly|ness)?\b|\bstraight\s+face\b|\bmy\s+bad\b|\bmb\b|\bsecond\s+nature\b|\bout\s+of\s+(?:his|her|my|your|their|our|one[’']s)\s+way\b|\bcold\s+water\s+on\b|\bunder\s+(?:his|her|my|your|their|our)\s+breath\b|\bread(?:ing)?\s+the\s+room\b|\bcall(?:ed|ing|s)?\s+it\s+a\s+day\b|\belephant\s+in\s+the\s+room\b|\b(?:shook|shak(?:e|es|ing))\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+heads?\b|\bnurs(?:e|ed|es|ing)\b|\bblack[-\s]+history\b|\b(?:can[’']t|cannot|couldn[’']t|could\s+not)\s+be\s+helped\b|\bunable\s+to\s+help\s+as\b|(?:^|[“"‘'—–\n]\s*(?:(?:\.\.\.|…)\s*)?|[.!?]\s+)nee\s*(?:[,…!~〜]|\.{1,3})|\bcross(?:ed|ing|es)?\s+(?:both\s+)?(?:(?:his|her|my|their|your|our)(?:\s+own)?\s+)?arms\b)/iu;
+  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b|\bsympath(?:etic(?:ally)?|y|iz(?:e|ed|es|ing))\b|\bfigures?\b|\bnervous(?:ly|ness)?\b|\bcolleges?\b|\bintoxicat(?:ed|ing|ion)\b|\bsensib(?:le|ly)\b|\bsensitive(?:ly|ness)?\b|\bstraight\s+face\b|\bmy\s+bad\b|\bmb\b|\bsecond\s+nature\b|\bout\s+of\s+(?:his|her|my|your|their|our|one[’']s)\s+way\b|\bcold\s+water\s+on\b|\bunder\s+(?:his|her|my|your|their|our)\s+breath\b|\bread(?:ing)?\s+the\s+room\b|\bcall(?:ed|ing|s)?\s+it\s+a\s+day\b|\belephant\s+in\s+the\s+room\b|\b(?:shook|shak(?:e|es|ing))\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+heads?\b|\bnurs(?:e|ed|es|ing)\b|\bblack[-\s]+history\b|\b(?:can[’']t|cannot|couldn[’']t|could\s+not)\s+be\s+helped\b|\bunable\s+to\s+help\s+as\b|(?:^|[“"‘'—–\n]\s*(?:(?:\.\.\.|…)\s*)?|[.!?]\s+)nee\s*(?:[,…!~〜]|\.{1,3})|\bcross(?:ed|ing|es)?\s+(?:both\s+)?(?:(?:his|her|my|their|your|our)(?:\s+own)?\s+)?arms\b|\blaps?\b|\b(?:stop(?:ped|ping|s)?\s+\p{L}+\s+flat|fall(?:s|ing)?\s+flat|fell\s+flat|flat\s+out|flatly)\b|\btreat(?:s|ed|ing)\b|\bdates?\b|\bdense(?:ly|ness)?\b|\b(?:first|second|third|fourth|fifth|sixth|seventh|1st|2nd|3rd|4th|5th|6th|7th)\b[^.\n]{0,20}\bperiods?\b|\bpoker\s+face\b|\bin\s+the\s+dark\b|\bat\s+this\s+rate\b|\b(?:don[’']t|do\s+not)\s+mention\s+it\b|\bear\s+to\s+ear\b|\b(?:it[’']s|it\s+is|it\s+was|that[’']s)\s+not\s+like\b)/iu;
 
 function hasTurkishRejectionOrNegation(trText) {
   const s = String(trText || '').replace(TR_VERBAL_NEG_FALSE_POSITIVE_RE, ' ');
@@ -676,6 +737,103 @@ function detectPairMeaningIssues(enText, trText) {
     });
   }
 
+  // 9a. Çok anlamlılık (polysemy) kuralları
+  if (EN_LAP_RE.test(en) && !EN_LAP_VALID_RACE_EXCLUSION_RE.test(en)) {
+    const trWithoutRoundTur = tr.replace(TR_ROUND_TUR_VALID_RE, ' ');
+    if (TR_LAP_TUR_CALQUE_RE.test(trWithoutRoundTur)) {
+      issues.push({
+        kind: 'lap-tur-polysemy',
+        reason: 'Kucak/diz anlamındaki "lap" sözcüğü "tur" olarak yanlış çevrilmiş ("kucak / diz" kullanılmalı)',
+      });
+    }
+  }
+
+  if (EN_FLAT_ADVERB_RE.test(en) && TR_FLAT_DAIRE_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'flat-daire-polysemy',
+      reason: 'Zarf/sıfat anlamındaki "flat" ("stopped her flat" vb.) sözcüğü yanlışlıkla "daire" olarak çevrilmiş ("anında / olduğu yerde / kesin biçimde" kullanılmalı)',
+    });
+  }
+
+  if (EN_TREAT_VERB_RE.test(en) && !EN_TREAT_MEDICAL_EXCLUSION_RE.test(en) && TR_TEDAVI_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'treat-tedavi-polysemy',
+      reason: 'İkram/ısmarlama veya davranış anlamındaki "treat" fiili tıbbi "tedavi" olarak yanlış çevrilmiş ("ısmarlamak / ikram etmek / davranmak" kullanılmalı)',
+    });
+  }
+
+  if (EN_DATE_RE.test(en) && !EN_DATE_CALENDAR_EXCLUSION_RE.test(en) && TR_TARIH_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'date-tarih-polysemy',
+      reason: 'Romantik buluşma/randevu anlamındaki "date" sözcüğü takvim anlamıyla "tarih" olarak yanlış çevrilmiş ("randevu / buluşma" kullanılmalı)',
+    });
+  }
+
+  if (EN_DENSE_RE.test(en) && !EN_DENSE_LITERAL_EXCLUSION_RE.test(en) && TR_YOGUN_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'dense-yogun-polysemy',
+      reason: 'Anlayışsız/kalın kafalı anlamındaki "dense" sıfatı fiziksel "yoğun" olarak yanlış çevrilmiş ("kalın kafalı / anlayışsız / saf / kafası basmayan" kullanılmalı)',
+    });
+  }
+
+  if (EN_CLASS_PERIOD_RE.test(en) && TR_CLASS_PERIOD_DONEM_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'period-donem-polysemy',
+      reason: 'Okul ders saati anlamındaki "first/second/... period" ifadesi "dönem" olarak yanlış çevrilmiş ("birinci/ikinci/... ders" kullanılmalı)',
+    });
+  }
+
+  // 9b. Ek deyim kalkeleri
+  if (EN_POKER_FACE_RE.test(en) && TR_POKER_YUZ_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'poker-face-calque',
+      reason: '"poker face" deyimi kelimesi kelimesine "poker yüzü" olarak çevrilmiş ("ifadesiz bir yüzle / istifini bozmadan / soğukkanlı bir ifadeyle" kullanılmalı)',
+    });
+  }
+
+  if (EN_IN_THE_DARK_IDIOM_RE.test(en) && TR_KARANLIKTA_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'in-the-dark-calque',
+      reason: '"kept/leave in the dark" deyimi kelimesi kelimesine "karanlıkta" olarak çevrilmiş ("habersiz bırakmak / hiçbir şeyden haberi olmamak" kullanılmalı)',
+    });
+  }
+
+  if (EN_AT_THIS_RATE_RE.test(en) && TR_AT_THIS_RATE_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'at-this-rate-calque',
+      reason: '"at this rate" deyimi kelimesi kelimesine "bu oranda / bu hızla" olarak çevrilmiş ("bu gidişle" kullanılmalı)',
+    });
+  }
+
+  if (EN_DONT_MENTION_IT_RE.test(en) && TR_BUNDAN_BAHSETME_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'dont-mention-it-calque',
+      reason: 'Nezaket deyimi "don’t mention it" kelimesi kelimesine "bundan bahsetme" olarak çevrilmiş ("lafı bile olmaz / rica ederim / önemli değil" kullanılmalı)',
+    });
+  }
+
+  if (EN_EAR_TO_EAR_RE.test(en) && TR_KULAKTAN_KULAGA_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'ear-to-ear-calque',
+      reason: '"grin/smile from ear to ear" deyimi kelimesi kelimesine "kulaktan kulağa" olarak çevrilmiş ("ağzı kulaklarına vararak" kullanılmalı)',
+    });
+  }
+
+  // 9c. "It's not like..." kutupluluk tersine çevirmeleri ve "...gibi değil" kalkeleri
+  if (EN_ITS_NOT_LIKE_RE.test(en)) {
+    if (TR_GIBI_DEGIL_CALQUE_RE.test(tr)) {
+      issues.push({
+        kind: 'not-like-calque',
+        reason: '"It’s not like..." kalıbı kelimesi kelimesine "...gibi değil" kalkesiyle çevrilmiş (doğal Türkçe yadsıma/açıklama kurulmalı)',
+      });
+    } else if (TR_NOT_LIKE_DOUBLE_NEG_INVERSION_RE.test(tr) || TR_NOT_LIKE_RHETORICAL_FLIP_RE.test(tr)) {
+      issues.push({
+        kind: 'not-like-polarity-flip',
+        reason: '"It’s not like..." yadsıma kalıbı Türkçede çift olumsuzluk veya retorik soru ile ters anlama çevrilmiş',
+      });
+    }
+  }
+
   return issues;
 }
 
@@ -776,12 +934,13 @@ function auditVolumeMeaning(vol, opts = {}) {
       : [];
 
     const alignment = alignParagraphsOnPage(enParas, cleanTr, {
-      prevEnTail: prevEn.slice(-2),
-      prevStoryTail: prevTr.slice(-2),
-      nextEnHead: nextEn.slice(0, 2),
-      nextStoryHead: nextTr.slice(0, 2),
+      prevEnParas: prevEn.slice(-2),
+      prevTrParas: prevTr.slice(-2),
+      nextEnParas: nextEn.slice(0, 2),
+      nextTrParas: nextTr.slice(0, 2),
     });
 
+    const coveredByPairKindAndRawIdx = new Set();
     for (let pairIdx = 0; pairIdx < alignment.pairs.length; pairIdx++) {
       const pair = alignment.pairs[pairIdx];
       if (!pair.enIndices.length || !pair.trIndices.length) continue;
@@ -806,6 +965,9 @@ function auditVolumeMeaning(vol, opts = {}) {
       const rawIndices = pair.trIndices.map((si) => rawIdxMap[si]);
       const trKey = `${pageKey}.${rawIndices.join(',')}`;
       for (const issue of pairIssues) {
+        for (const rIdx of rawIndices) {
+          coveredByPairKindAndRawIdx.add(`${issue.kind}:${rIdx}`);
+        }
         recordViolation({
           vol,
           page: pageNum,
@@ -815,6 +977,85 @@ function auditVolumeMeaning(vol, opts = {}) {
           en: enCombined,
           tr: trCombined,
         });
+      }
+    }
+
+    // Sayfa kapsamlı yüksek hassasiyetli yedek denetim: cümle birleştirme veya eşleşmeyen paragraflarda kaçan kalke/çok anlamlılıkları yakalar
+    const PAGE_SCOPE_FALLBACK_CHECKS = [
+      {
+        kind: 'sympathetic-sempatik-false-friend',
+        enMatch: (e) => EN_SYMPATHETIC_RE.test(e),
+        trMatch: (t) => TR_SEMPATI_CALQUE_RE.test(t),
+        reason: '"sympathetic / sympathy / sympathize" merhamet/empati ifadesi yalancı eşdeğer "sempatik / sempati" ile çevrilmiş',
+      },
+      {
+        kind: 'under-breath-calque',
+        enMatch: (e) => EN_UNDER_BREATH_RE.test(e),
+        trMatch: (t) => TR_NEFESININ_ALTINDA_CALQUE_RE.test(t),
+        reason: '"under one’s breath" deyimi kelimesi kelimesine "nefesinin altında" olarak çevrilmiş ("alçak sesle / kısık sesle / kendi kendine" kullanılmalı)',
+      },
+      {
+        kind: 'go-out-of-way-calque',
+        enMatch: (e) => EN_GO_OUT_OF_WAY_RE.test(e),
+        trMatch: (t) => TR_YOLUNDAN_CALQUE_RE.test(t),
+        reason: '"go out of one’s way" deyimi kelimesi kelimesine "yolundan çıkmak / çekilmek" olarak çevrilmiş ("özellikle zahmete girmek / üşenmeden" kullanılmalı)',
+      },
+      {
+        kind: 'flat-daire-polysemy',
+        enMatch: (e) => EN_FLAT_ADVERB_RE.test(e),
+        trMatch: (t) => TR_FLAT_DAIRE_CALQUE_RE.test(t),
+        reason: 'Zarf/sıfat anlamındaki "flat" ("stopped her flat" vb.) sözcüğü yanlışlıkla "daire" olarak çevrilmiş ("anında / olduğu yerde / kesin biçimde" kullanılmalı)',
+      },
+      {
+        kind: 'poker-face-calque',
+        enMatch: (e) => EN_POKER_FACE_RE.test(e),
+        trMatch: (t) => TR_POKER_YUZ_CALQUE_RE.test(t),
+        reason: '"poker face" deyimi kelimesi kelimesine "poker yüzü" olarak çevrilmiş ("ifadesiz bir yüzle / istifini bozmadan / soğukkanlı bir ifadeyle" kullanılmalı)',
+      },
+      {
+        kind: 'in-the-dark-calque',
+        enMatch: (e) => EN_IN_THE_DARK_IDIOM_RE.test(e),
+        trMatch: (t) => TR_KARANLIKTA_CALQUE_RE.test(t),
+        reason: '"kept/leave in the dark" deyimi kelimesi kelimesine "karanlıkta" olarak çevrilmiş ("habersiz bırakmak / hiçbir şeyden haberi olmamak" kullanılmalı)',
+      },
+      {
+        kind: 'at-this-rate-calque',
+        enMatch: (e) => EN_AT_THIS_RATE_RE.test(e),
+        trMatch: (t) => TR_AT_THIS_RATE_CALQUE_RE.test(t),
+        reason: '"at this rate" deyimi kelimesi kelimesine "bu oranda / bu hızla" olarak çevrilmiş ("bu gidişle" kullanılmalı)',
+      },
+      {
+        kind: 'dont-mention-it-calque',
+        enMatch: (e) => EN_DONT_MENTION_IT_RE.test(e),
+        trMatch: (t) => TR_BUNDAN_BAHSETME_CALQUE_RE.test(t),
+        reason: 'Nezaket deyimi "don’t mention it" kelimesi kelimesine "bundan bahsetme" olarak çevrilmiş ("lafı bile olmaz / rica ederim / önemli değil" kullanılmalı)',
+      },
+      {
+        kind: 'ear-to-ear-calque',
+        enMatch: (e) => EN_EAR_TO_EAR_RE.test(e),
+        trMatch: (t) => TR_KULAKTAN_KULAGA_CALQUE_RE.test(t),
+        reason: '"grin/smile from ear to ear" deyimi kelimesi kelimesine "kulaktan kulağa" olarak çevrilmiş ("ağzı kulaklarına vararak" kullanılmalı)',
+      },
+    ];
+
+    for (const check of PAGE_SCOPE_FALLBACK_CHECKS) {
+      if (!check.enMatch(fullEnPage)) continue;
+      const matchedEn = enParas.find((e) => check.enMatch(e)) || fullEnPage;
+      for (let si = 0; si < cleanTr.length; si++) {
+        const rawIdx = rawIdxMap[si];
+        if (coveredByPairKindAndRawIdx.has(`${check.kind}:${rawIdx}`)) continue;
+        const trPara = cleanTr[si];
+        if (check.trMatch(trPara)) {
+          recordViolation({
+            vol,
+            page: pageNum,
+            trKey: `${pageKey}.${rawIdx}`,
+            kind: check.kind,
+            reason: check.reason,
+            en: matchedEn,
+            tr: trPara,
+          });
+        }
       }
     }
   }

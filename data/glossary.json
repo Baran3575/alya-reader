@@ -84,7 +84,23 @@
       "call it a day": "'call it a day' deyimini ASLA 'buna bir gün diyelim' diye çevirme; 'bugünlük bu kadar yeter', 'şimdilik paydos edelim' veya 'bugünlük bitirelim' kullan.",
       "elephant in the room": "'elephant in the room' deyimini ASLA 'odadaki fil' diye çevirme; 'herkesin bildiği ama dile getirmediği gerçek', 'asıl mesele' veya 'ortadaki apaçık sorun' kullan.",
       "black history": "Japonca 'kurorekishi' (gençlikteki utanç verici anılar) karşılığı olan 'black history' / 'black-history' ifadesini ASLA 'siyah tarih', 'siyah geçmiş' veya 'kara tarih' diye çevirme; 'utanç verici geçmiş', 'utanç dolu anılar' veya 'yüz kızartıcı geçmiş' kullan.",
-      "can't / couldn't be helped / unable to help as": "Deyimsel 'can’t/cannot/couldn’t be helped' ve 'unable to help as' kalıplarını ASLA 'yardım edilemez / yardım edemedi' diye çevirme; 'elde değil', 'çaresi yok', 'yapacak bir şey yok', 'elinden bir şey gelmedi' veya 'kendini alamadan' kullan (yalnızca gerçek yardım anlamındaki 'couldn’t help them' -> 'onlara yardım edemeyeceğini' korunur)."
+      "can't / couldn't be helped / unable to help as": "Deyimsel 'can’t/cannot/couldn’t be helped' ve 'unable to help as' kalıplarını ASLA 'yardım edilemez / yardım edemedi' diye çevirme; 'elde değil', 'çaresi yok', 'yapacak bir şey yok', 'elinden bir şey gelmedi' veya 'kendini alamadan' kullan (yalnızca gerçek yardım anlamındaki 'couldn’t help them' -> 'onlara yardım edemeyeceğini' korunur).",
+      "poker face": "'poker face' deyimini ASLA 'poker yüzü' diye çevirme; bağlama göre 'ifadesiz bir yüz', 'istifini bozmadan', 'soğukkanlı bir ifade' veya 'renk vermeden' kullan.",
+      "in the dark": "'kept / leave in the dark' deyimini ASLA 'karanlıkta bırakmak / karanlıkta kalmak' diye çevirme; 'habersiz bırakmak', 'hiçbir şeyden haberi olmamak' veya 'bilgisiz bırakmak' kullan.",
+      "at this rate": "'at this rate' deyimini ASLA 'bu oranda' veya 'bu hızla' diye çevirme; 'bu gidişle' kullan.",
+      "don't mention it": "Teşekküre verilen 'don’t mention it' yanıtını ASLA 'bundan bahsetme' diye çevirme; 'lafı bile olmaz', 'rica ederim' veya 'önemli değil' kullan.",
+      "ear to ear": "'grin / smile from ear to ear' deyimini ASLA 'kulaktan kulağa sırıtmak' diye çevirme; 'ağzı kulaklarına vararak sırıtmak / gülümsemek' kullan."
+    },
+    "polysemy": {
+      "lap": "Diz/kucak anlamındaki 'lap' (ör. 'lap pillow', 'their laps') sözcüğünü ASLA 'tur' diye çevirme; 'kucak' veya 'diz' kullan ('victory lap' -> 'zafer turu' hariç).",
+      "flat": "Zarf/sıfat anlamındaki 'flat' ('stopped her flat', 'fall flat', 'flat out') sözcüğünü ASLA 'daire' diye çevirme; 'anında', 'olduğu yerde' veya 'kesin biçimde' kullan.",
+      "treat": "İkram/ısmarlama veya davranış anlamındaki 'treat' ('getting treated') fiilini ASLA tıbbi 'tedavi' diye çevirme; 'ısmarlamak', 'ikram etmek' veya 'davranmak' kullan (yalnızca tıbbi 'treatment' bağlamında 'tedavi' geçerlidir).",
+      "date": "Romantik buluşma/randevu anlamındaki 'date' sözcüğünü ASLA takvim anlamıyla 'tarih' diye çevirme; 'randevu' veya 'buluşma' kullan ('release date' -> 'çıkış tarihi' hariç).",
+      "dense": "Anlayışsız/saf kişi anlamındaki 'dense' sıfatını ASLA fiziksel 'yoğun' diye çevirme; 'kalın kafalı', 'anlayışsız' veya 'saf' kullan ('dense intensity' -> 'şiddetli yoğunluk' hariç).",
+      "period (school class)": "Okul ders saati anlamındaki 'first/second/fifth/sixth period' ifadesini ASLA 'dönem' diye çevirme; 'birinci/ikinci/beşinci/altıncı ders' kullan ('exam period' -> 'sınav dönemi' hariç)."
+    },
+    "polarity_negation": {
+      "It's not like...": "İngilizce 'It’s not like...' / 'It was not like...' yadsıma kalıbını ASLA kelimesi kelimesine '...gibi değil' kalkesiyle çevirme ve çift olumsuzluk ('...madığım ... söylenemez') ya da retorik soru ('...medik mi') ile anlamı tersine çevirme; bağlama göre '...değilim ki', 'öyle bir şey değil', 'istediğimden değil' gibi doğal Türkçe yadsıma kur ('No, it’s not like that...' hariç)."
     }
   }
 }

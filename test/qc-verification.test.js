@@ -1498,6 +1498,78 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     );
   }
 
+  // 3c) Polysemy, additional idiom calques, and "It's not like..." polarity/calque rules (12 rules)
+  const polysemyIdiomAndNotLikeCases = [
+    ['“The first round will be decided with… their laps!”', '“İlk tur… onların turlarıyla belirlenecek!”', 'lap-tur-polysemy'],
+    ['“Hold it,” Miyabi stopped her flat with a reproachful stare.', '“Durun,” Miyabi sitemkar bir bakışla dairesini durdurdu.', 'flat-daire-polysemy'],
+    ['“Seriously, we’re getting treated?!”', '“Cidden, tedavi mi görüyoruz?!”', 'treat-tedavi-polysemy'],
+    ['“Maybe it was careless of you to accept the date…”', '“Belki de tarihi kabul etmek dikkatsizliğindi…”', 'date-tarih-polysemy'],
+    ['“It’s a relief that you’re so dense… Well, I’m fine now.”', '“Bu kadar yoğun olman beni rahatlattı… Eh, artık iyiyim.”', 'dense-yogun-polysemy'],
+    ['As soon as first period class ended, classmates crowded around Masachika.', 'Birinci dönem dersi biter bitmez sınıf arkadaşları Masachika’nın etrafında toplandılar.', 'period-donem-polysemy'],
+    ['Masachika casually lied with a poker face.', 'Masachika, poker yüzüyle kayıtsızca yalan söyledi.', 'poker-face-calque'],
+    ['Plus, it’s not like I was the only one kept in the dark…', 'Ayrıca, karanlıkta kalan tek kişi ben değildim…', 'in-the-dark-calque'],
+    ['these two might just cast blank votes at this rate.', 'bu ikisi bu oranda boş oy verebilirler.', 'at-this-rate-calque'],
+    ['Maria didn’t seem like she would walk towards the sofa at this rate.', 'Maria bu hızla kanepeye doğru yürüyecek gibi görünmüyordu.', 'at-this-rate-calque'],
+    ['“Oh, don’t mention it, Kuzecchi.”', '“Ah, bundan bahsetme Kuzecchi.”', 'dont-mention-it-calque'],
+    ['Yuki continued to grin from ear to ear.', 'Yuki kulaktan kulağa sırıtmaya devam etti.', 'ear-to-ear-calque'],
+    ['“Hm? It’s not like I want to.”', '“Hm? İstediğim gibi değil.”', 'not-like-calque'],
+    ['“It’s not like I wasn’t satisfied with your work and cheated on you with another maid...”', '“İşinden memnun olmadığım ve seni başka bir hizmetçiyle aldatmadığım söylenemez…”', 'not-like-polarity-flip'],
+    ['“What the hell? It’s not like that’s what we came here for in the first place.”', '“Ne olmuş? Zaten başta bunun için gelmedik mi.”', 'not-like-polarity-flip'],
+  ];
+  for (const [enCase, trCase, expectedKind] of polysemyIdiomAndNotLikeCases) {
+    const found = detectPairMeaningIssues(enCase, trCase);
+    assert(
+      found.some((x) => x.kind === expectedKind),
+      `Expected ${expectedKind} for EN="${enCase}" / TR="${trCase}", got ${JSON.stringify(found)}`
+    );
+  }
+
+  // Valid literal exclusions for the 12 new rules must produce 0 false positives
+  const polysemyAndNotLikeExclusions = [
+    ['their dignified stride somehow resembled a victory lap.', 'attıkları vakur yürüyüşler bir bakıma zafer turunu andırıyordu.'],
+    ['“The first round will be decided with… their laps!”', '“İlk tur… kucaklarıyla belirlenecek!”'],
+    ['even when the release date got delayed', 'çıkış tarihi geciktiğinde bile'],
+    ['“(After Hikaru’s treatment is done, please go back to the stage.)”', '“(Hikaru’nun tedavisi bittikten sonra lütfen sahneye dönün.)”'],
+    ['The physical presence of Maria assaulted him with a violently dense intensity.', 'Maria’nın fiziksel varlığı ona şiddetli bir yoğunlukla saldırıyordu.'],
+    ['“No, it’s not like that...”', '“Eh? Şey, olamaz… aşıkların el ele tutuşması gibi değil mi~? Utanç verici~”'],
+    ['The exam period took place for two weeks.', 'Sınav dönemi iki hafta sürdü.'],
+  ];
+  for (const [enClean, trClean] of polysemyAndNotLikeExclusions) {
+    assert.deepStrictEqual(
+      detectPairMeaningIssues(enClean, trClean),
+      [],
+      `Valid literal exclusion must not be flagged: "${trClean}"`
+    );
+  }
+
+  // Page-scope fallback must catch cross-sentence merges even when DP pairs shift the clause
+  const { auditVolumeMeaning } = require(path.join(ROOT, 'scripts', 'qc', 'audit_meaning.js'));
+  const syntheticMergedViolations = auditVolumeMeaning('4.5', {
+    srcPages: [
+      {
+        page: 1,
+        text: '“Hello, Touya.”\n\n(Not to think about it.)\n\nMasachika remained silent and lightly placed his hand on Touya’s shoulder to convey his sympathy. Then Touya turned to walk up the stairs.',
+      },
+    ],
+    trData: {
+      '1': [
+        '“Merhaba, Touya.” Masachika sessiz kaldı ve sempatisini göstermek için elini Touya’nın omzuna koydu.',
+        '(Bunu düşünmemeliyim.)',
+        'Sonra Touya merdivenlerden yukarı çıkmak için döndü.',
+      ],
+    },
+  });
+  assert(
+    syntheticMergedViolations.some((v) => v.kind === 'sympathetic-sempatik-false-friend' && v.trKey === '1.0'),
+    'Page-scope fallback must catch cross-sentence merged sympathetic-sempatik-false-friend'
+  );
+
+  // Glossary _disambiguation must inject new polysemy/idiom/polarity rules into buildLlmMessages
+  const { buildLlmMessages } = require(path.join(ROOT, 'scripts', 'translate_llm.js'));
+  const llmMsgs = buildLlmMessages(['Test sentence.']);
+  const sysPrompt = llmMsgs[0].content;
+  assert(sysPrompt.includes('[polysemy]') && sysPrompt.includes('poker face') && sysPrompt.includes("It's not like..."), 'buildLlmMessages must inject new _disambiguation entries from glossary.json');
+
   // 4) Full 11-volume corpus passes auditAllVolumes() with zero violations and never writes data/audit_meaning.json
   const auditJsonPath = path.join(ROOT, 'data', 'audit_meaning.json');
   const hadAuditJson = fs.existsSync(auditJsonPath);

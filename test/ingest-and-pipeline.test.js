@@ -943,6 +943,50 @@ async function testOcrWatermarkServerAndAlignmentBackfill() {
   const aligned = alignParagraphsOnPage(extractCleanSourceParagraphs(pageEn), incompleteTr.slice(0, 2));
   assert.strictEqual(aligned.omitted.length, 2, 'DP alignment must leave intact anchor paragraphs untouched');
 
+  // 1:3 split and 3:1 merge DP alignment + neighbor context keys (prevEnParas/prevTrParas/nextEnParas/nextTrParas)
+  const enOneToThree = [
+    '“I mean, it sounded like Ayanono wanted Kuzecchi and you to get along, right, Yukki?” Nonoa nonchalantly explained. “So I went out of my way to make sure the two of you didn’t attend.”',
+    '“Then what was with pulling the strings?” Yuki pressed.',
+  ];
+  const trOneToThree = [
+    '“Yani, Ayanono, Kuzecchi ile senin iyi geçinmenizi istiyormuş gibi geldi, değil mi Yukki?”',
+    'Nonoa kayıtsızca açıkladı.',
+    '“Bu yüzden ikinizin de katılmamanızı özellikle sağladım.”',
+    '“O halde ipleri elinde tutmak neydi?” diye bastırdı Yuki.',
+  ];
+  const aligned13 = alignParagraphsOnPage(enOneToThree, trOneToThree);
+  assert.strictEqual(aligned13.omitted.length, 0, '1:3 split must not leave omitted EN paragraphs');
+  assert.deepStrictEqual(aligned13.pairs[0].enIndices, [0], '1:3 split must map EN[0] to TR[0,1,2]');
+  assert.deepStrictEqual(aligned13.pairs[0].trIndices, [0, 1, 2], '1:3 split must group all 3 split TR paragraphs');
+
+  const enThreeToOne = [
+    '“Wait a second!”',
+    'Alisa narrowed her eyes.',
+    '“What are you talking about?”',
+    'Masachika sighed deeply.',
+  ];
+  const trThreeToOne = [
+    '“Bir saniye bekle!” Alisa gözlerini kıstı. “Neden bahsediyorsun sen?”',
+    'Masachika derin bir iç çekti.',
+  ];
+  const aligned31 = alignParagraphsOnPage(enThreeToOne, trThreeToOne);
+  assert.strictEqual(aligned31.omitted.length, 0, '3:1 merge must not leave omitted EN paragraphs');
+  assert.deepStrictEqual(aligned31.pairs[0].enIndices, [0, 1, 2], '3:1 merge must group all 3 EN paragraphs');
+  assert.deepStrictEqual(aligned31.pairs[0].trIndices, [0], '3:1 merge must map EN[0,1,2] to TR[0]');
+
+  const alignedNeighbor = alignParagraphsOnPage(
+    ['continued from the previous page without pause.', '“Morning, Masachika-kun.”'],
+    ['“Günaydın, Masachika-kun.”'],
+    {
+      prevEnParas: ['Alisa walked down the hallway and'],
+      prevTrParas: ['Alisa koridorda duraksamadan yürümeye devam etti.'],
+      nextEnParas: ['Masachika smiled back.'],
+      nextTrParas: ['Masachika gülümseyerek karşılık verdi.'],
+    }
+  );
+  assert.strictEqual(alignedNeighbor.coveredByPrev.length, 1, 'prevEnParas/prevTrParas neighbor keys must detect cross-page covered head');
+  assert.strictEqual(alignedNeighbor.omitted.length, 0, 'Covered cross-page head must not be reported as omitted');
+
   // Verify backfillVolume --dry-run respects data/quality/ manual overrides and reports 0 remaining defects on repaired corpus
   const dryBackfillV9 = await backfillVolume('9', { dryRun: true });
   assert.strictEqual(dryBackfillV9.repairedPages.length, 0, 'Repaired Vol 9 must have 0 remaining backfill defects');
