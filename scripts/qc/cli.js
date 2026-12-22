@@ -547,7 +547,8 @@ function findInlineSceneDividers(data) {
   for (const [pg, arr] of Object.entries(data)) {
     arr.forEach((text, i) => {
       const s = String(text || '');
-      if (INLINE_SCENE_DIVIDER_RE.test(s) && !STANDALONE_SCENE_DIVIDER_RE.test(s)) {
+      const segments = s.split('\n');
+      if (segments.some((seg) => INLINE_SCENE_DIVIDER_RE.test(seg) && !STANDALONE_SCENE_DIVIDER_RE.test(seg))) {
         hits.push({ key: `${pg}.${i}`, text: s.slice(0, 100) });
       }
     });
@@ -560,7 +561,8 @@ function findMergedWhisperDialogueTurns(data) {
   for (const [pg, arr] of Object.entries(data)) {
     arr.forEach((text, i) => {
       const s = String(text || '');
-      if (MERGED_WHISPER_DIALOGUE_RE.test(s)) {
+      const segments = s.split('\n');
+      if (segments.some((seg) => MERGED_WHISPER_DIALOGUE_RE.test(seg))) {
         hits.push({ key: `${pg}.${i}`, text: s.slice(0, 100) });
       }
     });

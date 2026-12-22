@@ -2081,9 +2081,9 @@ function testIntentionalDuplicatesAndExcessEllipses() {
 }
 
 function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
-  console.log('Testing split patches, dash-started narration classification, inverted nested quotes, and inline divider/merged-turn QC...');
+  console.log('Testing index-stable visual splits, dash-started narration classification, inverted nested quotes, and inline divider/merged-turn QC...');
   const os = require('os');
-  const { renderParagraph } = require(path.join(ROOT, 'public', 'app.js'));
+  const { renderParagraph, renderParagraphBlocks, splitParagraphSegments } = require(path.join(ROOT, 'public', 'app.js'));
   const { hasNestedDoubleQuotes } = require(path.join(ROOT, 'scripts', 'qc', 'verify.js'));
   const {
     KNOWN_NESTED_QUOTES,
@@ -2109,6 +2109,46 @@ function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
   assert.strictEqual(renderParagraph('“Merhaba.”', doc).className, 'dialog');
   assert.strictEqual(renderParagraph('"Merhaba."', doc).className, 'dialog');
   assert.strictEqual(renderParagraph('{Sen de}', doc).className, 'dialog dialog-ru');
+
+  // 1b. Index-stable render-time splitting via renderParagraphBlocks / splitParagraphSegments
+  assert.deepStrictEqual(
+    splitParagraphSegments('◇◇◇◇\n“Ahhh.”'),
+    ['◇◇◇◇', '“Ahhh.”'],
+    'splitParagraphSegments must split newline-delimited visual segments'
+  );
+  const whisperBlocks = renderParagraphBlocks('{Eğer öyle hissediyorsan… Beni de yanına al}\n“…Az önce bir şey mi dedin?”', doc);
+  assert.strictEqual(whisperBlocks.length, 2, 'Whisper + dialogue must render as 2 separate <p> elements');
+  assert.strictEqual(whisperBlocks[0].tagName, 'P');
+  assert.strictEqual(whisperBlocks[0].className, 'dialog dialog-ru');
+  assert.strictEqual(whisperBlocks[0].childNodes[1].tagName, 'SPAN');
+  assert.strictEqual(whisperBlocks[0].childNodes[1].className, 'ru-dialog');
+  assert.strictEqual(whisperBlocks[0].textContent, '{Eğer öyle hissediyorsan… Beni de yanına al}');
+  assert.strictEqual(whisperBlocks[1].tagName, 'P');
+  assert.strictEqual(whisperBlocks[1].className, 'dialog');
+  assert.strictEqual(whisperBlocks[1].textContent, '“…Az önce bir şey mi dedin?”');
+
+  const dividerBlocks = renderParagraphBlocks('Buna karar verdiği anda uykuya daldı…\n◇◇◇◇\n“Ahhh.”', doc);
+  assert.strictEqual(dividerBlocks.length, 3, 'Narration + divider + dialogue must render as 3 separate <p> elements');
+  assert.strictEqual(dividerBlocks[0].className, '');
+  assert.strictEqual(dividerBlocks[1].className, '');
+  assert.strictEqual(dividerBlocks[1].textContent, '◇◇◇◇');
+  assert.strictEqual(dividerBlocks[2].className, 'dialog');
+
+  const multiBlocks = renderParagraphBlocks('Anlatım.\n{Rusça fısıltı}\n(İç düşünce)\n<img src=x onerror=alert(1)>', doc);
+  assert.strictEqual(multiBlocks.length, 4);
+  assert.strictEqual(multiBlocks[0].className, '');
+  assert.strictEqual(multiBlocks[1].className, 'dialog dialog-ru');
+  assert.strictEqual(multiBlocks[2].className, 'thought');
+  assert.strictEqual(multiBlocks[3].className, '');
+  assert.strictEqual(multiBlocks[3].childNodes[0].nodeType, 3, 'XSS payload in split segment must stay a pure TextNode');
+
+  // 1c. server.js filterCleanParagraphs must preserve explicit \n visual breaks
+  const { filterCleanParagraphs } = require(path.join(ROOT, 'server.js'));
+  assert.deepStrictEqual(
+    filterCleanParagraphs(['{Eğer öyle hissediyorsan…} \n  “…Az önce bir şey mi dedin?”', '◇◇◇◇\n“Ahhh.”']),
+    ['{Eğer öyle hissediyorsan…}\n“…Az önce bir şey mi dedin?”', '◇◇◇◇\n“Ahhh.”'],
+    'filterCleanParagraphs must preserve explicit newline visual breaks while normalizing horizontal spaces'
+  );
 
   // 2. hasNestedDoubleQuotes flags standard nested, inverted inner, and top-level inverted pairs
   assert.strictEqual(
@@ -2151,20 +2191,29 @@ function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
     'KNOWN_NESTED_QUOTES must have no active Volume 4.5 exemptions'
   );
 
-  // 3. Inline scene dividers and adjacent merged whisper/dialogue turns detection
+  // 3. Inline scene dividers and adjacent merged whisper/dialogue turns detection (newline-aware)
   const divHits = findInlineSceneDividers({
-    '10': ['◇◇◇◇', '⋆⋅☆⋅⋆', '◇◇◇◇ “Ahhh.”', 'Bitti. ⋆⋅☆⋅⋆ “Başlayalım.”'],
+    '10': [
+      '◇◇◇◇',
+      '⋆⋅☆⋅⋆',
+      '◇◇◇◇\n“Ahhh.”',
+      'Bitti.\n⋆⋅☆⋅⋆\n“Başlayalım.”',
+      '◇◇◇◇ “Ahhh.”',
+      'Bitti. ⋆⋅☆⋅⋆\n“Başlayalım.”',
+    ],
   });
   assert.deepStrictEqual(
     divHits.map((h) => h.key),
-    ['10.2', '10.3'],
-    'findInlineSceneDividers must flag inline dividers while allowing standalone dividers'
+    ['10.4', '10.5'],
+    'findInlineSceneDividers must flag inline dividers while allowing standalone and newline-separated dividers'
   );
 
   const mergedHits = findMergedWhisperDialogueTurns({
     '20': [
       '{Sen de}',
       '“Hmm?”',
+      '{Sen de}\n“Hmm?”',
+      '“{Birinci}”\n“{İkinci}”',
       '{Sen de} “Hmm?”',
       '“{Birinci}” “{İkinci}”',
       '{Masaachika} {Ne?}',
@@ -2172,11 +2221,11 @@ function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
   });
   assert.deepStrictEqual(
     mergedHits.map((h) => h.key),
-    ['20.2', '20.3', '20.4'],
-    'findMergedWhisperDialogueTurns must flag adjacent merged whisper/dialogue turns'
+    ['20.4', '20.5', '20.6'],
+    'findMergedWhisperDialogueTurns must flag adjacent merged turns while allowing newline-separated turns'
   );
 
-  // 4. Paragraph split patches in scripts/patch.js (validation, multi-split, idempotency, bilingual sync)
+  // 4. Index-stable patches in scripts/patch.js (reject arrays & empty newline segments, preserve exact array lengths)
   const sampleData = {
     '1': [
       '{Birinci fısıltı} “Birinci cevap”',
@@ -2186,31 +2235,31 @@ function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
     ],
   };
 
-  // Reject invalid split parts (straight quote, empty array, overlapping keys)
+  // Reject array split patches (index-shifting is forbidden)
   assert.strictEqual(
-    validatePatches({ '1.0': [] }, sampleData).ok,
+    validatePatches({ '1.0': ['{Birinci fısıltı}', '“Birinci cevap”'] }, sampleData).ok,
     false,
-    'Empty split array must be rejected'
+    'Array-based split patches must be rejected to prevent paragraph index shifting'
+  );
+  // Reject malformed empty newline segments and straight quotes inside newline segments
+  assert.strictEqual(
+    validatePatches({ '1.0': '{Birinci fısıltı}\n\n“Birinci cevap”' }, sampleData).ok,
+    false,
+    'Empty newline segment must be rejected'
   );
   assert.strictEqual(
-    validatePatches({ '1.0': ['{Birinci fısıltı}', '"Düz tırnak"'] }, sampleData).ok,
+    validatePatches({ '1.0': '\n{Birinci fısıltı}\n“Birinci cevap”' }, sampleData).ok,
     false,
-    'Split part with straight quotes must be rejected'
+    'Leading newline segment must be rejected'
   );
   assert.strictEqual(
-    validatePatches(
-      {
-        '1.0': ['{Birinci fısıltı}', '“Birinci cevap”'],
-        '1.1': 'Çakışan anahtar',
-      },
-      sampleData
-    ).ok,
+    validatePatches({ '1.0': '{Birinci fısıltı}\n"Düz tırnak"' }, sampleData).ok,
     false,
-    'Overlapping key inside an earlier split output range must be rejected'
+    'Newline segment with straight quotes must be rejected'
   );
 
-  // Multi-split + shifted string patch + bilingual.json sync + idempotent re-check
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alya-split-patch-'));
+  // Apply index-stable newline patches + verify exact paragraph count preservation + bilingual sync + idempotency
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alya-stable-patch-'));
   try {
     const finPath = path.join(tmpDir, 'paragraphs_final.json');
     const biPath = path.join(tmpDir, 'bilingual.json');
@@ -2232,9 +2281,9 @@ function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
       patchPath,
       JSON.stringify(
         {
-          '1.0': ['{Birinci fısıltı}', '“Birinci cevap”'],
-          '1.3': ['{İkinci fısıltı}', '“İkinci cevap”'],
-          '1.5': 'Yeni satır.',
+          '1.0': '{Birinci fısıltı}\n“Birinci cevap”',
+          '1.2': '{İkinci fısıltı}\n“İkinci cevap”',
+          '1.3': 'Yeni satır.',
         },
         null,
         2
@@ -2243,36 +2292,37 @@ function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
 
     const syntheticVol = { key: '99', slug: '99', finalFile: finPath, finalRel: finPath, bilingualFile: biPath };
     const applyRes = applyVolumePatches(syntheticVol, { patchFile: patchPath, targetFile: finPath });
-    assert.strictEqual(applyRes.ok, true, `Split patch apply must succeed: ${applyRes.errors}`);
+    assert.strictEqual(applyRes.ok, true, `Index-stable patch apply must succeed: ${applyRes.errors}`);
 
     const afterFin = JSON.parse(fs.readFileSync(finPath, 'utf8'));
+    assert.strictEqual(afterFin['1'].length, sampleData['1'].length, 'Page paragraph count must NEVER shift');
     assert.deepStrictEqual(afterFin['1'], [
-      '{Birinci fısıltı}',
-      '“Birinci cevap”',
+      '{Birinci fısıltı}\n“Birinci cevap”',
       'Ara anlatım.',
-      '{İkinci fısıltı}',
-      '“İkinci cevap”',
+      '{İkinci fısıltı}\n“İkinci cevap”',
       'Yeni satır.',
     ]);
 
     const afterBi = JSON.parse(fs.readFileSync(biPath, 'utf8'));
-    assert.strictEqual(afterBi['1'].length, 6, 'bilingual.json must match post-split paragraph count');
-    assert.strictEqual(afterBi['1'][2].g, 'EN 1', 'Untouched paragraph must keep original bilingual g');
-    assert.strictEqual(afterBi['1'][5].g, 'EN 3', 'Shifted string-patched paragraph must keep original bilingual g');
+    assert.strictEqual(afterBi['1'].length, sampleData['1'].length, 'bilingual.json must keep exact original paragraph count');
+    assert.strictEqual(afterBi['1'][0].g, 'EN 0', 'Patched index 0 must keep original bilingual g');
+    assert.strictEqual(afterBi['1'][1].g, 'EN 1', 'Untouched index 1 must keep original bilingual g');
+    assert.strictEqual(afterBi['1'][2].g, 'EN 2', 'Patched index 2 must keep original bilingual g');
+    assert.strictEqual(afterBi['1'][3].g, 'EN 3', 'Patched index 3 must keep original bilingual g');
 
-    // Re-running validatePatches on already-split output must be idempotent with all alreadyApplied === true
+    // Re-running validatePatches on already-patched output must be idempotent with all alreadyApplied === true
     const recheck = validatePatches(JSON.parse(fs.readFileSync(patchPath, 'utf8')), afterFin);
     assert.strictEqual(recheck.ok, true, `Idempotent recheck must pass: ${recheck.errors}`);
     assert.strictEqual(
       recheck.applied.every((item) => item.alreadyApplied),
       true,
-      'All applied split and string patches must report alreadyApplied === true'
+      'All applied patches must report alreadyApplied === true'
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 
-  console.log('  ✓ Split patches, dash-started narration classifier, inverted nested quotes, and divider/merged-turn QC verified');
+  console.log('  ✓ Index-stable visual splits, dash-started narration classifier, inverted nested quotes, and divider/merged-turn QC verified');
 }
 
 function runAll() {

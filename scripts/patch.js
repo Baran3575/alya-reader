@@ -1,4 +1,4 @@
-// Elle düzeltmeler: patches.json { "sayfa.index": "yeni metin" | ["parça 1", "parça 2", ...] }
+// Elle düzeltmeler: patches.json { "sayfa.index": "yeni metin" } (görsel paragraf ayrımı için "\n" ayırıcısı desteklenir; dizi uzunluğu asla değişmez)
 // Kullanım:
 //   node scripts/patch.js [--volume <v>]             # yamaları doğrula ve uygula
 //   node scripts/patch.js [--volume <v>] --dry-run   # yalnızca regresyon ve şema kontrolü yap (yazma)
@@ -93,8 +93,6 @@ function validatePatches(patches, data) {
     };
   }
 
-  const byPage = new Map();
-
   for (const [key, val] of Object.entries(patches)) {
     // 1. Şema kontrolü: key ^\d+\.\d+$ formatında olmalı
     if (!/^\d+\.\d+$/.test(key)) {
@@ -102,110 +100,62 @@ function validatePatches(patches, data) {
       continue;
     }
 
-    const isSplit = Array.isArray(val);
-    if (!isSplit && typeof val !== 'string') {
-      errors.push(`Yama metni dize veya dize dizisi olmalıdır: "${key}"`);
-      continue;
-    }
-    if (isSplit && val.length === 0) {
-      errors.push(`Bölme yaması en az bir paragraf içermelidir: "${key}"`);
+    if (typeof val !== 'string' || val.trim().length === 0) {
+      errors.push(`Yama metni boş olmayan bir dize olmalıdır: "${key}"`);
       continue;
     }
 
     const [pg, idxStr] = key.split('.');
     const idx = Number(idxStr);
-    if (!byPage.has(pg)) byPage.set(pg, []);
-    byPage.get(pg).push({ key, pg, idx, val, isSplit, parts: isSplit ? val : [val] });
-  }
 
-  for (const [pg, entries] of byPage.entries()) {
-    entries.sort((a, b) => a.idx - b.idx);
-    const pageArr = data && Array.isArray(data[pg]) ? data[pg].slice() : null;
-    let minNextIdx = 0;
+    // 2. Paragraf varlık kontrolü
+    if (!data || !Array.isArray(data[pg]) || data[pg][idx] === undefined) {
+      errors.push(`Hedef paragraf mevcut değil: sayfa ${pg}, indeks ${idx} (anahtar: ${key})`);
+      continue;
+    }
 
-    for (const entry of entries) {
-      const { key, idx, val, isSplit, parts } = entry;
-
-      // 2. Paragraf varlık ve çakışma kontrolü
-      if (!pageArr || pageArr[idx] === undefined) {
-        errors.push(`Hedef paragraf mevcut değil: sayfa ${pg}, indeks ${idx} (anahtar: ${key})`);
-        continue;
-      }
-
-      if (idx < minNextIdx) {
-        errors.push(`Çakışan bölme yaması aralığı: "${key}" (önceki bölme indeksi ${minNextIdx} sınırına ulaşıyor)`);
-        continue;
-      }
-
-      // 3. Sıfır tolerans format kontrolleri (her çıktı paragrafı için)
-      const beforeErrCount = errors.length;
-      parts.forEach((part, partIdx) => {
-        const label = isSplit ? `${key}[${partIdx}]` : key;
-        validatePatchParagraphText(label, part, errors);
-      });
-      if (errors.length > beforeErrCount) {
-        minNextIdx = idx + parts.length;
-        continue;
-      }
-
-      // 4. Uygulanmışlık ve regresyon kontrolü
-      const orig = pageArr[idx];
-      const alreadyApplied = isSplit
-        ? pageArr.length >= idx + parts.length && parts.every((p, off) => pageArr[idx + off] === p)
-        : orig === val;
-
-      let beforeScore;
-      let afterScore;
-      let notes = [];
-
-      if (alreadyApplied) {
-        beforeScore = parts.reduce((sum, p, off) => sum + score(pg, idx + off, pageArr[idx + off]).score, 0);
-        afterScore = beforeScore;
-      } else if (isSplit) {
-        const sBefore = score(pg, idx, orig);
-        const sAfterParts = parts.map((p, off) => score(pg, idx + off, p));
-        beforeScore = sBefore.score;
-        afterScore = sAfterParts.reduce((sum, s) => sum + s.score, 0);
-        notes = sAfterParts.flatMap((s) => s.notes);
-      } else {
-        const sBefore = score(pg, idx, orig);
-        const sAfter = score(pg, idx, val);
-        beforeScore = sBefore.score;
-        afterScore = sAfter.score;
-        notes = sAfter.notes;
-      }
-
-      const diff = afterScore - beforeScore;
-      scoreDiffSum += diff;
-
-      if (afterScore > beforeScore) {
-        errors.push(
-          `Regresyon hatası: "${key}" yaması kusur puanını artırıyor: ${beforeScore} -> ${afterScore} (+${diff}) [notlar: ${notes.join(', ')}]`
-        );
-      } else {
-        if (!alreadyApplied) {
-          if (isSplit) {
-            pageArr.splice(idx, 1, ...parts);
-          } else {
-            pageArr[idx] = val;
-          }
+    // 3. Sıfır tolerans format kontrolleri (görsel "\n" segmentleri dahil)
+    const segments = val.split('\n');
+    const beforeErrCount = errors.length;
+    if (segments.length > 1) {
+      segments.forEach((seg, segIdx) => {
+        if (seg.trim().length === 0) {
+          errors.push(`Yama metninde boş satır segmenti bulundu: "${key}[${segIdx}]"`);
+        } else {
+          validatePatchParagraphText(`${key}[${segIdx}]`, seg, errors);
         }
-        applied.push({
-          key,
-          pg,
-          idx,
-          orig,
-          text: val,
-          parts,
-          isSplit,
-          alreadyApplied,
-          before: beforeScore,
-          after: afterScore,
-          diff,
-        });
-      }
+      });
+    } else {
+      validatePatchParagraphText(key, val, errors);
+    }
+    if (errors.length > beforeErrCount) {
+      continue;
+    }
 
-      minNextIdx = idx + parts.length;
+    // 4. Regresyon kontrolü: kusur puanını artıran yamayı reddet
+    const orig = data[pg][idx];
+    const alreadyApplied = orig === val;
+    const sBefore = score(pg, idx, orig);
+    const sAfter = alreadyApplied ? sBefore : score(pg, idx, val);
+    const diff = sAfter.score - sBefore.score;
+    scoreDiffSum += diff;
+
+    if (sAfter.score > sBefore.score) {
+      errors.push(
+        `Regresyon hatası: "${key}" yaması kusur puanını artırıyor: ${sBefore.score} -> ${sAfter.score} (+${diff}) [notlar: ${sAfter.notes.join(', ')}]`
+      );
+    } else {
+      applied.push({
+        key,
+        pg,
+        idx,
+        orig,
+        text: val,
+        alreadyApplied,
+        before: sBefore.score,
+        after: sAfter.score,
+        diff,
+      });
     }
   }
 
@@ -248,11 +198,7 @@ function applyVolumePatches(volCfg, opts = {}) {
   for (const item of result.applied) {
     if (!item.alreadyApplied) {
       touchedPages.add(String(item.pg));
-      if (item.isSplit) {
-        fin[item.pg].splice(item.idx, 1, ...item.parts);
-      } else {
-        fin[item.pg][item.idx] = item.text;
-      }
+      fin[item.pg][item.idx] = item.text;
     }
   }
 

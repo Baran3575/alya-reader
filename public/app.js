@@ -54,6 +54,17 @@
     return el;
   }
 
+  function splitParagraphSegments(t) {
+    return String(t || '')
+      .split('\n')
+      .map((seg) => seg.trim())
+      .filter(Boolean);
+  }
+
+  function renderParagraphBlocks(t, doc, glosses = RU_ROMANIZED) {
+    return splitParagraphSegments(t).map((seg) => renderParagraph(seg, doc, glosses));
+  }
+
   const HEADING_PREFIX_RE =
     /^(?:\d+\.\s*)?(?:Bölüm(?:\s+\d+)?|Önsöz|Sonsöz|Epilog|Prolog|Ara Bölüm|Kısa Hikâye(?:\s+\d+)?|Ek Hikâye|Yan Hikâye(?:\s+\d+)?|Yazarın Notu|İllüstrasyonlar|Başlangıç)(?![\p{L}])/iu;
 
@@ -102,10 +113,11 @@
   }
 
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { renderParagraph, cleanHeading, RU_ROMANIZED };
+    module.exports = { renderParagraph, renderParagraphBlocks, splitParagraphSegments, cleanHeading, RU_ROMANIZED };
   }
   if (typeof window !== 'undefined') {
     window.ALYA_RENDER_PARAGRAPH = renderParagraph;
+    window.ALYA_RENDER_PARAGRAPH_BLOCKS = renderParagraphBlocks;
   }
   if (typeof document === 'undefined') return;
 
@@ -943,7 +955,9 @@
         const paras = n === startPage ? cleanHeading(p.tr, ch) : p.tr;
         for (const t of paras) {
           if (!t) continue;
-          sec.appendChild(renderParagraph(t));
+          for (const el of renderParagraphBlocks(t)) {
+            sec.appendChild(el);
+          }
         }
         frag.appendChild(sec);
       }
