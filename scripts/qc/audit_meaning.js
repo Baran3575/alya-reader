@@ -89,6 +89,11 @@ const TR_ORDINAL_REFERENT_CALQUE_RE =
 // 5. Sızmış OCR / ligatür kalıntıları (*nif* vb.)
 const TR_LEAKED_NIF_RE = /\*nif\*/iu;
 
+// 5b. Kaynakta karşılığı olmayan romantik hitap / sevgi sözcüğü halüsinasyonları ("Okay." -> "Tamam aşkım.")
+const TR_ROMANTIC_ENDEARMENT_RE = /(?<!\p{L})(?:aşkım|tatlım|bebeğim|sevgilim)(?!\p{L})/iu;
+const EN_ROMANTIC_ENDEARMENT_RE =
+  /(?<!\p{L})(?:honey|darling|sweetheart|sweetie|babe|baby|my\s+love|beloved|dear(?:ie|est)?|lover|boyfriend|girlfriend|cutie|sugar|hun)(?!\p{L})/iu;
+
 // 6. Hane/hizmetkâr rolleri, okul sınıf/kıdem hiyerarşisi ve akrabalık kalkeleri
 const EN_MISTRESS_RE = /(?<!\p{L})mistress(?:es)?(?!\p{L})/iu;
 const TR_METRES_CALQUE_RE = /(?<!\p{L})metres\p{L}*(?!\p{L})/iu;
@@ -834,6 +839,14 @@ function detectPairMeaningIssues(enText, trText) {
     }
   }
 
+  // 10. Kaynakta karşılığı olmayan romantik hitap / sevgi sözcüğü halüsinasyonları
+  if (TR_ROMANTIC_ENDEARMENT_RE.test(tr) && !EN_ROMANTIC_ENDEARMENT_RE.test(en)) {
+    issues.push({
+      kind: 'hallucinated-endearment',
+      reason: 'İngilizce kaynakta karşılığı olmayan romantik hitap/sevgi sözcüğü ("aşkım / tatlım / bebeğim / sevgilim") eklenmiş',
+    });
+  }
+
   return issues;
 }
 
@@ -889,7 +902,8 @@ function auditVolumeMeaning(vol, opts = {}) {
     }
 
     const normalizedRawCheck = rawPageText.replace(/-\s*\n\s*/g, '');
-    if (!EN_PAGE_MEANING_TRIGGER_RE.test(normalizedRawCheck)) continue;
+    const hasTrEndearment = cleanTr.some((t) => TR_ROMANTIC_ENDEARMENT_RE.test(t));
+    if (!EN_PAGE_MEANING_TRIGGER_RE.test(normalizedRawCheck) && !hasTrEndearment) continue;
 
     const enParas = extractCleanSourceParagraphs(rawPageText, pageNum, vol);
     const fullEnPage = enParas.join('\n');
