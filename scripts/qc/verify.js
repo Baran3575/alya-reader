@@ -73,6 +73,116 @@ function findEnSlangMatches(text) {
 }
 const HYBRID_HONORIFIC_RE = /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|Rus\s+Deresi|Rusça\s+Cilve)(?!\p{L})/gui;
 const BROKEN_SUFFIX_RE = /(?<!\p{L})(?:sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))/gu;
+const TR_BACK_VOWELS = new Set(['a', 'ı', 'o', 'u', 'A', 'I', 'O', 'U']);
+const TR_FRONT_VOWELS = new Set(['e', 'i', 'ö', 'ü', 'E', 'İ', 'Ö', 'Ü']);
+const TR_ALL_VOWELS = new Set([...TR_BACK_VOWELS, ...TR_FRONT_VOWELS]);
+const SUFFIX_HARMONY_EXEMPT_STEMS = new Set([
+  'fortitude',
+  'cosplay',
+  'jack',
+  'mary',
+  'tunnel',
+  'general',
+  'sisters',
+  'bookwalker',
+  'crossdresser',
+]);
+const BUFFER_SILENT_E_EXEMPT_STEMS = new Set([
+  'beatrice',
+  'fame',
+  'clarique',
+  'fortitude',
+  'line',
+  'youtube',
+  'animate',
+  'google',
+  'apple',
+  'iphone',
+  'nike',
+  'chrome',
+  'skype',
+  'alice',
+  'claire',
+  'grace',
+  'kate',
+  'mike',
+  'luke',
+  'jake',
+  'george',
+  'charles',
+  'james',
+  'bruce',
+  'steve',
+  'dave',
+  'joe',
+  'lee',
+  'marie',
+  'sophie',
+  'charlotte',
+  'anne',
+  'jane',
+]);
+const JP_HONORIFIC_STEM_RE = /-(?:chan|san|kun|sama|senpai|paisen|hime|sensei|neesan|niisan|neesama|niisama)$/iu;
+const APOSTROPHE_PROPER_SUFFIX_RE = /(?<![\p{L}\-])([\p{L}]+(?:-[\p{L}]+)*)[’']([\p{L}]+)(?!\p{L})/gu;
+const INVARIANT_TR_SUFFIX_RE = /^(?:ki|ken|yor)/iu;
+const ALL_CAPS_ACRONYM_RE = /^[A-ZÇĞİÖŞÜ]{2,}$/u;
+
+function findBrokenSuffixMatches(text) {
+  const s = String(text || '');
+  const hits = [];
+  BROKEN_SUFFIX_RE.lastIndex = 0;
+  for (const m of s.matchAll(BROKEN_SUFFIX_RE)) {
+    hits.push(m[0]);
+  }
+  BROKEN_SUFFIX_RE.lastIndex = 0;
+
+  for (const m of s.matchAll(APOSTROPHE_PROPER_SUFFIX_RE)) {
+    const full = m[0];
+    const stem = m[1];
+    const suf = m[2];
+    const isHonorific = JP_HONORIFIC_STEM_RE.test(stem);
+    const isProperNoun = /^[A-ZÇĞİÖŞÜ]/u.test(stem);
+    if (!isHonorific && !isProperNoun) continue;
+    if (ALL_CAPS_ACRONYM_RE.test(stem)) continue;
+
+    const stemLower = stem.toLocaleLowerCase('tr');
+
+    // 1. Ünlüyle biten özel ad / hitap + ünlüyle başlayan ekte kaynaştırma ünsüzü (y/n) zorunluluğu
+    const lastCh = stem[stem.length - 1];
+    const firstSufCh = suf[0];
+    if (TR_ALL_VOWELS.has(lastCh) && TR_ALL_VOWELS.has(firstSufCh)) {
+      if (!BUFFER_SILENT_E_EXEMPT_STEMS.has(stemLower)) {
+        hits.push(full);
+        continue;
+      }
+    }
+
+    // 2. Büyük ünlü uyumu (kalın / ince ünlü uyumu) denetimi
+    if (INVARIANT_TR_SUFFIX_RE.test(suf)) continue;
+    if (SUFFIX_HARMONY_EXEMPT_STEMS.has(stemLower)) continue;
+
+    let lv = null;
+    for (let i = stem.length - 1; i >= 0; i--) {
+      if (TR_ALL_VOWELS.has(stem[i])) {
+        lv = stem[i];
+        break;
+      }
+    }
+    let fv = null;
+    for (let i = 0; i < suf.length; i++) {
+      if (TR_ALL_VOWELS.has(suf[i])) {
+        fv = suf[i];
+        break;
+      }
+    }
+    if (!lv || !fv) continue;
+    if (TR_BACK_VOWELS.has(lv) !== TR_BACK_VOWELS.has(fv)) {
+      hits.push(full);
+    }
+  }
+
+  return hits;
+}
 // Yalnızca İngilizce kısaltma (TN:) ve köşeli dipnot ([1]:–[9]:) kusur sayılır; Türkçe "ÇN:" notları meşrudur.
 const TN_RE = /(?:(?<!\p{L})TN\s*:|\[\s*[1-9]\s*\]\s*:)/gu;
 const CN_RE = /(?<!\p{L})ÇN\s*:/gu;
@@ -394,11 +504,12 @@ function runVerify(filePath) {
       else seen.add(norm);
     }
   }
+  const countBrokenSuffix = paras.reduce((a, x) => a + findBrokenSuffixMatches(x.t).length, 0);
   row('6. yasaklı', countEnResidue, 'İngilizce kalıntı');
   row('  ', countEnSlang, 'İngilizce argo kalıntısı');
   row('  ', countLiteralAsterisk, 'ham yıldız imi (*)');
   row('  ', count(HYBRID_HONORIFIC_RE), 'Roshidere terminoloji/hitap ihlali');
-  row('  ', count(BROKEN_SUFFIX_RE), 'bozuk ek / kök birleşimi');
+  row('  ', countBrokenSuffix, 'bozuk ek / kök birleşimi');
   row('  ', count(TN_RE), 'çevirmen notu');
   row('  ', count(CN_RE), 'çevirmen notu (ÇN)');
   row('  ', countWatermark, 'filigran / reklam sızıntısı');
@@ -422,6 +533,7 @@ module.exports = {
   collapseRepeatedLetters,
   findEnResidueMatches,
   findEnSlangMatches,
+  findBrokenSuffixMatches,
   hasLiteralAsteriskProse,
   hasUnbalancedDelim,
   hasNestedDoubleQuotes,
