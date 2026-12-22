@@ -15,6 +15,7 @@ const {
   runVerify,
   findEnResidueMatches,
   findEnSlangMatches,
+  findBrokenSuffixMatches,
   hasLiteralAsteriskProse,
   hasUnbalancedDelim,
   hasNestedDoubleQuotes,
@@ -107,9 +108,9 @@ const KNOWN_PAGE_SPLIT_QUOTES = {
   '4.5': new Set(),
 };
 
-// Salt okunur Cilt 4.5 içindeki bilinen iç içe çift tırnak istisnası
+// Bilinen iç içe çift tırnak istisnaları (tüm eski istisnalar onarıldı)
 const KNOWN_NESTED_QUOTES = {
-  '4.5': new Set(['113.0']),
+  '4.5': new Set(),
 };
 
 // Kapsam dışı / salt okunur ciltlerdeki bilinen sen/siz ve -sama hitap istisnaları
@@ -196,19 +197,76 @@ function escapeRegExp(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+const DIRECT_INFLECT_GLOSSARY_KEYS = new Set([
+  'disiplin komitesi',
+  'başkan vekili',
+  'rus deresi',
+  'rusça cilve',
+  'epilog',
+  'prolog',
+]);
+
 function buildGlossaryForbiddenRules() {
   if (!fs.existsSync(GLOSSARY_FILE)) return [];
   const raw = JSON.parse(fs.readFileSync(GLOSSARY_FILE, 'utf8'));
   const rules = [];
+  const seen = new Set();
   for (const [from, to] of Object.entries(raw)) {
-    if (!from || from === to) continue;
-    rules.push({
-      from,
-      to,
-      re: new RegExp(`(?<!\\p{L})${escapeRegExp(from)}(?!\\p{L})`, 'iu'),
-    });
+    if (!from || from.startsWith('_') || typeof to !== 'string' || from === to) continue;
+    const normKey = from.toLocaleLowerCase('tr');
+    if (seen.has(normKey)) continue;
+    seen.add(normKey);
+
+    const escaped = escapeRegExp(from);
+    let re;
+    if (DIRECT_INFLECT_GLOSSARY_KEYS.has(normKey)) {
+      re = new RegExp(`(?<!\\p{L})${escaped}(?:[’']\\p{L}+|\\p{L}*)(?!\\p{L})`, 'iu');
+    } else if (normKey === 'öğrenci meclisi') {
+      // Yalın "Öğrenci Meclisi" (büyük/küçük harf duyarsız) veya kesmeli/büyük harfli ekli biçimleri yakala;
+      // "student assembly" karşılığı küçük harfli "öğrenci meclisine/meclisinde/..." kullanımlarını koru.
+      re = new RegExp(
+        `(?<!\\p{L})(?:(?:[Öö]ğrenci\\s+[Mm]eclisi)(?:[’']\\p{L}+)?(?!\\p{L})|Öğrenci\\s+Meclisi\\p{L}+(?!\\p{L}))`,
+        'u'
+      );
+    } else {
+      re = new RegExp(`(?<!\\p{L})${escaped}(?:[’']\\p{L}+)?(?!\\p{L})`, 'iu');
+    }
+    rules.push({ from, to, re });
   }
   return rules;
+}
+
+function findBodyGlossaryViolations(data, rules = buildGlossaryForbiddenRules()) {
+  const details = [];
+  for (const [pg, arr] of Object.entries(data)) {
+    if (!Array.isArray(arr)) continue;
+    arr.forEach((p, idx) => {
+      const text = String(p || '');
+      if (!text || /^\s*ÇN\s*:/u.test(text)) return;
+      for (const rule of rules) {
+        const m = text.match(rule.re);
+        if (m) {
+          details.push(`s${pg}.${idx}: "${m[0]}" -> "${rule.to}" (${text.slice(0, 85)})`);
+          break;
+        }
+      }
+    });
+  }
+  return details;
+}
+
+function findBrokenSuffixDetails(data) {
+  const details = [];
+  for (const [pg, arr] of Object.entries(data)) {
+    if (!Array.isArray(arr)) continue;
+    arr.forEach((p, idx) => {
+      const hits = findBrokenSuffixMatches(p);
+      if (hits.length > 0) {
+        details.push(`s${pg}.${idx}: [${hits.join(', ')}] (${String(p).slice(0, 80)})`);
+      }
+    });
+  }
+  return details;
 }
 
 function validateChaptersFile(titlesFile, vol) {
@@ -538,6 +596,38 @@ function findNestedQuotes(data, vol) {
   return nested;
 }
 
+const INLINE_SCENE_DIVIDER_RE = /(?:◇{4}|⋆⋅☆⋅⋆)/;
+const STANDALONE_SCENE_DIVIDER_RE = /^\s*(?:◇{4}|⋆⋅☆⋅⋆)\s*$/;
+const MERGED_WHISPER_DIALOGUE_RE = /\}\s*“|”\s*\{|\}\s*\{|”\s*“/;
+
+function findInlineSceneDividers(data) {
+  const hits = [];
+  for (const [pg, arr] of Object.entries(data)) {
+    arr.forEach((text, i) => {
+      const s = String(text || '');
+      const segments = s.split('\n');
+      if (segments.some((seg) => INLINE_SCENE_DIVIDER_RE.test(seg) && !STANDALONE_SCENE_DIVIDER_RE.test(seg))) {
+        hits.push({ key: `${pg}.${i}`, text: s.slice(0, 100) });
+      }
+    });
+  }
+  return hits;
+}
+
+function findMergedWhisperDialogueTurns(data) {
+  const hits = [];
+  for (const [pg, arr] of Object.entries(data)) {
+    arr.forEach((text, i) => {
+      const s = String(text || '');
+      const segments = s.split('\n');
+      if (segments.some((seg) => MERGED_WHISPER_DIALOGUE_RE.test(seg))) {
+        hits.push({ key: `${pg}.${i}`, text: s.slice(0, 100) });
+      }
+    });
+  }
+  return hits;
+}
+
 function findRegisterViolations(data, vol) {
   const known = KNOWN_REGISTER_EXCEPTIONS[vol] || new Set();
   const issues = [];
@@ -752,6 +842,16 @@ function main() {
       hardFails.push(...chaptersRes.fails);
     }
 
+    // 1b2. Gövde metni sözlük (data/glossary.json) terminoloji kapısı
+    const bodyGlossaryIssues = findBodyGlossaryViolations(data);
+    if (bodyGlossaryIssues.length > 0) {
+      hardFails.push({
+        label: 'sözlük / terminoloji ihlali (gövde metni)',
+        value: bodyGlossaryIssues.length,
+        details: bodyGlossaryIssues,
+      });
+    }
+
     // 1c. İllüstrasyon ve Görsel Varlık Bütünlüğü Kapısı (Cilt 4 – 12)
     const illusRes = validateVolumeIllustrations(vol);
     if (!illusRes.ok) {
@@ -790,7 +890,7 @@ function main() {
         } else if (row[2].includes('Roshidere terminoloji/hitap ihlali')) {
           details = findPatternDetails(data, /(?<!\p{L})(?:Vice-Başkan(?:-san)?|Başkan(?:\s+Yardımcısı)?-(?:san|sama|kun|chan)|Öğrenci\s+Meclisi|Başkan\s+Vekili|Yarık-paisen|Rus\s+Deresi|Rusça\s+Cilve)(?!\p{L})/gui);
         } else if (row[2].includes('bozuk ek / kök birleşimi')) {
-          details = findPatternDetails(data, /(?<!\p{L})(?:sunucu[iıe]\p{L}*|Başkan\s+Yardımcısı’[ıa](?!\p{L}))/gu);
+          details = findBrokenSuffixDetails(data);
         } else if (row[2].includes('filigran / reklam sızıntısı')) {
           details = findPredicateDetails(data, (t) => AD_RE.test(t));
         } else if (row[2].includes('köşeli dipnot kalıntısı')) {
@@ -817,6 +917,22 @@ function main() {
         label: 'iç içe çift tırnak',
         value: nestedQuotes.length,
         details: nestedQuotes.map((n) => `s${n.key}: ${n.text}`),
+      });
+    }
+    const inlineDividers = findInlineSceneDividers(data);
+    if (inlineDividers.length > 0) {
+      hardFails.push({
+        label: 'metinle birleşik sahne ayırıcı',
+        value: inlineDividers.length,
+        details: inlineDividers.map((d) => `s${d.key}: ${d.text}`),
+      });
+    }
+    const mergedTurns = findMergedWhisperDialogueTurns(data);
+    if (mergedTurns.length > 0) {
+      hardFails.push({
+        label: 'birleşik fısıltı/diyalog sırası',
+        value: mergedTurns.length,
+        details: mergedTurns.map((m) => `s${m.key}: ${m.text}`),
       });
     }
     const registerIssues = findRegisterViolations(data, vol);
@@ -1051,9 +1167,14 @@ module.exports = {
   KNOWN_REGISTER_EXCEPTIONS,
   validateSchema,
   validateChaptersFile,
+  buildGlossaryForbiddenRules,
+  findBodyGlossaryViolations,
+  findBrokenSuffixDetails,
   validateVolumeIllustrations,
   findUnclosedQuotes,
   findNestedQuotes,
+  findInlineSceneDividers,
+  findMergedWhisperDialogueTurns,
   findRegisterViolations,
   findSourceLigatureViolations,
   findSemanticMeaningViolations,

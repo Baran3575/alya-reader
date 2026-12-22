@@ -2105,6 +2105,372 @@ function testIntentionalDuplicatesAndExcessEllipses() {
   console.log('  ✓ Unbacked duplicate paragraph and excess bare/quoted ellipsis gates verified');
 }
 
+function testBodyGlossaryDereAndSuffixHarmonyGates() {
+  console.log('Testing body glossary, Dere preservation, and Turkish suffix harmony gates...');
+  const {
+    buildGlossaryForbiddenRules,
+    findBodyGlossaryViolations,
+  } = require('../scripts/qc/cli');
+  const { findBrokenSuffixMatches } = require('../scripts/qc/verify');
+  const { detectPairMeaningIssues } = require('../scripts/qc/audit_meaning');
+
+  // 1. Unit tests: buildGlossaryForbiddenRules ignores _-prefixed metadata keys & catches bare/inflected stems
+  const rules = buildGlossaryForbiddenRules();
+  assert(rules.every((r) => !r.from.startsWith('_')), 'buildGlossaryForbiddenRules must ignore _-prefixed metadata keys');
+
+  const glossaryBad = findBodyGlossaryViolations({
+    '10': [
+      'Kyotarou odaya girdi.',
+      'Kyoutaro’nun planı işledi.',
+      'Disiplin komitesinin kararı kesindi.',
+      'Masachika-oniichan buraya gel.',
+      'Seirei Lisesi Gakuen’e yeni girdi.',
+      'Bu öğrenci topluluğu için önemli.',
+    ],
+  }, rules);
+  assert.strictEqual(glossaryBad.length, 6, `Expected 6 body glossary violations, got ${glossaryBad.length}`);
+
+  const glossaryGood = findBodyGlossaryViolations({
+    '10': [
+      'Kyoutarou’nun planı Disiplin Kurulunun onayından geçti.',
+      'Onii-chan, Seirei Akademisi’ne gidiyoruz.',
+      'Maria sanki bir şey söyleyecekmiş gibi Sayaka sandalyesine baktı.',
+      'Öğrenci konseyi kararını verdi.',
+    ],
+  }, rules);
+  assert.strictEqual(glossaryGood.length, 0, `Clean glossary prose must have 0 violations, got: ${glossaryGood.join('; ')}`);
+
+  // 2. Unit tests: findBrokenSuffixMatches catches vowel harmony & missing buffer consonants, exempts loanwords
+  const badSuffixes = [
+    'Onii-chan’in odası',
+    'Onii-chan’le evlenirse',
+    'Sumire’e karşı',
+    'Sumire’in araştırması',
+    'Slit-Paisen’ı gözden kaçırdı',
+    'XX-chan’in sandığı',
+    'Alya-hime’ın yardımı',
+    'Ayame’e karşı',
+    'Başkan’in villası',
+  ];
+  for (const sample of badSuffixes) {
+    const hits = findBrokenSuffixMatches(sample);
+    assert(hits.length > 0, `Expected broken suffix match for: ${sample}`);
+  }
+
+  const goodSuffixes = [
+    'Onii-chan’ın odası ve Onii-chan’la konuşması',
+    'Sumire’ye karşı Sumire’nin araştırması',
+    'Slit-Paisen’i ve XX-chan’ın hayranları',
+    'Alya-hime’nin ve Ayame’ye destek',
+    'Kyoutarou’nun ve Başkan’ın kararı',
+    'Fortitude’un gücü, Beatrice’e bakış, USB’de kayıt, Cosplay’in tadı',
+  ];
+  for (const sample of goodSuffixes) {
+    const hits = findBrokenSuffixMatches(sample);
+    assert.strictEqual(hits.length, 0, `Expected 0 suffix errors for clean sample "${sample}", got: ${hits.join(', ')}`);
+  }
+
+  // 3. Unit tests: bilingual Dere preservation in detectPairMeaningIssues
+  const dereLost = detectPairMeaningIssues(
+    "For some reason, he could accept Alisa's dere side without being moved.",
+    'Nedense Alisa’nın bu utangaç hâlini hiç sarsılmadan kabullenebiliyordu.'
+  );
+  assert(
+    dereLost.some((iss) => iss.kind === 'lost-dere-term'),
+    'detectPairMeaningIssues must flag lost-dere-term when EN has dere and TR drops it'
+  );
+
+  const derePreserved = detectPairMeaningIssues(
+    "For some reason, he could accept Alisa's dere side without being moved.",
+    'Nedense Alisa’nın bu Dere yanını hiç sarsılmadan kabullenebiliyordu.'
+  );
+  assert(
+    !derePreserved.some((iss) => iss.kind === 'lost-dere-term'),
+    'detectPairMeaningIssues must pass when TR preserves Dere'
+  );
+
+  // 4. Strict CLI regression tests: body glossary, suffix harmony, and lost Dere fail with exit code 1
+  const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
+  withExactFileRestore(v5Path, (orig) => {
+    // 4a. Inflected body glossary violation
+    const dGloss = JSON.parse(orig);
+    dGloss['16'][0] = '“Kyotarou’nun ve Disiplin komitesinin kararı bu.”';
+    fs.writeFileSync(v5Path, JSON.stringify(dGloss));
+    const resGloss = runCLI(['--volume', '5', '--strict'], false);
+    assert.strictEqual(resGloss.code, 1, 'Inflected body glossary violation must fail strict CLI');
+    assert(
+      resGloss.out.includes('sözlük / terminoloji ihlali (gövde metni)'),
+      'CLI output must report body glossary violation'
+    );
+
+    // 4b. Harmonic & buffer-consonant suffix errors
+    const dSuf = JSON.parse(orig);
+    dSuf['16'][0] = '“Onii-chan’in odasında Sumire’e bir mektup bıraktı.”';
+    fs.writeFileSync(v5Path, JSON.stringify(dSuf));
+    const resSuf = runCLI(['--volume', '5', '--strict'], false);
+    assert.strictEqual(resSuf.code, 1, 'Turkish suffix harmony/buffer error must fail strict CLI');
+    assert(resSuf.out.includes('bozuk ek / kök birleşimi'), 'CLI output must report broken suffix');
+  });
+
+  // 4c. Dropped Dere in Volume 4 fails strict CLI
+  const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
+  withExactFileRestore(v4Path, (orig) => {
+    const dDere = JSON.parse(orig);
+    dDere['98'][9] = dDere['98'][9].replace('Dere yanını', 'utangaç hâlini');
+    fs.writeFileSync(v4Path, JSON.stringify(dDere));
+    const resDere = runCLI(['--volume', '4', '--strict'], false);
+    assert.strictEqual(resDere.code, 1, 'Dropped Dere term must fail strict CLI');
+    assert(resDere.out.includes('lost-dere-term'), 'CLI output must report lost-dere-term');
+  });
+
+  console.log('  ✓ Body glossary, Dere preservation, and Turkish suffix harmony gates verified');
+}
+
+function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
+  console.log('Testing index-stable visual splits, dash-started narration classification, inverted nested quotes, and inline divider/merged-turn QC...');
+  const os = require('os');
+  const { renderParagraph, renderParagraphBlocks, splitParagraphSegments } = require(path.join(ROOT, 'public', 'app.js'));
+  const { hasNestedDoubleQuotes } = require(path.join(ROOT, 'scripts', 'qc', 'verify.js'));
+  const {
+    KNOWN_NESTED_QUOTES,
+    findInlineSceneDividers,
+    findMergedWhisperDialogueTurns,
+  } = require(path.join(ROOT, 'scripts', 'qc', 'cli.js'));
+  const { validatePatches, applyVolumePatches } = require(PATCH_SCRIPT);
+
+  // 1. renderParagraph must NOT assign .dialog to dash-started narration or list paragraphs
+  const doc = createMockDocument();
+  const dashSamples = [
+    '— Evet, tam da geçenlerde bir mangada okuduğum gibi.',
+    '—Ama… nazik.',
+    '– Alt madde açıklaması.',
+    '- Sonuncu sıra (0 kedi): Maria, Chisaki',
+    '-- Beş dakika sonra.',
+  ];
+  for (const sample of dashSamples) {
+    const el = renderParagraph(sample, doc);
+    assert.strictEqual(el.className, '', `Dash-started paragraph must not get .dialog: ${sample}`);
+    assert.strictEqual(el.textContent, sample);
+  }
+  assert.strictEqual(renderParagraph('“Merhaba.”', doc).className, 'dialog');
+  assert.strictEqual(renderParagraph('"Merhaba."', doc).className, 'dialog');
+  assert.strictEqual(renderParagraph('{Sen de}', doc).className, 'dialog dialog-ru');
+
+  // 1b. Index-stable render-time splitting via renderParagraphBlocks / splitParagraphSegments
+  assert.deepStrictEqual(
+    splitParagraphSegments('◇◇◇◇\n“Ahhh.”'),
+    ['◇◇◇◇', '“Ahhh.”'],
+    'splitParagraphSegments must split newline-delimited visual segments'
+  );
+  const whisperBlocks = renderParagraphBlocks('{Eğer öyle hissediyorsan… Beni de yanına al}\n“…Az önce bir şey mi dedin?”', doc);
+  assert.strictEqual(whisperBlocks.length, 2, 'Whisper + dialogue must render as 2 separate <p> elements');
+  assert.strictEqual(whisperBlocks[0].tagName, 'P');
+  assert.strictEqual(whisperBlocks[0].className, 'dialog dialog-ru');
+  assert.strictEqual(whisperBlocks[0].childNodes[1].tagName, 'SPAN');
+  assert.strictEqual(whisperBlocks[0].childNodes[1].className, 'ru-dialog');
+  assert.strictEqual(whisperBlocks[0].textContent, '{Eğer öyle hissediyorsan… Beni de yanına al}');
+  assert.strictEqual(whisperBlocks[1].tagName, 'P');
+  assert.strictEqual(whisperBlocks[1].className, 'dialog');
+  assert.strictEqual(whisperBlocks[1].textContent, '“…Az önce bir şey mi dedin?”');
+
+  const dividerBlocks = renderParagraphBlocks('Buna karar verdiği anda uykuya daldı…\n◇◇◇◇\n“Ahhh.”', doc);
+  assert.strictEqual(dividerBlocks.length, 3, 'Narration + divider + dialogue must render as 3 separate <p> elements');
+  assert.strictEqual(dividerBlocks[0].className, '');
+  assert.strictEqual(dividerBlocks[1].className, '');
+  assert.strictEqual(dividerBlocks[1].textContent, '◇◇◇◇');
+  assert.strictEqual(dividerBlocks[2].className, 'dialog');
+
+  const multiBlocks = renderParagraphBlocks('Anlatım.\n{Rusça fısıltı}\n(İç düşünce)\n<img src=x onerror=alert(1)>', doc);
+  assert.strictEqual(multiBlocks.length, 4);
+  assert.strictEqual(multiBlocks[0].className, '');
+  assert.strictEqual(multiBlocks[1].className, 'dialog dialog-ru');
+  assert.strictEqual(multiBlocks[2].className, 'thought');
+  assert.strictEqual(multiBlocks[3].className, '');
+  assert.strictEqual(multiBlocks[3].childNodes[0].nodeType, 3, 'XSS payload in split segment must stay a pure TextNode');
+
+  // 1c. server.js filterCleanParagraphs must preserve explicit \n visual breaks
+  const { filterCleanParagraphs } = require(path.join(ROOT, 'server.js'));
+  assert.deepStrictEqual(
+    filterCleanParagraphs(['{Eğer öyle hissediyorsan…} \n  “…Az önce bir şey mi dedin?”', '◇◇◇◇\n“Ahhh.”']),
+    ['{Eğer öyle hissediyorsan…}\n“…Az önce bir şey mi dedin?”', '◇◇◇◇\n“Ahhh.”'],
+    'filterCleanParagraphs must preserve explicit newline visual breaks while normalizing horizontal spaces'
+  );
+
+  // 2. hasNestedDoubleQuotes flags standard nested, inverted inner, and top-level inverted pairs
+  assert.strictEqual(
+    hasNestedDoubleQuotes('“Yani gacha, açıkça “yedi” gizemi tamamlamak için uydurulmuş, değil mi?”'),
+    true,
+    'Standard nested double quotes must be flagged'
+  );
+  assert.strictEqual(
+    hasNestedDoubleQuotes(
+      '“O zaman önce resim odasına gidelim. Ondan sonra da okul binasını dolaşıp” kırmızı üniformalı kız“ın nerede olduğunu arayabiliriz.”'
+    ),
+    true,
+    'Inverted closing-before-opening inner double quotes (V4.5 p.157[8] pattern) must be flagged'
+  );
+  assert.strictEqual(
+    hasNestedDoubleQuotes('“O zaman ”kırmızı kız“ nerede?”'),
+    true,
+    'Inverted inner double quotes with trailing space after opening quote must be flagged'
+  );
+  assert.strictEqual(
+    hasNestedDoubleQuotes('”Ters açılmış çift tırnak“'),
+    true,
+    'Top-level inverted double quotes must be flagged'
+  );
+  assert.strictEqual(
+    hasNestedDoubleQuotes('“Evet,” dedi Masachika, “gidelim.”'),
+    false,
+    'Valid dialogue split by narration tag must not be flagged'
+  );
+  assert.strictEqual(
+    hasNestedDoubleQuotes(
+      '“O zaman önce resim odasına gidelim. Ondan sonra da okul binasını dolaşıp ‘kırmızı üniformalı kız’ın nerede olduğunu arayabiliriz.”'
+    ),
+    false,
+    'Repaired Turkish single inner quotes must pass'
+  );
+  assert.strictEqual(
+    KNOWN_NESTED_QUOTES['4.5'] ? KNOWN_NESTED_QUOTES['4.5'].size : 0,
+    0,
+    'KNOWN_NESTED_QUOTES must have no active Volume 4.5 exemptions'
+  );
+
+  // 3. Inline scene dividers and adjacent merged whisper/dialogue turns detection (newline-aware)
+  const divHits = findInlineSceneDividers({
+    '10': [
+      '◇◇◇◇',
+      '⋆⋅☆⋅⋆',
+      '◇◇◇◇\n“Ahhh.”',
+      'Bitti.\n⋆⋅☆⋅⋆\n“Başlayalım.”',
+      '◇◇◇◇ “Ahhh.”',
+      'Bitti. ⋆⋅☆⋅⋆\n“Başlayalım.”',
+    ],
+  });
+  assert.deepStrictEqual(
+    divHits.map((h) => h.key),
+    ['10.4', '10.5'],
+    'findInlineSceneDividers must flag inline dividers while allowing standalone and newline-separated dividers'
+  );
+
+  const mergedHits = findMergedWhisperDialogueTurns({
+    '20': [
+      '{Sen de}',
+      '“Hmm?”',
+      '{Sen de}\n“Hmm?”',
+      '“{Birinci}”\n“{İkinci}”',
+      '{Sen de} “Hmm?”',
+      '“{Birinci}” “{İkinci}”',
+      '{Masaachika} {Ne?}',
+    ],
+  });
+  assert.deepStrictEqual(
+    mergedHits.map((h) => h.key),
+    ['20.4', '20.5', '20.6'],
+    'findMergedWhisperDialogueTurns must flag adjacent merged turns while allowing newline-separated turns'
+  );
+
+  // 4. Index-stable patches in scripts/patch.js (reject arrays & empty newline segments, preserve exact array lengths)
+  const sampleData = {
+    '1': [
+      '{Birinci fısıltı} “Birinci cevap”',
+      'Ara anlatım.',
+      '{İkinci fısıltı} “İkinci cevap”',
+      'Eski satır.',
+    ],
+  };
+
+  // Reject array split patches (index-shifting is forbidden)
+  assert.strictEqual(
+    validatePatches({ '1.0': ['{Birinci fısıltı}', '“Birinci cevap”'] }, sampleData).ok,
+    false,
+    'Array-based split patches must be rejected to prevent paragraph index shifting'
+  );
+  // Reject malformed empty newline segments and straight quotes inside newline segments
+  assert.strictEqual(
+    validatePatches({ '1.0': '{Birinci fısıltı}\n\n“Birinci cevap”' }, sampleData).ok,
+    false,
+    'Empty newline segment must be rejected'
+  );
+  assert.strictEqual(
+    validatePatches({ '1.0': '\n{Birinci fısıltı}\n“Birinci cevap”' }, sampleData).ok,
+    false,
+    'Leading newline segment must be rejected'
+  );
+  assert.strictEqual(
+    validatePatches({ '1.0': '{Birinci fısıltı}\n"Düz tırnak"' }, sampleData).ok,
+    false,
+    'Newline segment with straight quotes must be rejected'
+  );
+
+  // Apply index-stable newline patches + verify exact paragraph count preservation + bilingual sync + idempotency
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alya-stable-patch-'));
+  try {
+    const finPath = path.join(tmpDir, 'paragraphs_final.json');
+    const biPath = path.join(tmpDir, 'bilingual.json');
+    const patchPath = path.join(tmpDir, 'patches.json');
+
+    fs.writeFileSync(finPath, JSON.stringify(sampleData, null, 2) + '\n');
+    fs.writeFileSync(
+      biPath,
+      JSON.stringify({
+        '1': [
+          { g: 'EN 0', d: '{Birinci fısıltı} “Birinci cevap”' },
+          { g: 'EN 1', d: 'Ara anlatım.' },
+          { g: 'EN 2', d: '{İkinci fısıltı} “İkinci cevap”' },
+          { g: 'EN 3', d: 'Eski satır.' },
+        ],
+      })
+    );
+    fs.writeFileSync(
+      patchPath,
+      JSON.stringify(
+        {
+          '1.0': '{Birinci fısıltı}\n“Birinci cevap”',
+          '1.2': '{İkinci fısıltı}\n“İkinci cevap”',
+          '1.3': 'Yeni satır.',
+        },
+        null,
+        2
+      ) + '\n'
+    );
+
+    const syntheticVol = { key: '99', slug: '99', finalFile: finPath, finalRel: finPath, bilingualFile: biPath };
+    const applyRes = applyVolumePatches(syntheticVol, { patchFile: patchPath, targetFile: finPath });
+    assert.strictEqual(applyRes.ok, true, `Index-stable patch apply must succeed: ${applyRes.errors}`);
+
+    const afterFin = JSON.parse(fs.readFileSync(finPath, 'utf8'));
+    assert.strictEqual(afterFin['1'].length, sampleData['1'].length, 'Page paragraph count must NEVER shift');
+    assert.deepStrictEqual(afterFin['1'], [
+      '{Birinci fısıltı}\n“Birinci cevap”',
+      'Ara anlatım.',
+      '{İkinci fısıltı}\n“İkinci cevap”',
+      'Yeni satır.',
+    ]);
+
+    const afterBi = JSON.parse(fs.readFileSync(biPath, 'utf8'));
+    assert.strictEqual(afterBi['1'].length, sampleData['1'].length, 'bilingual.json must keep exact original paragraph count');
+    assert.strictEqual(afterBi['1'][0].g, 'EN 0', 'Patched index 0 must keep original bilingual g');
+    assert.strictEqual(afterBi['1'][1].g, 'EN 1', 'Untouched index 1 must keep original bilingual g');
+    assert.strictEqual(afterBi['1'][2].g, 'EN 2', 'Patched index 2 must keep original bilingual g');
+    assert.strictEqual(afterBi['1'][3].g, 'EN 3', 'Patched index 3 must keep original bilingual g');
+
+    // Re-running validatePatches on already-patched output must be idempotent with all alreadyApplied === true
+    const recheck = validatePatches(JSON.parse(fs.readFileSync(patchPath, 'utf8')), afterFin);
+    assert.strictEqual(recheck.ok, true, `Idempotent recheck must pass: ${recheck.errors}`);
+    assert.strictEqual(
+      recheck.applied.every((item) => item.alreadyApplied),
+      true,
+      'All applied patches must report alreadyApplied === true'
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  console.log('  ✓ Index-stable visual splits, dash-started narration classifier, inverted nested quotes, and divider/merged-turn QC verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -2131,6 +2497,8 @@ function runAll() {
   testArgoAllahTanriSofteningPatchAndMultiVolLedgerGates();
   testAsteriskMarkupAndEnglishInterjectionGates();
   testIntentionalDuplicatesAndExcessEllipses();
+  testBodyGlossaryDereAndSuffixHarmonyGates();
+  testSplitPatchesDialogClassifierAndQuoteDividerQc();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 

@@ -1,4 +1,4 @@
-// Elle düzeltmeler: patches.json { "sayfa.index": "yeni metin" }
+// Elle düzeltmeler: patches.json { "sayfa.index": "yeni metin" } (görsel paragraf ayrımı için "\n" ayırıcısı desteklenir; dizi uzunluğu asla değişmez)
 // Kullanım:
 //   node scripts/patch.js [--volume <v>]             # yamaları doğrula ve uygula
 //   node scripts/patch.js [--volume <v>] --dry-run   # yalnızca regresyon ve şema kontrolü yap (yazma)
@@ -32,6 +32,52 @@ function resolvePatchFile(volCfg) {
   return path.join(__dirname, patchFileName);
 }
 
+function validatePatchParagraphText(label, text, errors) {
+  if (typeof text !== 'string' || text.trim().length === 0) {
+    errors.push(`Yama metni boş olmayan bir dize olmalıdır: "${label}"`);
+    return;
+  }
+
+  if (/["']/.test(text)) {
+    errors.push(`Yama metninde düz tırnak/kesme bulundu: "${label}" -> lütfen kıvrık tırnak (“ ” ’) kullanın.`);
+  }
+
+  if (hasUnbalancedDelim(text, '{', '}')) {
+    errors.push(`Yama metninde dengesiz süslü parantez ({…}) bulundu: "${label}"`);
+  }
+
+  if (hasUnbalancedDelim(text, '[', ']')) {
+    errors.push(`Yama metninde dengesiz köşeli parantez ([…]) bulundu: "${label}"`);
+  }
+
+  if (CORNER_QUOTE_RE.test(text)) {
+    errors.push(`Yama metninde Japonca köşe tırnağı (『』「」) bulundu: "${label}"`);
+  }
+
+  if (CYRILLIC_RE.test(text)) {
+    errors.push(`Yama metninde Kiril karakteri bulundu: "${label}"`);
+  }
+
+  if (hasForbiddenPatchNote(text)) {
+    errors.push(`Yama metninde çevirmen notu bulundu: "${label}"`);
+  }
+
+  if (hasLiteralAsteriskProse(text)) {
+    errors.push(`Yama metninde ham yıldız imi (*) bulundu: "${label}"`);
+  }
+
+  const slangMatches = findEnSlangMatches(text);
+  if (slangMatches.length > 0) {
+    errors.push(`Yama metninde İngilizce ünlem/argo kalıntısı bulundu: "${label}" -> ${slangMatches.join(', ')}`);
+  }
+
+  const cleanEn = text.replace(/https?:\s*\/\/[^\n]+/gi, '');
+  const enMatches = cleanEn.match(EN_RESIDUE_RE);
+  if (enMatches && enMatches.length > 0) {
+    errors.push(`Yama metninde İngilizce kalıntı kelime bulundu: "${label}" -> ${enMatches.join(', ')}`);
+  }
+}
+
 function validatePatches(patches, data) {
   const errors = [];
   const warnings = [];
@@ -47,15 +93,15 @@ function validatePatches(patches, data) {
     };
   }
 
-  for (const [key, text] of Object.entries(patches)) {
+  for (const [key, val] of Object.entries(patches)) {
     // 1. Şema kontrolü: key ^\d+\.\d+$ formatında olmalı
     if (!/^\d+\.\d+$/.test(key)) {
       errors.push(`Geçersiz yama anahtarı: "${key}" (beklenen biçim: ^\\d+\\.\\d+$)`);
       continue;
     }
 
-    if (typeof text !== 'string') {
-      errors.push(`Yama metni dize olmalıdır: "${key}"`);
+    if (typeof val !== 'string' || val.trim().length === 0) {
+      errors.push(`Yama metni boş olmayan bir dize olmalıdır: "${key}"`);
       continue;
     }
 
@@ -63,55 +109,34 @@ function validatePatches(patches, data) {
     const idx = Number(idxStr);
 
     // 2. Paragraf varlık kontrolü
-    if (!data[pg] || data[pg][idx] === undefined) {
+    if (!data || !Array.isArray(data[pg]) || data[pg][idx] === undefined) {
       errors.push(`Hedef paragraf mevcut değil: sayfa ${pg}, indeks ${idx} (anahtar: ${key})`);
       continue;
     }
 
-    // 3. Sıfır tolerans format kontrolleri
-    if (/["']/.test(text)) {
-      errors.push(`Yama metninde düz tırnak/kesme bulundu: "${key}" -> lütfen kıvrık tırnak (“ ” ’) kullanın.`);
+    // 3. Sıfır tolerans format kontrolleri (görsel "\n" segmentleri dahil)
+    const segments = val.split('\n');
+    const beforeErrCount = errors.length;
+    if (segments.length > 1) {
+      segments.forEach((seg, segIdx) => {
+        if (seg.trim().length === 0) {
+          errors.push(`Yama metninde boş satır segmenti bulundu: "${key}[${segIdx}]"`);
+        } else {
+          validatePatchParagraphText(`${key}[${segIdx}]`, seg, errors);
+        }
+      });
+    } else {
+      validatePatchParagraphText(key, val, errors);
+    }
+    if (errors.length > beforeErrCount) {
+      continue;
     }
 
-    if (hasUnbalancedDelim(text, '{', '}')) {
-      errors.push(`Yama metninde dengesiz süslü parantez ({…}) bulundu: "${key}"`);
-    }
-
-    if (hasUnbalancedDelim(text, '[', ']')) {
-      errors.push(`Yama metninde dengesiz köşeli parantez ([…]) bulundu: "${key}"`);
-    }
-
-    if (CORNER_QUOTE_RE.test(text)) {
-      errors.push(`Yama metninde Japonca köşe tırnağı (『』「」) bulundu: "${key}"`);
-    }
-
-    if (CYRILLIC_RE.test(text)) {
-      errors.push(`Yama metninde Kiril karakteri bulundu: "${key}"`);
-    }
-
-    if (hasForbiddenPatchNote(text)) {
-      errors.push(`Yama metninde çevirmen notu bulundu: "${key}"`);
-    }
-
-    if (hasLiteralAsteriskProse(text)) {
-      errors.push(`Yama metninde ham yıldız imi (*) bulundu: "${key}"`);
-    }
-
-    const slangMatches = findEnSlangMatches(text);
-    if (slangMatches.length > 0) {
-      errors.push(`Yama metninde İngilizce ünlem/argo kalıntısı bulundu: "${key}" -> ${slangMatches.join(', ')}`);
-    }
-
-    const cleanEn = text.replace(/https?:\s*\/\/[^\n]+/gi, '');
-    const enMatches = cleanEn.match(EN_RESIDUE_RE);
-    if (enMatches && enMatches.length > 0) {
-      errors.push(`Yama metninde İngilizce kalıntı kelime bulundu: "${key}" -> ${enMatches.join(', ')}`);
-    }
-
-    // 4. Regresyon kontrolü: puan artmamalı (kalite düşmemeli)
+    // 4. Regresyon kontrolü: kusur puanını artıran yamayı reddet
     const orig = data[pg][idx];
+    const alreadyApplied = orig === val;
     const sBefore = score(pg, idx, orig);
-    const sAfter = score(pg, idx, text);
+    const sAfter = alreadyApplied ? sBefore : score(pg, idx, val);
     const diff = sAfter.score - sBefore.score;
     scoreDiffSum += diff;
 
@@ -120,7 +145,17 @@ function validatePatches(patches, data) {
         `Regresyon hatası: "${key}" yaması kusur puanını artırıyor: ${sBefore.score} -> ${sAfter.score} (+${diff}) [notlar: ${sAfter.notes.join(', ')}]`
       );
     } else {
-      applied.push({ key, pg, idx, orig, text, before: sBefore.score, after: sAfter.score, diff });
+      applied.push({
+        key,
+        pg,
+        idx,
+        orig,
+        text: val,
+        alreadyApplied,
+        before: sBefore.score,
+        after: sAfter.score,
+        diff,
+      });
     }
   }
 
@@ -161,7 +196,7 @@ function applyVolumePatches(volCfg, opts = {}) {
 
   const touchedPages = new Set();
   for (const item of result.applied) {
-    if (fin[item.pg][item.idx] !== item.text) {
+    if (!item.alreadyApplied) {
       touchedPages.add(String(item.pg));
       fin[item.pg][item.idx] = item.text;
     }
@@ -212,7 +247,7 @@ if (require.main === module) {
     }
 
     if (checkMode) {
-      const unapplied = result.applied.filter((item) => item.orig !== item.text);
+      const unapplied = result.applied.filter((item) => !item.alreadyApplied);
       if (unapplied.length > 0) {
         console.error(
           `\n✗ Yama eşitleme hatası (Cilt ${volCfg.key}): ${unapplied.length} yama ${volCfg.finalRel} dosyasına uygulanmamış (${unapplied.slice(0, 5).map((u) => u.key).join(', ')})`
