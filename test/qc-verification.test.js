@@ -1515,6 +1515,12 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     ['“Hm? It’s not like I want to.”', '“Hm? İstediğim gibi değil.”', 'not-like-calque'],
     ['“It’s not like I wasn’t satisfied with your work and cheated on you with another maid...”', '“İşinden memnun olmadığım ve seni başka bir hizmetçiyle aldatmadığım söylenemez…”', 'not-like-polarity-flip'],
     ['“What the hell? It’s not like that’s what we came here for in the first place.”', '“Ne olmuş? Zaten başta bunun için gelmedik mi.”', 'not-like-polarity-flip'],
+    ['Masachika gave a wry smile.', 'Masachika alaycı bir gülümsemeyle karşılık verdi.', 'wry-smile-calque'],
+    ['To Sayaka’s revelation, Masachika widened his eyes in shock.', 'Sayaka’nın açıklaması üzerine Masachika şaşkınlıkla gözlerini genişletti.', 'eyes-widened-calque'],
+    ['Snorting lightly, Alisa pushed the bottle towards Masachika and turned on her heel.', 'Alisa hafifçe homurdanarak şişeyi Masachika’ya doğru itti ve topuklarının üzerinde döndü.', 'turned-on-heel-calque'],
+    ['“Quite right, the class chair has a different look……!”', '“Çok doğru, sınıf sandalyesinin farklı bir görünümü var……!”', 'class-chair-polysemy'],
+    ['Sloppy, frequently has bed hair, always looking at my chest.', 'Özensiz, sık sık yatakta kılları var, her zaman göğsüme bakıyor.', 'bed-hair-calque'],
+    ['Without realizing it, Alisa was falling right into Nonoa’s trap.', 'Alisa istem dışı doğrudan Nonoa’nın tuzağına düşüyordu.', 'without-realizing-calque'],
   ];
   for (const [enCase, trCase, expectedKind] of polysemyIdiomAndNotLikeCases) {
     const found = detectPairMeaningIssues(enCase, trCase);
@@ -1524,7 +1530,7 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     );
   }
 
-  // Valid literal exclusions for the 12 new rules must produce 0 false positives
+  // Valid literal exclusions for the 18 rules must produce 0 false positives
   const polysemyAndNotLikeExclusions = [
     ['their dignified stride somehow resembled a victory lap.', 'attıkları vakur yürüyüşler bir bakıma zafer turunu andırıyordu.'],
     ['“The first round will be decided with… their laps!”', '“İlk tur… kucaklarıyla belirlenecek!”'],
@@ -1533,6 +1539,14 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     ['The physical presence of Maria assaulted him with a violently dense intensity.', 'Maria’nın fiziksel varlığı ona şiddetli bir yoğunlukla saldırıyordu.'],
     ['“No, it’s not like that...”', '“Eh? Şey, olamaz… aşıkların el ele tutuşması gibi değil mi~? Utanç verici~”'],
     ['The exam period took place for two weeks.', 'Sınav dönemi iki hafta sürdü.'],
+    ['Masachika gave a wry smile.', 'Masachika buruk bir gülümsemeyle karşılık verdi.'],
+    ['She gave him a mocking smile.', 'Ona alaycı bir gülümsemeyle baktı.'],
+    ['To Sayaka’s revelation, Masachika widened his eyes in shock.', 'Sayaka’nın açıklaması üzerine Masachika şaşkınlıkla gözlerini kocaman açtı.'],
+    ['Snorting lightly, Alisa turned on her heel.', 'Alisa hafifçe homurdanarak arkasını döndü.'],
+    ['“Quite right, the class chair has a different look……!”', '“Çok doğru, sınıf başkanının farklı bir görünümü var……!”'],
+    ['Sloppy, frequently has bed hair.', 'Özensiz, sık sık dağınık uyku saçı oluyor.'],
+    ['Without realizing it, Alisa fell into the trap.', 'Alisa farkına varmadan tuzağa düştü.'],
+    ['He flinched involuntarily.', 'İstem dışı irkildi.'],
   ];
   for (const [enClean, trClean] of polysemyAndNotLikeExclusions) {
     assert.deepStrictEqual(
@@ -1568,7 +1582,18 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
   const { buildLlmMessages } = require(path.join(ROOT, 'scripts', 'translate_llm.js'));
   const llmMsgs = buildLlmMessages(['Test sentence.']);
   const sysPrompt = llmMsgs[0].content;
-  assert(sysPrompt.includes('[polysemy]') && sysPrompt.includes('poker face') && sysPrompt.includes("It's not like..."), 'buildLlmMessages must inject new _disambiguation entries from glossary.json');
+  assert(
+    sysPrompt.includes('[polysemy]') &&
+      sysPrompt.includes('poker face') &&
+      sysPrompt.includes("It's not like...") &&
+      sysPrompt.includes('wry smile') &&
+      sysPrompt.includes('eyes widened') &&
+      sysPrompt.includes("turn on one's heel") &&
+      sysPrompt.includes('class chair') &&
+      sysPrompt.includes('bed hair') &&
+      sysPrompt.includes('without realizing'),
+    'buildLlmMessages must inject new _disambiguation entries from glossary.json'
+  );
 
   // 4) Full 11-volume corpus passes auditAllVolumes() with zero violations and never writes data/audit_meaning.json
   const auditJsonPath = path.join(ROOT, 'data', 'audit_meaning.json');
