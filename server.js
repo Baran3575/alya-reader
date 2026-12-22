@@ -293,7 +293,9 @@ function filterCleanParagraphs(paras) {
         if (next && /[,.;:!?…)”"’\]}]/.test(next)) return '';
         return /^[ \t]/.test(match) ? ' ' : '';
       })
-      .replace(/\s+/g, ' ')
+      .replace(/[^\S\n]+/g, ' ')
+      .replace(/ *\n */g, '\n')
+      .replace(/\n{2,}/g, '\n')
       .trim();
     if (!p) continue;
     if (RUNTIME_SCENE_DIVIDER_OCR_RE.test(p)) {
