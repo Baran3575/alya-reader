@@ -1518,6 +1518,8 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     ['Masachika gave a wry smile.', 'Masachika alaycı bir gülümsemeyle karşılık verdi.', 'wry-smile-calque'],
     ['To Sayaka’s revelation, Masachika widened his eyes in shock.', 'Sayaka’nın açıklaması üzerine Masachika şaşkınlıkla gözlerini genişletti.', 'eyes-widened-calque'],
     ['Snorting lightly, Alisa pushed the bottle towards Masachika and turned on her heel.', 'Alisa hafifçe homurdanarak şişeyi Masachika’ya doğru itti ve topuklarının üzerinde döndü.', 'turned-on-heel-calque'],
+    ['After a small nod, Masachika spun around on his heel.', 'Küçük bir baş sallamasından sonra Masachika topuğunun üzerinde döndü.', 'turned-on-heel-calque'],
+    ['Locking away the unspoken plea in her heart, Ayano swiveled away on her heel.', 'Ayano, kalbindeki dile getirilmemiş ricayı bir kenara bırakarak topuklarının üzerinde döndü.', 'turned-on-heel-calque'],
     ['“Quite right, the class chair has a different look……!”', '“Çok doğru, sınıf sandalyesinin farklı bir görünümü var……!”', 'class-chair-polysemy'],
     ['Sloppy, frequently has bed hair, always looking at my chest.', 'Özensiz, sık sık yatakta kılları var, her zaman göğsüme bakıyor.', 'bed-hair-calque'],
     ['Without realizing it, Alisa was falling right into Nonoa’s trap.', 'Alisa istem dışı doğrudan Nonoa’nın tuzağına düşüyordu.', 'without-realizing-calque'],

@@ -305,6 +305,21 @@ function runCalqueDetectorUnitTests() {
       'turned-on-heel-calque',
     ],
     [
+      'After a small nod, Masachika spun around on his heel.',
+      'Küçük bir baş sallamasından sonra Masachika topuğunun üzerinde döndü.',
+      'turned-on-heel-calque',
+    ],
+    [
+      'Locking away the unspoken plea in her heart, Ayano swiveled away on her heel.',
+      'Ayano, kalbindeki dile getirilmemiş ricayı bir kenara bırakarak topuklarının üzerinde döndü.',
+      'turned-on-heel-calque',
+    ],
+    [
+      'Then, Gensei abruptly turned on his heel.',
+      'Derken Gensei topukları üzerinde sertçe döndü.',
+      'turned-on-heel-calque',
+    ],
+    [
       '“Quite right, the class chair has a different look……!”',
       '“Çok doğru, sınıf sandalyesinin farklı bir görünümü var……!”',
       'class-chair-polysemy',
