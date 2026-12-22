@@ -288,13 +288,42 @@ const TR_NOT_LIKE_DOUBLE_NEG_INVERSION_RE =
 const TR_NOT_LIKE_RHETORICAL_FLIP_RE =
   /(?<!\p{L})zaten\s+[^.!?]{0,40}\p{L}{2,}(?:madık|medik|madım|medim)\s+mi(?!\p{L})/iu;
 
+// 9d. Ton tersine çevirmesi, jest/deyim kalkeleri ve çok anlamlılık kuralları (6 kural)
+const EN_WRY_SMILE_RE =
+  /(?<!\p{L})(?:wry(?:ly)?\s+smil(?:e|ed|es|ing)|smil(?:e|ed|es|ing)\s+wryly|wry\s+(?:little\s+)?(?:smile|grin|smirk)s?)(?!\p{L})/iu;
+const EN_SARCASTIC_COOCCUR_RE =
+  /(?<!\p{L})(?:sarcas(?:tic(?:ally)?|m)|mock(?:ing(?:ly)?|ery)?|deris(?:ive(?:ly)?|ion)|scorn(?:ful(?:ly)?)?|taunt(?:ing(?:ly)?)?)(?!\p{L})/iu;
+const TR_ALAYCI_GULUMSEME_RE =
+  /(?<!\p{L})alaycı\s+(?:bir\s+)?(?:gülümse\p{L}*|tebessüm\p{L}*)(?!\p{L})/iu;
+
+const EN_EYES_WIDENED_RE =
+  /(?<!\p{L})(?:eyes?\s+widen(?:ed|s|ing)?|widen(?:ed|s|ing)?\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+eyes?)(?!\p{L})/iu;
+const TR_GOZLERI_GENISLE_RE =
+  /(?<!\p{L})gözler(?:i|ini|im|imi|in|imiz|imizi)\s+(?:[^.!?]{0,25}\s+)?genişle(?:di|miş|yerek|yip|rken|tti|tmiş|tip|terek|ten|yen|diğ\p{L}*|yince|r|yor\p{L}*)(?!\p{L})/iu;
+
+const EN_TURNED_ON_HEEL_RE =
+  /(?<!\p{L})turn(?:ed|s|ing)?\s+on\s+(?:his|her|my|their|your|our)\s+heels?(?!\p{L})/iu;
+const TR_TOPUKLARININ_UZERINDE_RE = /(?<!\p{L})topuk\p{L}*\s+üzer\p{L}*\s+dön\p{L}*(?!\p{L})/iu;
+
+const EN_CLASS_CHAIR_RE = /(?<!\p{L})class\s+chair(?:person|man|woman|s)?(?!\p{L})/iu;
+const TR_SINIF_SANDALYESI_RE = /(?<!\p{L})sınıf\s+sandalye\p{L}*(?!\p{L})/iu;
+
+const EN_BED_HAIR_RE = /(?<!\p{L})bed[-\s]?hair(?!\p{L})/iu;
+const TR_YATAKTA_KIL_RE = /(?<!\p{L})yatak\p{L}*\s+kıl\p{L}*(?!\p{L})/iu;
+
+const EN_WITHOUT_REALIZING_RE = /(?<!\p{L})without\s+(?:even\s+)?realiz(?:ing|ed)(?!\p{L})/iu;
+const EN_INVOLUNTARY_COOCCUR_RE = /(?<!\p{L})(?:involuntar(?:ily|y)|reflexive(?:ly)?|instinctive(?:ly)?)(?!\p{L})/iu;
+const TR_ISTEM_DISI_CALQUE_RE = /(?<!\p{L})[iİ]stem\s+dışı\p{L}*(?!\p{L})/iu;
+const TR_FARKINDA_OLMADAN_RE =
+  /(?<!\p{L})(?:farkında\s+olmadan|fark\s+etmeden|farkına\s+(?:bile\s+)?varmadan)(?!\p{L})/iu;
+
 // 10b. Anime / LN özel terimi "Dere" korunumu ("Cilve", "utangaç hâlini" veya "sevgi dolu cümle" yerine "Dere" korunmalı)
 const EN_DERE_TERM_RE = /(?<!\p{L})dere(?!\p{L})/iu;
 const TR_DERE_TERM_RE = /(?<!\p{L})(?:dere(?:[’']\p{L}+)?|tsundere|kuudere|yandere|dandere|deredere)(?!\p{L})/iu;
 
 // Hızlı sayfa ön filtresi: pahalı DP paragraf hizalamasını yalnızca tetikleyici kalıp içeren sayfalarda çalıştırır
 const EN_PAGE_MEANING_TRIGGER_RE =
-  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b|\bsympath(?:etic(?:ally)?|y|iz(?:e|ed|es|ing))\b|\bfigures?\b|\bnervous(?:ly|ness)?\b|\bcolleges?\b|\bintoxicat(?:ed|ing|ion)\b|\bsensib(?:le|ly)\b|\bsensitive(?:ly|ness)?\b|\bstraight\s+face\b|\bmy\s+bad\b|\bmb\b|\bsecond\s+nature\b|\bout\s+of\s+(?:his|her|my|your|their|our|one[’']s)\s+way\b|\bcold\s+water\s+on\b|\bunder\s+(?:his|her|my|your|their|our)\s+breath\b|\bread(?:ing)?\s+the\s+room\b|\bcall(?:ed|ing|s)?\s+it\s+a\s+day\b|\belephant\s+in\s+the\s+room\b|\b(?:shook|shak(?:e|es|ing))\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+heads?\b|\bnurs(?:e|ed|es|ing)\b|\bblack[-\s]+history\b|\b(?:can[’']t|cannot|couldn[’']t|could\s+not)\s+be\s+helped\b|\bunable\s+to\s+help\s+as\b|(?:^|[“"‘'—–\n]\s*(?:(?:\.\.\.|…)\s*)?|[.!?]\s+)nee\s*(?:[,…!~〜]|\.{1,3})|\bcross(?:ed|ing|es)?\s+(?:both\s+)?(?:(?:his|her|my|their|your|our)(?:\s+own)?\s+)?arms\b|\blaps?\b|\b(?:stop(?:ped|ping|s)?\s+\p{L}+\s+flat|fall(?:s|ing)?\s+flat|fell\s+flat|flat\s+out|flatly)\b|\btreat(?:s|ed|ing)\b|\bdates?\b|\bdense(?:ly|ness)?\b|\b(?:first|second|third|fourth|fifth|sixth|seventh|1st|2nd|3rd|4th|5th|6th|7th)\b[^.\n]{0,20}\bperiods?\b|\bpoker\s+face\b|\bin\s+the\s+dark\b|\bat\s+this\s+rate\b|\b(?:don[’']t|do\s+not)\s+mention\s+it\b|\bear\s+to\s+ear\b|\b(?:it[’']s|it\s+is|it\s+was|that[’']s)\s+not\s+like\b|\bdere\b)/iu;
+  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b|\bsympath(?:etic(?:ally)?|y|iz(?:e|ed|es|ing))\b|\bfigures?\b|\bnervous(?:ly|ness)?\b|\bcolleges?\b|\bintoxicat(?:ed|ing|ion)\b|\bsensib(?:le|ly)\b|\bsensitive(?:ly|ness)?\b|\bstraight\s+face\b|\bmy\s+bad\b|\bmb\b|\bsecond\s+nature\b|\bout\s+of\s+(?:his|her|my|your|their|our|one[’']s)\s+way\b|\bcold\s+water\s+on\b|\bunder\s+(?:his|her|my|your|their|our)\s+breath\b|\bread(?:ing)?\s+the\s+room\b|\bcall(?:ed|ing|s)?\s+it\s+a\s+day\b|\belephant\s+in\s+the\s+room\b|\b(?:shook|shak(?:e|es|ing))\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+heads?\b|\bnurs(?:e|ed|es|ing)\b|\bblack[-\s]+history\b|\b(?:can[’']t|cannot|couldn[’']t|could\s+not)\s+be\s+helped\b|\bunable\s+to\s+help\s+as\b|(?:^|[“"‘'—–\n]\s*(?:(?:\.\.\.|…)\s*)?|[.!?]\s+)nee\s*(?:[,…!~〜]|\.{1,3})|\bcross(?:ed|ing|es)?\s+(?:both\s+)?(?:(?:his|her|my|their|your|our)(?:\s+own)?\s+)?arms\b|\blaps?\b|\b(?:stop(?:ped|ping|s)?\s+\p{L}+\s+flat|fall(?:s|ing)?\s+flat|fell\s+flat|flat\s+out|flatly)\b|\btreat(?:s|ed|ing)\b|\bdates?\b|\bdense(?:ly|ness)?\b|\b(?:first|second|third|fourth|fifth|sixth|seventh|1st|2nd|3rd|4th|5th|6th|7th)\b[^.\n]{0,20}\bperiods?\b|\bpoker\s+face\b|\bin\s+the\s+dark\b|\bat\s+this\s+rate\b|\b(?:don[’']t|do\s+not)\s+mention\s+it\b|\bear\s+to\s+ear\b|\b(?:it[’']s|it\s+is|it\s+was|that[’']s)\s+not\s+like\b|\bwry(?:ly)?\s+(?:little\s+)?(?:smil(?:e|ed|es|ing)|grin|smirk)s?\b|\bsmil(?:e|ed|es|ing)\s+wryly\b|\beyes?\s+widen(?:ed|s|ing)?\b|\bwiden(?:ed|s|ing)?\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+eyes?\b|\bturn(?:ed|s|ing)?\s+on\s+(?:his|her|my|their|your|our)\s+heels?\b|\bclass\s+chair(?:person|man|woman|s)?\b|\bbed[-\s]?hair\b|\bwithout\s+(?:even\s+)?realiz(?:ing|ed)\b|\bdere\b)/iu;
 
 function hasTurkishRejectionOrNegation(trText) {
   const s = String(trText || '').replace(TR_VERBAL_NEG_FALSE_POSITIVE_RE, ' ');
@@ -843,6 +872,53 @@ function detectPairMeaningIssues(enText, trText) {
     }
   }
 
+  // 9d. Ton tersine çevirmesi, jest/deyim kalkeleri ve çok anlamlılık kuralları
+  if (EN_WRY_SMILE_RE.test(en) && !EN_SARCASTIC_COOCCUR_RE.test(en) && TR_ALAYCI_GULUMSEME_RE.test(tr)) {
+    issues.push({
+      kind: 'wry-smile-calque',
+      reason: '"wry smile" (buruk/acı gülümseme) ifadesi alay anlamı katan "alaycı gülümseme" olarak yanlış çevrilmiş ("buruk gülümseme / acı gülümseme" kullanılmalı)',
+    });
+  }
+
+  if (EN_EYES_WIDENED_RE.test(en) && TR_GOZLERI_GENISLE_RE.test(tr)) {
+    issues.push({
+      kind: 'eyes-widened-calque',
+      reason: '"eyes widened / widened one’s eyes" deyimi kelimesi kelimesine "gözleri(ni) genişle-" kalkesiyle çevrilmiş ("gözleri fal taşı gibi açıldı / gözlerini iri iri açtı / gözlerini kocaman açtı" kullanılmalı)',
+    });
+  }
+
+  if (EN_TURNED_ON_HEEL_RE.test(en) && TR_TOPUKLARININ_UZERINDE_RE.test(tr)) {
+    issues.push({
+      kind: 'turned-on-heel-calque',
+      reason: '"turned on one’s heel" deyimi kelimesi kelimesine "topuklarının üzerinde döndü" kalkesiyle çevrilmiş ("arkasını dönüp / aniden arkasını döndü / hızla geriye döndü" kullanılmalı)',
+    });
+  }
+
+  if (EN_CLASS_CHAIR_RE.test(en) && TR_SINIF_SANDALYESI_RE.test(tr)) {
+    issues.push({
+      kind: 'class-chair-polysemy',
+      reason: 'Sınıf başkanı anlamındaki "class chair" ifadesi "sınıf sandalyesi" olarak yanlış çevrilmiş ("sınıf başkanı" kullanılmalı)',
+    });
+  }
+
+  if (EN_BED_HAIR_RE.test(en) && TR_YATAKTA_KIL_RE.test(tr)) {
+    issues.push({
+      kind: 'bed-hair-calque',
+      reason: 'Dağınık sabah saçı anlamındaki "bed hair" ifadesi "yatakta kıl" olarak yanlış çevrilmiş ("dağınık uyku saçı / sabah saçı" kullanılmalı)',
+    });
+  }
+
+  if (
+    EN_WITHOUT_REALIZING_RE.test(en) &&
+    TR_ISTEM_DISI_CALQUE_RE.test(tr) &&
+    !(EN_INVOLUNTARY_COOCCUR_RE.test(en) && TR_FARKINDA_OLMADAN_RE.test(tr))
+  ) {
+    issues.push({
+      kind: 'without-realizing-calque',
+      reason: '"without realizing" ifadesi "istem dışı" olarak çevrilmiş ("farkında olmadan / fark etmeden" kullanılmalı)',
+    });
+  }
+
   // 10. Kaynakta karşılığı olmayan romantik hitap / sevgi sözcüğü halüsinasyonları
   if (TR_ROMANTIC_ENDEARMENT_RE.test(tr) && !EN_ROMANTIC_ENDEARMENT_RE.test(en)) {
     issues.push({
@@ -1061,6 +1137,36 @@ function auditVolumeMeaning(vol, opts = {}) {
         enMatch: (e) => EN_EAR_TO_EAR_RE.test(e),
         trMatch: (t) => TR_KULAKTAN_KULAGA_CALQUE_RE.test(t),
         reason: '"grin/smile from ear to ear" deyimi kelimesi kelimesine "kulaktan kulağa" olarak çevrilmiş ("ağzı kulaklarına vararak" kullanılmalı)',
+      },
+      {
+        kind: 'wry-smile-calque',
+        enMatch: (e) => EN_WRY_SMILE_RE.test(e) && !EN_SARCASTIC_COOCCUR_RE.test(e),
+        trMatch: (t) => TR_ALAYCI_GULUMSEME_RE.test(t),
+        reason: '"wry smile" (buruk/acı gülümseme) ifadesi alay anlamı katan "alaycı gülümseme" olarak yanlış çevrilmiş ("buruk gülümseme / acı gülümseme" kullanılmalı)',
+      },
+      {
+        kind: 'eyes-widened-calque',
+        enMatch: (e) => EN_EYES_WIDENED_RE.test(e),
+        trMatch: (t) => TR_GOZLERI_GENISLE_RE.test(t),
+        reason: '"eyes widened / widened one’s eyes" deyimi kelimesi kelimesine "gözleri(ni) genişle-" kalkesiyle çevrilmiş ("gözleri fal taşı gibi açıldı / gözlerini iri iri açtı / gözlerini kocaman açtı" kullanılmalı)',
+      },
+      {
+        kind: 'turned-on-heel-calque',
+        enMatch: (e) => EN_TURNED_ON_HEEL_RE.test(e),
+        trMatch: (t) => TR_TOPUKLARININ_UZERINDE_RE.test(t),
+        reason: '"turned on one’s heel" deyimi kelimesi kelimesine "topuklarının üzerinde döndü" kalkesiyle çevrilmiş ("arkasını dönüp / aniden arkasını döndü / hızla geriye döndü" kullanılmalı)',
+      },
+      {
+        kind: 'class-chair-polysemy',
+        enMatch: (e) => EN_CLASS_CHAIR_RE.test(e),
+        trMatch: (t) => TR_SINIF_SANDALYESI_RE.test(t),
+        reason: 'Sınıf başkanı anlamındaki "class chair" ifadesi "sınıf sandalyesi" olarak yanlış çevrilmiş ("sınıf başkanı" kullanılmalı)',
+      },
+      {
+        kind: 'bed-hair-calque',
+        enMatch: (e) => EN_BED_HAIR_RE.test(e),
+        trMatch: (t) => TR_YATAKTA_KIL_RE.test(t),
+        reason: 'Dağınık sabah saçı anlamındaki "bed hair" ifadesi "yatakta kıl" olarak yanlış çevrilmiş ("dağınık uyku saçı / sabah saçı" kullanılmalı)',
       },
     ];
 

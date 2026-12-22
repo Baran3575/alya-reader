@@ -2207,6 +2207,9 @@ async function testChapterScopedContextCacheV4AndArgoPromptRules() {
     assert.ok(sys.includes('başını iki yana salladı') && sys.includes('kollarını kavuşturmak'), 'Prompt must inject gesture polarity head-shake and crossed-arms rules');
     assert.ok(sys.includes('emzirmek') && sys.includes('utanç verici geçmiş'), 'Prompt must inject nursing and black-history disambiguation rules');
     assert.ok(sys.includes('yardım edilemez') && sys.includes('Nee'), 'Prompt must inject cant-be-helped and Nee vocative disambiguation rules');
+    assert.ok(sys.includes('buruk gülümseme') && sys.includes('gözleri fal taşı gibi açıldı'), 'Prompt must inject wry-smile and eyes-widened disambiguation rules');
+    assert.ok(sys.includes('topuklarının üzerinde döndü') && sys.includes('sınıf başkanı'), 'Prompt must inject turn-on-heel and class-chair disambiguation rules');
+    assert.ok(sys.includes('dağınık uyku saçı') && sys.includes('farkında olmadan'), 'Prompt must inject bed-hair and without-realizing disambiguation rules');
   }
   assert.ok(rawGlossary._disambiguation.gesture_polarity && Object.keys(rawGlossary._disambiguation.gesture_polarity).length >= 2, 'data/glossary.json must define _disambiguation.gesture_polarity');
   assert.ok(rawGlossary._disambiguation.false_friends && Object.keys(rawGlossary._disambiguation.false_friends).length >= 8, 'data/glossary.json must define _disambiguation.false_friends with nursing and Nee');
@@ -2264,6 +2267,12 @@ async function testChapterScopedContextCacheV4AndArgoPromptRules() {
     ['A shadowy figure observed them.', 'Gölgeli bir figür onları izledi.'],
     ['I didn’t see any burnt, intoxicated dishes.', 'Yanmış ya da sarhoş gibi görünen yemeklere rastlamadım.'],
     ['“Takeshi, read the room.”', '“Takeshi, odayı oku.”'],
+    ['Masachika gave a wry smile.', 'Masachika alaycı bir gülümsemeyle baktı.'],
+    ['Alisa widened her eyes in surprise.', 'Alisa şaşkınlıkla gözlerini genişletti.'],
+    ['He turned on his heel and walked away.', 'Topuklarının üzerinde döndü ve uzaklaştı.'],
+    ['“Quite right, the class chair has a different look!”', '“Çok doğru, sınıf sandalyesinin farklı bir görünümü var!”'],
+    ['He frequently has bed hair.', 'Sık sık yatakta kılları var.'],
+    ['Without realizing it, he cried out.', 'İstem dışı bir çığlık attı.'],
   ];
   for (const [enSample, trSample] of polishTargets) {
     assert.strictEqual(

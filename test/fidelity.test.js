@@ -8,6 +8,7 @@ const {
   findUnbackedDuplicateParagraphs,
   PAIRS,
 } = require('../scripts/qc/fidelity.js');
+const { detectPairMeaningIssues } = require('../scripts/qc/audit_meaning.js');
 
 const MIN_AVG = 97; // cilt ortalaması alt sınırı
 const MIN_PAGE = 85; // tek sayfa taban puanı
@@ -276,9 +277,88 @@ function runEllipsisDetectorUnitTests() {
   );
 }
 
+function runCalqueDetectorUnitTests() {
+  const truePositives = [
+    [
+      'Masachika let out a wry smile and looked away.',
+      'Masachika alaycı bir gülümsemeyle başını çevirdi.',
+      'wry-smile-calque',
+    ],
+    [
+      'Alisa smiled wryly at his remark.',
+      'Alisa onun sözüne alaycı gülümsedi.',
+      'wry-smile-calque',
+    ],
+    [
+      'Turning back to Alisa, who widened her eyes, Masachika told her without hesitation.',
+      'Gözlerini genişleten Alisa’ya dönen Masachika, tereddüt etmeden ona anlattı.',
+      'eyes-widened-calque',
+    ],
+    [
+      'Alisa’s eyes widened at those words.',
+      'Alisa’nın gözleri bu sözler üzerine genişledi.',
+      'eyes-widened-calque',
+    ],
+    [
+      'Having said that, he turned on his heel and called out to Touya.',
+      'Bunu söyledikten sonra topuklarının üzerinde döndü ve Touya’ya seslendi.',
+      'turned-on-heel-calque',
+    ],
+    [
+      '“Quite right, the class chair has a different look……!”',
+      '“Çok doğru, sınıf sandalyesinin farklı bir görünümü var……!”',
+      'class-chair-polysemy',
+    ],
+    [
+      'Sloppy, frequently has bed hair, and never acts like a gentleman!',
+      'Özensiz, sık sık yatakta kılları var ve hiç centilmence davranmıyor!',
+      'bed-hair-calque',
+    ],
+    [
+      'A terrible fear ran down his spine, and he let out a spasmodic cry without realizing it.',
+      'Omurgasından aşağıya korkunç bir korku indi ve istem dışı spazmodik bir çığlık attı.',
+      'without-realizing-calque',
+    ],
+  ];
+  for (const [enCase, trCase, expectedKind] of truePositives) {
+    const found = detectPairMeaningIssues(enCase, trCase);
+    assert.ok(
+      found.some((x) => x.kind === expectedKind),
+      `Expected ${expectedKind} for EN="${enCase}" / TR="${trCase}", got ${JSON.stringify(found)}`
+    );
+  }
+
+  const validExclusions = [
+    // Natural Turkish translations for all six patterns
+    ['Masachika let out a wry smile and looked away.', 'Masachika buruk bir gülümsemeyle başını çevirdi.'],
+    ['Alisa’s eyes widened at those words.', 'Alisa’nın gözleri bu sözler üzerine iri iri açıldı.'],
+    ['Having said that, he turned on his heel and called out to Touya.', 'Bunu söyledikten sonra arkasını döndü ve Touya’ya seslendi.'],
+    ['“Quite right, the class chair has a different look……!”', '“Çok doğru, sınıf başkanının farklı bir görünümü var……!”'],
+    ['Sloppy, frequently has bed hair, and never acts like a gentleman!', 'Özensiz, sık sık dağınık uyku saçı oluyor ve hiç centilmence davranmıyor!'],
+    ['He let out a spasmodic cry without realizing it.', 'Farkına varmadan spazmodik bir çığlık attı.'],
+    // Context exclusions where English source does not trigger the calque rule
+    ['She flashed a sarcastic smile at him.', 'Ona alaycı bir gülümseme fırlattı.'],
+    ['The path widened before their eyes.', 'Yol gözlerinin önünde genişledi.'],
+    ['She placed her bag on the classroom chair.', 'Çantasını sınıf sandalyesinin üzerine bıraktı.'],
+    ['He flinched involuntarily when the door slammed.', 'Kapı çarpınca istem dışı irkildi.'],
+    [
+      'He flinched involuntarily, without realizing she was watching.',
+      'Onun izlediğini fark etmeden istem dışı irkildi.',
+    ],
+  ];
+  for (const [enClean, trClean] of validExclusions) {
+    assert.deepStrictEqual(
+      detectPairMeaningIssues(enClean, trClean),
+      [],
+      `Valid exclusion or clean translation must not be flagged: "${trClean}"`
+    );
+  }
+}
+
 if (require.main === module) {
   runDuplicateDetectorUnitTests();
   runEllipsisDetectorUnitTests();
+  runCalqueDetectorUnitTests();
   console.log('Metne sadakat denetimi...');
   const simulateMode = process.env.FIDELITY_SIMULATE;
   const results = [];
@@ -304,4 +384,5 @@ module.exports = {
   buildSimulatedResults,
   runDuplicateDetectorUnitTests,
   runEllipsisDetectorUnitTests,
+  runCalqueDetectorUnitTests,
 };

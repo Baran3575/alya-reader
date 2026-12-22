@@ -74,7 +74,9 @@
       "intoxicated / intoxicating / intoxication": "Yemek/mutfak bağlamındaki 'intoxicated dishes' ifadesini 'alkollü yemek' diye çevir (ASLA 'sarhoş gibi görünen yemekler' değil). Güç/zafer/duygu esrikliği ('intoxicated with omnipotence') için 'başı dönmüş / kendinden geçmiş / mest olmuş' kullan. 'sarhoş' yalnızca gerçek alkol sarhoşluğu bağlamında geçerlidir.",
       "sensible / sensitive": "'sensible' = 'sağduyulu / mantıklı / akıllıca' (ASLA 'hassas / duyarlı' değil); 'sensitive' = 'hassas / duyarlı / alıngan' (ASLA 'mantıklı / sağduyulu' değil).",
       "nurse / nursed / nursing": "Hasta bakımı/ilgilenme bağlamındaki 'nurse / nursed / nursing' fiilini ASLA 'emzirmek' diye çevirme; 'hasta bakmak', 'ilgilenmek', 'başucunda beklemek' veya 'bakımını üstlenmek' kullan.",
-      "Nee (Japanese vocative)": "Diyalog başındaki Japonca dikkat çekme/hitap ünlemi 'Nee,' / 'Nee~' / 'Nee...' ifadesini ASLA 'Hayır' diye çevirme; konuşanın tonuna göre 'Şey', 'Hey', 'Baksana' veya 'Dinle' kullan."
+      "Nee (Japanese vocative)": "Diyalog başındaki Japonca dikkat çekme/hitap ünlemi 'Nee,' / 'Nee~' / 'Nee...' ifadesini ASLA 'Hayır' diye çevirme; konuşanın tonuna göre 'Şey', 'Hey', 'Baksana' veya 'Dinle' kullan.",
+      "wry smile / smile wryly": "İngilizce 'wry smile / smile wryly' alaycı değil buruk, acı veya çaresiz bir gülümseme bildirir; ASLA 'alaycı gülümseme' diye çevirme. Bağlama göre 'buruk gülümseme', 'buruk bir gülümseme', 'acı gülümseme' veya 'kekremsi bir tebessüm' kullan.",
+      "without realizing": "İngilizce 'without realizing (it)' ifadesini ASLA 'istem dışı' diye çevirme; 'farkında olmadan', 'fark etmeden' veya 'farkına varmadan' kullan."
     },
     "idiom_calques": {
       "straight face": "'with a straight face / keeping a straight face' deyimini ASLA 'düz bir yüzle' diye çevirme; bağlama göre 'ciddi bir yüzle', 'istifini bozmadan', 'yüzünü hiç bozmadan', 'gülmeden' veya 'ifadesiz bir yüzle' kullan.",
@@ -92,7 +94,10 @@
       "in the dark": "'kept / leave in the dark' deyimini ASLA 'karanlıkta bırakmak / karanlıkta kalmak' diye çevirme; 'habersiz bırakmak', 'hiçbir şeyden haberi olmamak' veya 'bilgisiz bırakmak' kullan.",
       "at this rate": "'at this rate' deyimini ASLA 'bu oranda' veya 'bu hızla' diye çevirme; 'bu gidişle' kullan.",
       "don't mention it": "Teşekküre verilen 'don’t mention it' yanıtını ASLA 'bundan bahsetme' diye çevirme; 'lafı bile olmaz', 'rica ederim' veya 'önemli değil' kullan.",
-      "ear to ear": "'grin / smile from ear to ear' deyimini ASLA 'kulaktan kulağa sırıtmak' diye çevirme; 'ağzı kulaklarına vararak sırıtmak / gülümsemek' kullan."
+      "ear to ear": "'grin / smile from ear to ear' deyimini ASLA 'kulaktan kulağa sırıtmak' diye çevirme; 'ağzı kulaklarına vararak sırıtmak / gülümsemek' kullan.",
+      "eyes widened / widen one's eyes": "'eyes widened / widened his/her eyes' deyimini ASLA 'gözleri genişledi' veya 'gözlerini genişletti' diye çevirme; 'gözleri fal taşı gibi açıldı', 'gözleri iri iri açıldı', 'gözlerini kocaman açtı' veya 'şaşkınlıkla gözlerini açtı' kullan.",
+      "turn on one's heel": "'turned on his/her heel' deyimini ASLA 'topuklarının üzerinde döndü' diye çevirme; 'arkasını dönüp', 'aniden arkasını döndü', 'hızla geriye döndü' veya 'dönüp uzaklaştı' kullan.",
+      "bed hair": "Sabah uyanıldığında dağılmış saç anlamındaki 'bed hair' ifadesini ASLA 'yatakta kıl' diye çevirme; 'dağınık uyku saçı' veya 'sabah saçı' kullan."
     },
     "polysemy": {
       "lap": "Diz/kucak anlamındaki 'lap' (ör. 'lap pillow', 'their laps') sözcüğünü ASLA 'tur' diye çevirme; 'kucak' veya 'diz' kullan ('victory lap' -> 'zafer turu' hariç).",
@@ -100,7 +105,8 @@
       "treat": "İkram/ısmarlama veya davranış anlamındaki 'treat' ('getting treated') fiilini ASLA tıbbi 'tedavi' diye çevirme; 'ısmarlamak', 'ikram etmek' veya 'davranmak' kullan (yalnızca tıbbi 'treatment' bağlamında 'tedavi' geçerlidir).",
       "date": "Romantik buluşma/randevu anlamındaki 'date' sözcüğünü ASLA takvim anlamıyla 'tarih' diye çevirme; 'randevu' veya 'buluşma' kullan ('release date' -> 'çıkış tarihi' hariç).",
       "dense": "Anlayışsız/saf kişi anlamındaki 'dense' sıfatını ASLA fiziksel 'yoğun' diye çevirme; 'kalın kafalı', 'anlayışsız' veya 'saf' kullan ('dense intensity' -> 'şiddetli yoğunluk' hariç).",
-      "period (school class)": "Okul ders saati anlamındaki 'first/second/fifth/sixth period' ifadesini ASLA 'dönem' diye çevirme; 'birinci/ikinci/beşinci/altıncı ders' kullan ('exam period' -> 'sınav dönemi' hariç)."
+      "period (school class)": "Okul ders saati anlamındaki 'first/second/fifth/sixth period' ifadesini ASLA 'dönem' diye çevirme; 'birinci/ikinci/beşinci/altıncı ders' kullan ('exam period' -> 'sınav dönemi' hariç).",
+      "class chair": "Okul bağlamında sınıf temsilcisi/başkanı anlamındaki 'class chair' ifadesini ASLA 'sınıf sandalyesi' diye çevirme; 'sınıf başkanı' kullan."
     },
     "polarity_negation": {
       "It's not like...": "İngilizce 'It’s not like...' / 'It was not like...' yadsıma kalıbını ASLA kelimesi kelimesine '...gibi değil' kalkesiyle çevirme ve çift olumsuzluk ('...madığım ... söylenemez') ya da retorik soru ('...medik mi') ile anlamı tersine çevirme; bağlama göre '...değilim ki', 'öyle bir şey değil', 'istediğimden değil' gibi doğal Türkçe yadsıma kur ('No, it’s not like that...' hariç)."
