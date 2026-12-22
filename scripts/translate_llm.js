@@ -1531,7 +1531,7 @@ function syncVolumePersistence(volCfg, finalData, touchedPageKeys = null) {
       const hasExistingBi =
         Object.prototype.hasOwnProperty.call(bilingualData, pg) && Array.isArray(existingBi);
       const shouldUpdate = touchedSet
-        ? !hasExistingBi || (touchedSet.has(pg) && existingBi.length === paras.length)
+        ? !hasExistingBi || touchedSet.has(pg)
         : !hasExistingBi || existingBi.length !== paras.length;
       if (!shouldUpdate) continue;
       let nextBi;
@@ -1545,16 +1545,68 @@ function syncVolumePersistence(volCfg, finalData, touchedPageKeys = null) {
         });
       } else if (hasExistingBi) {
         const used = new Set();
-        nextBi = paras.map((tr) => {
+        const tokenize = (s) =>
+          new Set(
+            String(s || '')
+              .toLocaleLowerCase('tr')
+              .replace(/[^\p{L}\p{N}]+/gu, ' ')
+              .trim()
+              .split(/\s+/)
+              .filter((w) => w.length >= 2)
+          );
+        const biTokens = existingBi.map((prev) =>
+          prev && typeof prev === 'object' && typeof prev.d === 'string' ? tokenize(prev.d) : new Set()
+        );
+        const mapped = new Array(paras.length).fill(null);
+
+        // 1) Exact match on prev.d === tr
+        paras.forEach((tr, pIdx) => {
           const matchIdx = existingBi.findIndex(
             (prev, idx) => !used.has(idx) && prev && typeof prev === 'object' && prev.d === tr
           );
           if (matchIdx !== -1) {
             used.add(matchIdx);
-            return existingBi[matchIdx];
+            mapped[pIdx] = existingBi[matchIdx];
           }
-          return { g: tr, d: tr };
         });
+
+        // 2) Substring or token-overlap fallback to preserve original g on touched/split paragraphs
+        paras.forEach((tr, pIdx) => {
+          if (mapped[pIdx]) return;
+          const trToks = tokenize(tr);
+          let bestIdx = -1;
+          let bestScore = 0;
+          existingBi.forEach((prev, idx) => {
+            if (used.has(idx) || !prev || typeof prev !== 'object' || typeof prev.g !== 'string') return;
+            const prevD = typeof prev.d === 'string' ? prev.d : '';
+            if (prevD && tr.length >= 6 && (prevD.includes(tr) || tr.includes(prevD))) {
+              const sc = 2 + Math.min(tr.length, prevD.length) / Math.max(tr.length, prevD.length, 1);
+              if (sc > bestScore) {
+                bestScore = sc;
+                bestIdx = idx;
+              }
+              return;
+            }
+            if (trToks.size === 0 || biTokens[idx].size === 0) return;
+            let inter = 0;
+            for (const tok of trToks) {
+              if (biTokens[idx].has(tok)) inter++;
+            }
+            const overlap = inter / Math.max(1, Math.min(trToks.size, biTokens[idx].size));
+            if (overlap >= 0.35 && overlap > bestScore) {
+              bestScore = overlap;
+              bestIdx = idx;
+            }
+          });
+          if (bestIdx !== -1) {
+            used.add(bestIdx);
+            mapped[pIdx] = { g: existingBi[bestIdx].g, d: tr };
+          } else {
+            mapped[pIdx] = { g: tr, d: tr };
+          }
+        });
+
+        nextBi = mapped;
       } else {
         nextBi = paras.map((tr) => ({ g: tr, d: tr }));
       }

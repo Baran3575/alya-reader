@@ -6,7 +6,7 @@
   function renderParagraph(t, doc, glosses = RU_ROMANIZED) {
     const d = doc || document;
     const el = d.createElement('p');
-    if (/^[“"—–{-]/.test(t)) {
+    if (/^[“"{]/.test(t)) {
       el.className = t[0] === '{' ? 'dialog dialog-ru' : 'dialog';
     } else if (/^[(\[]/.test(t)) {
       el.className = 'thought';

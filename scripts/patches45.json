@@ -3,14 +3,22 @@
   "51.3": "“Ne var, ha… Karaoke mi…? Of ya, elden ne gelir ki.” Ağzından çıkan isteksiz sözlerin tam aksine Kinjou yüzünde sevinçli bir ifadeyle koltuğundan fırladı ve dışarı çıkmak için hızla hazırlanmaya koyuldu. Yalnızca beş dakika içinde evden çıkıp karaoke salonunun yolunu tutmuştu. Aşağılık kişiliği yüzünden okulda yılan ya da akrep görmüş gibi nefret edilmesi ve arkadaş diyebileceği tek bir kişinin bile bulunmaması hiç şaşırtıcı değildi. Hayır, eskiden gerçekten hiç arkadaşı yoktu. Ta ki yaklaşık bir ay önce okulda Nonoa ona yaklaşana kadar.",
   "86.10": "Kendi fiziğiyle hiçbir kompleksi olmadığı anlaşılan Yuki, bir kabadayı gibi sert argümanlar öne sürdü. Kızının büyümesinden biraz endişelenen Kyotarou’nun",
   "127.2": "(Sen de farksız değilsin, seni gidi şımarık baş belası; bütün bunlara kim sebep oldu?)",
-  "200.4": "◇◇◇◇ “Demek sen o kişisin, ha! Onee-sama’ya yaklaşmaya cüret eden küstah hergele!”",
+  "200.4": [
+    "◇◇◇◇",
+    "“Demek sen o kişisin, ha! Onee-sama’ya yaklaşmaya cüret eden küstah hergele!”"
+  ],
   "338.2": "Bütün yeteneği ve samimiyetiyle. (Vay canına, bu nasıl sevimli bir yaratık böyle? Çok tatlı görünüyor.) Alisa’yı dudaklarını büzüp kulak uçları kızarırken görünce bu düşünceler kendiliğinden aklına geldi. Üstelik, yalnızca kendi zihninde olsa da, bıraktığı gülünç izlenimi hemen düşündü.",
+  "338.3": "(Ha… Bu gerçekten kötü bir huyum. Hemen oyuna girip şaka yapıyor, gerçek duygularımı gizlemeye çalışıyorum.) Kuze Masachika kendini böyle savunuyordu. Annesine duyduğu sevgiyi yitirmiş, o kıza duyduğu sevgiyi yitirmiş, hatta gururunu yitirmiş ve bugünkü Kuze Masachika’ya dönüşmüştü. Sonra farkına bile varmadan kimseyle doğrudan yüzleşmeye cesaret edemedi. Hep şakalaşıyor, alay ediyor, rol yapıyor, kimseyle derin bir bağ kurmuyordu.",
   "340.2": "“… Uuuu, of ya. Bu da neydi öyle?”",
   "341.7": "“Aman ya, insanın kendini tuhaf hissetmesi çok doğal, değil mi? Saçını öpmek bile yeterince mahrem bir şey… Ceza oyununda bile olsa yanağından öpülmek senin de hoşuna gitmezdi herhalde, değil mi?”",
   "344.2": "(Of be, acaba ne yaptığının ne kadar farkında?) Rahat bir gülümsemeyle yanına baktı ve Alisa’nın çok huzurlu görünen uyuyan yüzünü gördü. Yüzünde her zaman beliren ciddiyet ve tetikte hâlin yerini dingin, huzurlu bir ifade almıştı… Masachika’nın göğsünü sıcak ama kıpır kıpır bir duygu doldurdu.",
   "104.8": "“Hikâyenin sonunda başkarakter kalan sağ elini müdürün torununa verip hüzünlü bir gülümsemeyle ‘Ah, artık yemek yapamayacağım galiba’ dediğinde gözyaşlarını tutamayacaksın, değil mi?”",
   "32.1": "“Of…”",
-  "50.4": "“Hah!? Bu kız Guam’a niye gidiyor ki? Son zamanlarda iyice kendini beğenmiş görünüyor… Önce hesabına bir bakayım, sakalını tutuşturacak bir yorum var mı… Hmm? Pöf, bu da kim, tam hedefi vurdum ve kendim sinirlendim. Evet, o sadece fotoğrafı düzeltilmiş çirkin bir sürtük~”",
+  "50.0": [
+    "◇◇◇◇",
+    "“Kahretsin, ne Suou ne de Kujou sosyal medyada var… Öğrenci konseyi başkanı olmaya niyetli olduklarını göstermek istiyorlar ama dikkat çekmek de istemiyorlar, öyle mi? Havalı görünmeye çalışıyorlar, ha! Bu beni deli ediyor.”"
+  ],
+  "50.5": "“Hah!? Bu kız Guam’a niye gidiyor ki? Son zamanlarda iyice kendini beğenmiş görünüyor… Önce hesabına bir bakayım, sakalını tutuşturacak bir yorum var mı… Hmm? Pöf, bu da kim, tam hedefi vurdum ve kendim sinirlendim. Evet, o sadece fotoğrafı düzeltilmiş çirkin bir sürtük~”",
   "64.1": "“Ih!”",
   "72.4": "Ayano sessizce ramenini yudumlamaya yeniden başlayınca Alisa’nın endişesi daha da arttı. “Ih, bu ramen gerçekten acıymış~” deyip “Gerçekten, çok acı~” diyerek düşmanın önünde birlikte aralarındaki mesafeyi kısaltmaları mümkündü… ama bu türden belli belirsiz bir umut hemen kayboldu. Ayano, eşe ihtiyaç duymayan kıdemli bir savaşçıydı. Baştan beri tek acemi er oydu.",
   "72.5": "(Iı…)",
@@ -23,17 +31,20 @@
   "90.2": "“Ehhh~~? Şöyle dolgun mu dolgun güzel sarışın hizmetçiler yok mu~~?”",
   "96.7": "“!? Ih, e-evet, öyle mi?”",
   "108.1": "“Ih, gerçekten mi? Bu arada, ne kadar korkutucu?”",
+  "108.6": "‘Çatıda duran gölgeli siluet’. Ara sıra, girmenin yasak olduğu okul binasının çatısında duran siyah bir karaltı görülüyordu. Nedense hatları belirsizdi ve cinsiyeti bilinmiyordu, ama tanık olan öğrencilerin hepsi o karaltının güçlü, baskın bakışını hissediyordu.",
   "109.8": "“Ih, Masha-san?”",
   "110.2": "“Iıı~, ama şüphelenmediğin şeyden sorumlu tutulmazsın diye bir söz var, değil mi?”",
   "119.2": "“Ha? ‘Gerçek’ ne demek?… ıh, yoksa gerçekten hayalet mi var? Ama bunu nasıl kullanacağım…”",
   "122.3": "“Ih, sorun olur mu?”",
   "124.10": "“Iıı… shoujo mangalardaki kadar güzel değilmiş…”",
+  "125.1": "“Ee, ne yapacağız? Yedi gizeme karşı bir önlem olarak… bence en mantıklı ve en iyi açıklama, burada görünen kişinin sadece bir insan olduğunu anlatmak olurdu?”",
   "125.5": "“…Ih, ben mi?”",
   "126.2": "“Iı~ çatıda havai fişek oynamak… Öğle arası muşambaların üstünde… Saklanıp gizlice sigara içmek…”",
   "129.6": "“Ih, hangi yönden?”",
   "130.6": "Alisa’yı sakinleştirip ikna ederken Masachika sürgülü kapıyı açmaya çalıştı… Güm!",
   "131.2": "“Ih evet, cidden…”",
   "134.4": "“Hıh…”",
+  "134.8": "“Ne olmuş? Zaten başta bunun için gelmedik ki, hem ben kedinin sesini gerçekten duydum.”",
   "136.5": "(Iıı…)",
   "141.8": "“Off…!!”",
   "142.2": "“Evet. Yani, orada. Off~ ne iğrenç.”",
@@ -43,28 +54,78 @@
   "152.2": "“Hıhh!”",
   "195.5": "“Ha-Ha!? Zaten seni kim umursuyor ki! Sadece şakamı ciddiye aldığını sandım, o yüzden sadece emin olmak istedim, gerçekten!”",
   "204.3": "“Goho, gah, off!”",
+  "204.8": "“(Bir kadın, kararını çoktan vermiş bir erkeğe acıma göstermemelidir. Şefkat göstermek, onun kararlılığını hafife almakla eşdeğerdir desuwa.)”",
   "223.4": "“I-ığh… Hmm…”",
   "273.0": "Masachika’nın kendisi bile ikisinin ateşli bir ilişkiye girmesini istemiyordu. Kimse o güzel mavi denizin parlak kırmızıya dönmesini görmek istemez, değil mi?",
   "318.3": "“Ih, ımmm~… Zaten o kadar ileri gitmezdim, ama sanırım sadece birbirlerine zaten bağlı olan insanlar böyle bir şey yapar?”",
   "321.3": "“Ih! ~… Puha, evet, öyle düşünüyorum.”",
   "336.0": "“… Hıhh, tabii ki.”",
-  "338.3": "(Ha… Bu gerçekten kötü bir huyum. Hemen oyuna girip şaka yapıyor, gerçek duygularımı gizlemeye çalışıyorum.) Kuze Masachika kendini böyle savunuyordu. Annesine duyduğu sevgiyi yitirmiş, o kıza duyduğu sevgiyi yitirmiş, hatta gururunu yitirmiş ve bugünkü Kuze Masachika’ya dönüşmüştü. Sonra farkına bile varmadan kimseyle doğrudan yüzleşmeye cesaret edemedi. Hep şakalaşıyor, alay ediyor, rol yapıyor, kimseyle derin bir bağ kurmuyordu.",
   "48.1": "Çünkü o dördünün yanındayken Nonoa, “ailesinin hem modellik yapması hem de okuldaki popüler gruba uyum sağlaması yönündeki baskılarından bunalan, gerçekte ise bu koşulların altında nefes alamayan utangaç ve çekingen bir kız” rolünü oynuyordu. Bu tablo elbette gerçeğin tam tersiydi. “Utangaç ve çekingen kız” kimliği, Nonoa’nın bu dört kişinin acıma ve anlayışını kazanmak amacıyla baştan sona kurguladığı bir aldatmacadan ibaretti.",
   "107.3": "“Bazılarını duymuştum. Yanılmıyorsam ‘Çatıda Duran Gölgeli Siluet’, ‘Ters Dönmüş Heykel’ ve ‘Kırmızı Üniformalı Kız’…?”",
-  "108.6": "‘Çatıda duran gölgeli siluet’. Ara sıra, girmenin yasak olduğu okul binasının çatısında duran siyah bir karaltı görülüyordu. Nedense hatları belirsizdi ve cinsiyeti bilinmiyordu, ama tanık olan öğrencilerin hepsi o karaltının güçlü, baskın bakışını hissediyordu.",
-  "125.1": "“Ee, ne yapacağız? Yedi gizeme karşı bir önlem olarak… bence en mantıklı ve en iyi açıklama, burada görünen kişinin sadece bir insan olduğunu anlatmak olurdu?”",
   "170.3": "Aynen öyle, “Kırmızı Kız’ın Sureti”ndeki yara olduğu gibi aktarılmış gibi…",
   "171.0": "(Aslında, dürüst olmak gerekirse, bunun yalnızca bir uyarı olabileceğine dair içimde güçlü bir his var, ama… O varlığın şimdiden gerçek kurbanları oldu.) Touya, iki kurban hakkında bilgisi olduğunu söyledi. İlk olay geçen Kasım ayında meydana gelmişti. Koşu kulübünden bir erkek öğrenci, sağ bacağından yaralı olan “Kırmızı Liseli Kız” ile karşılaştı ve üç gün sonra, adamın topuğunda bir yırtık oluştu.",
-  "204.8": "“(Bir kadın, kararını çoktan vermiş bir erkeğe acıma göstermemelidir. Şefkat göstermek, onun kararlılığını hafife almakla eşdeğerdir desuwa.)”",
   "284.0": "(Neyse ki… Mangalarda sıkça görülen yanmış ya da alkollü yemeklere rastlamadım.) Öte yandan, yalnızca bakarak kimin pişirdiğini hemen anlayabileceğiniz bir yemek de yok… İlk bakışta, soldan sağa doğru yemeklerin isimleri şunlar: kızarmış pilav, kızarmış tavuk, haşlanmış gyoza, hamburger köftesi ve… Gizemli bir çorba.",
   "93.0": "Benim çocuklarıma böyle bir şey nasıl olabilirdi ki? …Başını iki yana sallayan Kyotarou bu düşünceyi kovmak için lafı açtı.",
   "184.4": "Chisaki’nin sözlerini duyan, karşısındaki çocuk bir anlığına ağzını açtı… Hemen ardından başını iki yana salladı.",
   "188.7": "Dalgın dalgın mırıldandıktan sonra Chisaki başını iki yana sallayarak, “Hayır, bu imkânsız, değil mi?” dedi.",
+  "188.8": [
+    "(Herhalde benim hiç de pes eden biri olmadığımı hissetmiş olmalı ki, öyle dedi ve öylece gitti.) Bunu kendi kendine söyledikten sonra Chisaki, o davetsiz misafiri hafızasından silmeye çalıştı. O kadar çaba gösteren karşı tarafa — bir bakıma — hafifçe ilgi duyduğunun farkında değildi.",
+    "◇◇◇◇"
+  ],
   "191.5": "Chisaki, bu sözler ağzından çıkar çıkmaz hemen başını iki yana salladı. Eğer durum böyleyse, o zaman ne olacak? O adamın kafasında bir sorun olmalı ki, o anda yapılan o ince reddi bu kadar ciddiye almış.",
   "246.2": "Maria’nın ağzından karamsar bir umut döküldü. Yine de hemen başını iki yana salladı ve kıvrılıp yüzünü yastığa gömdü.",
   "266.6": "Dinleyicinin bakış açısıyla bu, sonuca atlayıp sürece hiç değinmediği için epey mantıksız bir ifade gibi geliyor. Elbette, Alisa yine kız kardeşinin neyden bahsettiğini hiç anlamamıştı. Yine de hemen “Her zamanki gibi, ha?” diye düşündü ve anlamaya çalışmaktan vazgeçti, sonra başını iki yana sallayarak “Yare~ yare~” dedi.",
   "334.4": "(Yani hâlâ saklıyorsunuz…) Masachika, utanç verici geçmişi hatırlatıldığında zihinsel sağlığının aldığı hasarı hissederken konuya geri döndü.",
-  "134.8": "“Ne olmuş? Zaten başta bunun için gelmedik ki, hem ben kedinin sesini gerçekten duydum.”",
   "278.6": "…Nedense sadece sesi bile kulağa çok kötü geliyordu. Arkasını döndüğünde Touya ona tamamen sırtını dönmüştü. Masachika da o duyguyu çok iyi anlıyordu. (…Bunu düşünmemeliyim.) Masachika sessiz kaldı ve halden anladığını göstermek için elini hafifçe Touya’nın omzuna koydu.",
-  "331.4": "(Er ya da geç, muhtemelen bu konuşmadan bahsedilecektir!) Masachika, sanki söyleyecek söz bulamıyormuş gibi gözlerini kaçıran Alisa’ya içinden bağırdı. Sonra, bir anda beynini zorlayan Masachika, ortamı hiç okuyamayan kalın kafalı bir adam rolüne bürünmeye karar verdi."
+  "331.4": "(Er ya da geç, muhtemelen bu konuşmadan bahsedilecektir!) Masachika, sanki söyleyecek söz bulamıyormuş gibi gözlerini kaçıran Alisa’ya içinden bağırdı. Sonra, bir anda beynini zorlayan Masachika, ortamı hiç okuyamayan kalın kafalı bir adam rolüne bürünmeye karar verdi.",
+  "10.0": [
+    "Yuki içinden geçenleri belli etmemeye çalışarak yumuşacık gülümsedi. “Sorun değil, merak etme. Ben de senin ne hissettiğini anlıyorum.”",
+    "“…Gerçekten mi? Çok teşekkür ederim.”"
+  ],
+  "29.2": [
+    "“O-Onii-sama diye seslenmek… Ne kadar da değerli…”",
+    "Sonra bu cümle ağzından kaçtı. Kardeşlerin o beklenmedik, doğal sohbeti onun dayanma sınırını tamamen aşmış görünüyordu.",
+    "“…Sen gerçekten tam bir otakusun, değil mi?”"
+  ],
+  "113.0": "“Şey, yani, Başkan’ı suçlamak beyhude, ama… yorum yapmak istediğim çok şey var. Yani gacha, açıkça ‘yedi’ gizemi tamamlamak için uydurulmuş bir gizem, değil mi?”",
+  "157.8": "“O zaman önce resim odasına gidelim. Ondan sonra da okul binasını dolaşıp ‘kırmızı üniformalı kız’ın nerede olduğunu arayabiliriz.”",
+  "160.2": [
+    "{Öyleyse, vücudundaki en belirgin ben nerede?} (Masha)",
+    "{… Bu sorunun nesi var ki?} (Alya)",
+    "{Önemli değil, Kuze-kun zaten anlamaz} (Masha) Hayır, anlıyor. İkisi arasındaki konuşmayı tamamen anlamıştı, ama… Alisa, Masachika’ya hızlıca bir bakış attı ve burnunu çekerek başka yere baktı, sonra şöyle dedi…",
+    "{… Sağ bacağımın uyluk kısmında} (Alya)",
+    "(…Hou~) Hayır, bunlar neyden bahsediyorlar ki?"
+  ],
+  "283.0": [
+    "{Çünkü seni beni seçmeye zorlayacağım}",
+    "(Hmm, hmm~! “Yemeklerimi” kastediyor, değil mi?)",
+    "… Sonra arkadan, saldırgan bir kızın “aşk ilanı”na benzeyen bir Rusça cümleyle beklenmedik bir sürpriz duydu ve adımları biraz sendeledi."
+  ],
+  "283.3": [
+    "◇◇◇◇",
+    "“Öyleyse, Başkanım, Masachika-kun, afiyet olsun.”"
+  ],
+  "345.3": [
+    "(Demek içime atıp saklamışım…) Her ne kadar unutmaya çalışsa da hâlâ hatırlıyordu. Bu ona bir şeyi hatırlattı. Bunun nedeni Masachika’nın o kızı kalbinin derinliklerinden unutmak istememesiydi. Çünkü hâlâ pişmanlık duyuyor ve anılarındaki o kızı özlemeye devam ediyor.",
+    "{Masaaachika!}",
+    "Tuhaf takma ad hâlâ kafasında çınlıyordu. Sisin arkasından ona seslenen masum ses, kalbinin acımasına ve sıkışmasına neden oldu."
+  ],
+  "198.3": [
+    "Bu ne tür bir açıklamaydı? Chisaki şaşkın bir ifadeyle böyle düşünürken, etrafındaki herkes sahnedeki Touya’ya alkış tutuyordu. Etrafındaki atmosferden etkilenerek Chisaki de birkaç kez alkışlamıştı… Ve aceleyle elini indirdi. Yanaklarının yandığını hissedebiliyordu. İster refleks olarak alkışlamış olsun, ister başka bir şeyden dolayı… O anda Chisaki bunu anlayamıyordu.",
+    "◇◇◇◇",
+    "Sonra, yaz tatilinden sonraki açılış töreninin ertesi günü."
+  ],
+  "212.3": [
+    "Bunu söyledikten sonra Yuki yataktan kalktı ve dersine hazırlanmaya başladı. Ayano ona yardım ederken, sanki çoktan bir şeye karar vermiş gibi dudaklarını sıkıca kapalı tutuyordu.",
+    "◇◇◇◇",
+    "Birkaç gün sonra, Yuki Kuze ailesini ziyarete gitmek için hazırlanırken, Ayano aniden yanına yaklaştı."
+  ],
+  "227.1": [
+    "◇◇◇◇",
+    "“… Hmm~”"
+  ],
+  "238.2": [
+    "◇◇◇◇",
+    "“── Hmm? Ah, ah! Ah, çok acıyor! Ah, acaba uyku pozisyonum yanlış olduğu için mi bu kadar acıyor?”"
+  ]
 }

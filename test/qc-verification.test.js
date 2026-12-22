@@ -2080,6 +2080,201 @@ function testIntentionalDuplicatesAndExcessEllipses() {
   console.log('  ✓ Unbacked duplicate paragraph and excess bare/quoted ellipsis gates verified');
 }
 
+function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
+  console.log('Testing split patches, dash-started narration classification, inverted nested quotes, and inline divider/merged-turn QC...');
+  const os = require('os');
+  const { renderParagraph } = require(path.join(ROOT, 'public', 'app.js'));
+  const { hasNestedDoubleQuotes } = require(path.join(ROOT, 'scripts', 'qc', 'verify.js'));
+  const {
+    KNOWN_NESTED_QUOTES,
+    findInlineSceneDividers,
+    findMergedWhisperDialogueTurns,
+  } = require(path.join(ROOT, 'scripts', 'qc', 'cli.js'));
+  const { validatePatches, applyVolumePatches } = require(PATCH_SCRIPT);
+
+  // 1. renderParagraph must NOT assign .dialog to dash-started narration or list paragraphs
+  const doc = createMockDocument();
+  const dashSamples = [
+    '— Evet, tam da geçenlerde bir mangada okuduğum gibi.',
+    '—Ama… nazik.',
+    '– Alt madde açıklaması.',
+    '- Sonuncu sıra (0 kedi): Maria, Chisaki',
+    '-- Beş dakika sonra.',
+  ];
+  for (const sample of dashSamples) {
+    const el = renderParagraph(sample, doc);
+    assert.strictEqual(el.className, '', `Dash-started paragraph must not get .dialog: ${sample}`);
+    assert.strictEqual(el.textContent, sample);
+  }
+  assert.strictEqual(renderParagraph('“Merhaba.”', doc).className, 'dialog');
+  assert.strictEqual(renderParagraph('"Merhaba."', doc).className, 'dialog');
+  assert.strictEqual(renderParagraph('{Sen de}', doc).className, 'dialog dialog-ru');
+
+  // 2. hasNestedDoubleQuotes flags standard nested, inverted inner, and top-level inverted pairs
+  assert.strictEqual(
+    hasNestedDoubleQuotes('“Yani gacha, açıkça “yedi” gizemi tamamlamak için uydurulmuş, değil mi?”'),
+    true,
+    'Standard nested double quotes must be flagged'
+  );
+  assert.strictEqual(
+    hasNestedDoubleQuotes(
+      '“O zaman önce resim odasına gidelim. Ondan sonra da okul binasını dolaşıp” kırmızı üniformalı kız“ın nerede olduğunu arayabiliriz.”'
+    ),
+    true,
+    'Inverted closing-before-opening inner double quotes (V4.5 p.157[8] pattern) must be flagged'
+  );
+  assert.strictEqual(
+    hasNestedDoubleQuotes('“O zaman ”kırmızı kız“ nerede?”'),
+    true,
+    'Inverted inner double quotes with trailing space after opening quote must be flagged'
+  );
+  assert.strictEqual(
+    hasNestedDoubleQuotes('”Ters açılmış çift tırnak“'),
+    true,
+    'Top-level inverted double quotes must be flagged'
+  );
+  assert.strictEqual(
+    hasNestedDoubleQuotes('“Evet,” dedi Masachika, “gidelim.”'),
+    false,
+    'Valid dialogue split by narration tag must not be flagged'
+  );
+  assert.strictEqual(
+    hasNestedDoubleQuotes(
+      '“O zaman önce resim odasına gidelim. Ondan sonra da okul binasını dolaşıp ‘kırmızı üniformalı kız’ın nerede olduğunu arayabiliriz.”'
+    ),
+    false,
+    'Repaired Turkish single inner quotes must pass'
+  );
+  assert.strictEqual(
+    KNOWN_NESTED_QUOTES['4.5'] ? KNOWN_NESTED_QUOTES['4.5'].size : 0,
+    0,
+    'KNOWN_NESTED_QUOTES must have no active Volume 4.5 exemptions'
+  );
+
+  // 3. Inline scene dividers and adjacent merged whisper/dialogue turns detection
+  const divHits = findInlineSceneDividers({
+    '10': ['◇◇◇◇', '⋆⋅☆⋅⋆', '◇◇◇◇ “Ahhh.”', 'Bitti. ⋆⋅☆⋅⋆ “Başlayalım.”'],
+  });
+  assert.deepStrictEqual(
+    divHits.map((h) => h.key),
+    ['10.2', '10.3'],
+    'findInlineSceneDividers must flag inline dividers while allowing standalone dividers'
+  );
+
+  const mergedHits = findMergedWhisperDialogueTurns({
+    '20': [
+      '{Sen de}',
+      '“Hmm?”',
+      '{Sen de} “Hmm?”',
+      '“{Birinci}” “{İkinci}”',
+      '{Masaachika} {Ne?}',
+    ],
+  });
+  assert.deepStrictEqual(
+    mergedHits.map((h) => h.key),
+    ['20.2', '20.3', '20.4'],
+    'findMergedWhisperDialogueTurns must flag adjacent merged whisper/dialogue turns'
+  );
+
+  // 4. Paragraph split patches in scripts/patch.js (validation, multi-split, idempotency, bilingual sync)
+  const sampleData = {
+    '1': [
+      '{Birinci fısıltı} “Birinci cevap”',
+      'Ara anlatım.',
+      '{İkinci fısıltı} “İkinci cevap”',
+      'Eski satır.',
+    ],
+  };
+
+  // Reject invalid split parts (straight quote, empty array, overlapping keys)
+  assert.strictEqual(
+    validatePatches({ '1.0': [] }, sampleData).ok,
+    false,
+    'Empty split array must be rejected'
+  );
+  assert.strictEqual(
+    validatePatches({ '1.0': ['{Birinci fısıltı}', '"Düz tırnak"'] }, sampleData).ok,
+    false,
+    'Split part with straight quotes must be rejected'
+  );
+  assert.strictEqual(
+    validatePatches(
+      {
+        '1.0': ['{Birinci fısıltı}', '“Birinci cevap”'],
+        '1.1': 'Çakışan anahtar',
+      },
+      sampleData
+    ).ok,
+    false,
+    'Overlapping key inside an earlier split output range must be rejected'
+  );
+
+  // Multi-split + shifted string patch + bilingual.json sync + idempotent re-check
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'alya-split-patch-'));
+  try {
+    const finPath = path.join(tmpDir, 'paragraphs_final.json');
+    const biPath = path.join(tmpDir, 'bilingual.json');
+    const patchPath = path.join(tmpDir, 'patches.json');
+
+    fs.writeFileSync(finPath, JSON.stringify(sampleData, null, 2) + '\n');
+    fs.writeFileSync(
+      biPath,
+      JSON.stringify({
+        '1': [
+          { g: 'EN 0', d: '{Birinci fısıltı} “Birinci cevap”' },
+          { g: 'EN 1', d: 'Ara anlatım.' },
+          { g: 'EN 2', d: '{İkinci fısıltı} “İkinci cevap”' },
+          { g: 'EN 3', d: 'Eski satır.' },
+        ],
+      })
+    );
+    fs.writeFileSync(
+      patchPath,
+      JSON.stringify(
+        {
+          '1.0': ['{Birinci fısıltı}', '“Birinci cevap”'],
+          '1.3': ['{İkinci fısıltı}', '“İkinci cevap”'],
+          '1.5': 'Yeni satır.',
+        },
+        null,
+        2
+      ) + '\n'
+    );
+
+    const syntheticVol = { key: '99', slug: '99', finalFile: finPath, finalRel: finPath, bilingualFile: biPath };
+    const applyRes = applyVolumePatches(syntheticVol, { patchFile: patchPath, targetFile: finPath });
+    assert.strictEqual(applyRes.ok, true, `Split patch apply must succeed: ${applyRes.errors}`);
+
+    const afterFin = JSON.parse(fs.readFileSync(finPath, 'utf8'));
+    assert.deepStrictEqual(afterFin['1'], [
+      '{Birinci fısıltı}',
+      '“Birinci cevap”',
+      'Ara anlatım.',
+      '{İkinci fısıltı}',
+      '“İkinci cevap”',
+      'Yeni satır.',
+    ]);
+
+    const afterBi = JSON.parse(fs.readFileSync(biPath, 'utf8'));
+    assert.strictEqual(afterBi['1'].length, 6, 'bilingual.json must match post-split paragraph count');
+    assert.strictEqual(afterBi['1'][2].g, 'EN 1', 'Untouched paragraph must keep original bilingual g');
+    assert.strictEqual(afterBi['1'][5].g, 'EN 3', 'Shifted string-patched paragraph must keep original bilingual g');
+
+    // Re-running validatePatches on already-split output must be idempotent with all alreadyApplied === true
+    const recheck = validatePatches(JSON.parse(fs.readFileSync(patchPath, 'utf8')), afterFin);
+    assert.strictEqual(recheck.ok, true, `Idempotent recheck must pass: ${recheck.errors}`);
+    assert.strictEqual(
+      recheck.applied.every((item) => item.alreadyApplied),
+      true,
+      'All applied split and string patches must report alreadyApplied === true'
+    );
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  console.log('  ✓ Split patches, dash-started narration classifier, inverted nested quotes, and divider/merged-turn QC verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -2106,6 +2301,7 @@ function runAll() {
   testArgoAllahTanriSofteningPatchAndMultiVolLedgerGates();
   testAsteriskMarkupAndEnglishInterjectionGates();
   testIntentionalDuplicatesAndExcessEllipses();
+  testSplitPatchesDialogClassifierAndQuoteDividerQc();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 

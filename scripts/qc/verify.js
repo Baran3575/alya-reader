@@ -107,8 +107,9 @@ function hasUnbalancedDelim(str, open, close) {
 }
 
 function hasNestedDoubleQuotes(str) {
-  const quotes = str.match(/[“”]/g) || [];
-  if (quotes.length < 4 || quotes.length % 2 !== 0) return false;
+  const s = String(str || '');
+  const quotes = s.match(/[“”]/g) || [];
+  if (quotes.length < 2 || quotes.length % 2 !== 0) return false;
   let depth = 0;
   for (const ch of quotes) {
     if (ch === '“') {
@@ -116,8 +117,11 @@ function hasNestedDoubleQuotes(str) {
       if (depth > 1) return true;
     } else {
       depth--;
-      if (depth < 0) return false;
+      if (depth < 0) return true;
     }
+  }
+  if (quotes.length >= 4 && (/[\p{L}\p{N}]“/u.test(s) || /“\s/u.test(s))) {
+    return true;
   }
   return false;
 }

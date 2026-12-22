@@ -1,4 +1,4 @@
-// Elle düzeltmeler: patches.json { "sayfa.index": "yeni metin" }
+// Elle düzeltmeler: patches.json { "sayfa.index": "yeni metin" | ["parça 1", "parça 2", ...] }
 // Kullanım:
 //   node scripts/patch.js [--volume <v>]             # yamaları doğrula ve uygula
 //   node scripts/patch.js [--volume <v>] --dry-run   # yalnızca regresyon ve şema kontrolü yap (yazma)
@@ -32,6 +32,52 @@ function resolvePatchFile(volCfg) {
   return path.join(__dirname, patchFileName);
 }
 
+function validatePatchParagraphText(label, text, errors) {
+  if (typeof text !== 'string' || text.trim().length === 0) {
+    errors.push(`Yama metni boş olmayan bir dize olmalıdır: "${label}"`);
+    return;
+  }
+
+  if (/["']/.test(text)) {
+    errors.push(`Yama metninde düz tırnak/kesme bulundu: "${label}" -> lütfen kıvrık tırnak (“ ” ’) kullanın.`);
+  }
+
+  if (hasUnbalancedDelim(text, '{', '}')) {
+    errors.push(`Yama metninde dengesiz süslü parantez ({…}) bulundu: "${label}"`);
+  }
+
+  if (hasUnbalancedDelim(text, '[', ']')) {
+    errors.push(`Yama metninde dengesiz köşeli parantez ([…]) bulundu: "${label}"`);
+  }
+
+  if (CORNER_QUOTE_RE.test(text)) {
+    errors.push(`Yama metninde Japonca köşe tırnağı (『』「」) bulundu: "${label}"`);
+  }
+
+  if (CYRILLIC_RE.test(text)) {
+    errors.push(`Yama metninde Kiril karakteri bulundu: "${label}"`);
+  }
+
+  if (hasForbiddenPatchNote(text)) {
+    errors.push(`Yama metninde çevirmen notu bulundu: "${label}"`);
+  }
+
+  if (hasLiteralAsteriskProse(text)) {
+    errors.push(`Yama metninde ham yıldız imi (*) bulundu: "${label}"`);
+  }
+
+  const slangMatches = findEnSlangMatches(text);
+  if (slangMatches.length > 0) {
+    errors.push(`Yama metninde İngilizce ünlem/argo kalıntısı bulundu: "${label}" -> ${slangMatches.join(', ')}`);
+  }
+
+  const cleanEn = text.replace(/https?:\s*\/\/[^\n]+/gi, '');
+  const enMatches = cleanEn.match(EN_RESIDUE_RE);
+  if (enMatches && enMatches.length > 0) {
+    errors.push(`Yama metninde İngilizce kalıntı kelime bulundu: "${label}" -> ${enMatches.join(', ')}`);
+  }
+}
+
 function validatePatches(patches, data) {
   const errors = [];
   const warnings = [];
@@ -47,80 +93,119 @@ function validatePatches(patches, data) {
     };
   }
 
-  for (const [key, text] of Object.entries(patches)) {
+  const byPage = new Map();
+
+  for (const [key, val] of Object.entries(patches)) {
     // 1. Şema kontrolü: key ^\d+\.\d+$ formatında olmalı
     if (!/^\d+\.\d+$/.test(key)) {
       errors.push(`Geçersiz yama anahtarı: "${key}" (beklenen biçim: ^\\d+\\.\\d+$)`);
       continue;
     }
 
-    if (typeof text !== 'string') {
-      errors.push(`Yama metni dize olmalıdır: "${key}"`);
+    const isSplit = Array.isArray(val);
+    if (!isSplit && typeof val !== 'string') {
+      errors.push(`Yama metni dize veya dize dizisi olmalıdır: "${key}"`);
+      continue;
+    }
+    if (isSplit && val.length === 0) {
+      errors.push(`Bölme yaması en az bir paragraf içermelidir: "${key}"`);
       continue;
     }
 
     const [pg, idxStr] = key.split('.');
     const idx = Number(idxStr);
+    if (!byPage.has(pg)) byPage.set(pg, []);
+    byPage.get(pg).push({ key, pg, idx, val, isSplit, parts: isSplit ? val : [val] });
+  }
 
-    // 2. Paragraf varlık kontrolü
-    if (!data[pg] || data[pg][idx] === undefined) {
-      errors.push(`Hedef paragraf mevcut değil: sayfa ${pg}, indeks ${idx} (anahtar: ${key})`);
-      continue;
-    }
+  for (const [pg, entries] of byPage.entries()) {
+    entries.sort((a, b) => a.idx - b.idx);
+    const pageArr = data && Array.isArray(data[pg]) ? data[pg].slice() : null;
+    let minNextIdx = 0;
 
-    // 3. Sıfır tolerans format kontrolleri
-    if (/["']/.test(text)) {
-      errors.push(`Yama metninde düz tırnak/kesme bulundu: "${key}" -> lütfen kıvrık tırnak (“ ” ’) kullanın.`);
-    }
+    for (const entry of entries) {
+      const { key, idx, val, isSplit, parts } = entry;
 
-    if (hasUnbalancedDelim(text, '{', '}')) {
-      errors.push(`Yama metninde dengesiz süslü parantez ({…}) bulundu: "${key}"`);
-    }
+      // 2. Paragraf varlık ve çakışma kontrolü
+      if (!pageArr || pageArr[idx] === undefined) {
+        errors.push(`Hedef paragraf mevcut değil: sayfa ${pg}, indeks ${idx} (anahtar: ${key})`);
+        continue;
+      }
 
-    if (hasUnbalancedDelim(text, '[', ']')) {
-      errors.push(`Yama metninde dengesiz köşeli parantez ([…]) bulundu: "${key}"`);
-    }
+      if (idx < minNextIdx) {
+        errors.push(`Çakışan bölme yaması aralığı: "${key}" (önceki bölme indeksi ${minNextIdx} sınırına ulaşıyor)`);
+        continue;
+      }
 
-    if (CORNER_QUOTE_RE.test(text)) {
-      errors.push(`Yama metninde Japonca köşe tırnağı (『』「」) bulundu: "${key}"`);
-    }
+      // 3. Sıfır tolerans format kontrolleri (her çıktı paragrafı için)
+      const beforeErrCount = errors.length;
+      parts.forEach((part, partIdx) => {
+        const label = isSplit ? `${key}[${partIdx}]` : key;
+        validatePatchParagraphText(label, part, errors);
+      });
+      if (errors.length > beforeErrCount) {
+        minNextIdx = idx + parts.length;
+        continue;
+      }
 
-    if (CYRILLIC_RE.test(text)) {
-      errors.push(`Yama metninde Kiril karakteri bulundu: "${key}"`);
-    }
+      // 4. Uygulanmışlık ve regresyon kontrolü
+      const orig = pageArr[idx];
+      const alreadyApplied = isSplit
+        ? pageArr.length >= idx + parts.length && parts.every((p, off) => pageArr[idx + off] === p)
+        : orig === val;
 
-    if (hasForbiddenPatchNote(text)) {
-      errors.push(`Yama metninde çevirmen notu bulundu: "${key}"`);
-    }
+      let beforeScore;
+      let afterScore;
+      let notes = [];
 
-    if (hasLiteralAsteriskProse(text)) {
-      errors.push(`Yama metninde ham yıldız imi (*) bulundu: "${key}"`);
-    }
+      if (alreadyApplied) {
+        beforeScore = parts.reduce((sum, p, off) => sum + score(pg, idx + off, pageArr[idx + off]).score, 0);
+        afterScore = beforeScore;
+      } else if (isSplit) {
+        const sBefore = score(pg, idx, orig);
+        const sAfterParts = parts.map((p, off) => score(pg, idx + off, p));
+        beforeScore = sBefore.score;
+        afterScore = sAfterParts.reduce((sum, s) => sum + s.score, 0);
+        notes = sAfterParts.flatMap((s) => s.notes);
+      } else {
+        const sBefore = score(pg, idx, orig);
+        const sAfter = score(pg, idx, val);
+        beforeScore = sBefore.score;
+        afterScore = sAfter.score;
+        notes = sAfter.notes;
+      }
 
-    const slangMatches = findEnSlangMatches(text);
-    if (slangMatches.length > 0) {
-      errors.push(`Yama metninde İngilizce ünlem/argo kalıntısı bulundu: "${key}" -> ${slangMatches.join(', ')}`);
-    }
+      const diff = afterScore - beforeScore;
+      scoreDiffSum += diff;
 
-    const cleanEn = text.replace(/https?:\s*\/\/[^\n]+/gi, '');
-    const enMatches = cleanEn.match(EN_RESIDUE_RE);
-    if (enMatches && enMatches.length > 0) {
-      errors.push(`Yama metninde İngilizce kalıntı kelime bulundu: "${key}" -> ${enMatches.join(', ')}`);
-    }
+      if (afterScore > beforeScore) {
+        errors.push(
+          `Regresyon hatası: "${key}" yaması kusur puanını artırıyor: ${beforeScore} -> ${afterScore} (+${diff}) [notlar: ${notes.join(', ')}]`
+        );
+      } else {
+        if (!alreadyApplied) {
+          if (isSplit) {
+            pageArr.splice(idx, 1, ...parts);
+          } else {
+            pageArr[idx] = val;
+          }
+        }
+        applied.push({
+          key,
+          pg,
+          idx,
+          orig,
+          text: val,
+          parts,
+          isSplit,
+          alreadyApplied,
+          before: beforeScore,
+          after: afterScore,
+          diff,
+        });
+      }
 
-    // 4. Regresyon kontrolü: puan artmamalı (kalite düşmemeli)
-    const orig = data[pg][idx];
-    const sBefore = score(pg, idx, orig);
-    const sAfter = score(pg, idx, text);
-    const diff = sAfter.score - sBefore.score;
-    scoreDiffSum += diff;
-
-    if (sAfter.score > sBefore.score) {
-      errors.push(
-        `Regresyon hatası: "${key}" yaması kusur puanını artırıyor: ${sBefore.score} -> ${sAfter.score} (+${diff}) [notlar: ${sAfter.notes.join(', ')}]`
-      );
-    } else {
-      applied.push({ key, pg, idx, orig, text, before: sBefore.score, after: sAfter.score, diff });
+      minNextIdx = idx + parts.length;
     }
   }
 
@@ -161,9 +246,13 @@ function applyVolumePatches(volCfg, opts = {}) {
 
   const touchedPages = new Set();
   for (const item of result.applied) {
-    if (fin[item.pg][item.idx] !== item.text) {
+    if (!item.alreadyApplied) {
       touchedPages.add(String(item.pg));
-      fin[item.pg][item.idx] = item.text;
+      if (item.isSplit) {
+        fin[item.pg].splice(item.idx, 1, ...item.parts);
+      } else {
+        fin[item.pg][item.idx] = item.text;
+      }
     }
   }
 
@@ -212,7 +301,7 @@ if (require.main === module) {
     }
 
     if (checkMode) {
-      const unapplied = result.applied.filter((item) => item.orig !== item.text);
+      const unapplied = result.applied.filter((item) => !item.alreadyApplied);
       if (unapplied.length > 0) {
         console.error(
           `\n✗ Yama eşitleme hatası (Cilt ${volCfg.key}): ${unapplied.length} yama ${volCfg.finalRel} dosyasına uygulanmamış (${unapplied.slice(0, 5).map((u) => u.key).join(', ')})`
