@@ -2080,6 +2080,127 @@ function testIntentionalDuplicatesAndExcessEllipses() {
   console.log('  ✓ Unbacked duplicate paragraph and excess bare/quoted ellipsis gates verified');
 }
 
+function testBodyGlossaryDereAndSuffixHarmonyGates() {
+  console.log('Testing body glossary, Dere preservation, and Turkish suffix harmony gates...');
+  const {
+    buildGlossaryForbiddenRules,
+    findBodyGlossaryViolations,
+  } = require('../scripts/qc/cli');
+  const { findBrokenSuffixMatches } = require('../scripts/qc/verify');
+  const { detectPairMeaningIssues } = require('../scripts/qc/audit_meaning');
+
+  // 1. Unit tests: buildGlossaryForbiddenRules ignores _-prefixed metadata keys & catches bare/inflected stems
+  const rules = buildGlossaryForbiddenRules();
+  assert(rules.every((r) => !r.from.startsWith('_')), 'buildGlossaryForbiddenRules must ignore _-prefixed metadata keys');
+
+  const glossaryBad = findBodyGlossaryViolations({
+    '10': [
+      'Kyotarou odaya girdi.',
+      'Kyoutaro’nun planı işledi.',
+      'Disiplin komitesinin kararı kesindi.',
+      'Masachika-oniichan buraya gel.',
+      'Seirei Lisesi Gakuen’e yeni girdi.',
+      'Bu öğrenci topluluğu için önemli.',
+    ],
+  }, rules);
+  assert.strictEqual(glossaryBad.length, 6, `Expected 6 body glossary violations, got ${glossaryBad.length}`);
+
+  const glossaryGood = findBodyGlossaryViolations({
+    '10': [
+      'Kyoutarou’nun planı Disiplin Kurulunun onayından geçti.',
+      'Onii-chan, Seirei Akademisi’ne gidiyoruz.',
+      'Maria sanki bir şey söyleyecekmiş gibi Sayaka sandalyesine baktı.',
+      'Öğrenci konseyi kararını verdi.',
+    ],
+  }, rules);
+  assert.strictEqual(glossaryGood.length, 0, `Clean glossary prose must have 0 violations, got: ${glossaryGood.join('; ')}`);
+
+  // 2. Unit tests: findBrokenSuffixMatches catches vowel harmony & missing buffer consonants, exempts loanwords
+  const badSuffixes = [
+    'Onii-chan’in odası',
+    'Onii-chan’le evlenirse',
+    'Sumire’e karşı',
+    'Sumire’in araştırması',
+    'Slit-Paisen’ı gözden kaçırdı',
+    'XX-chan’in sandığı',
+    'Alya-hime’ın yardımı',
+    'Ayame’e karşı',
+    'Başkan’in villası',
+  ];
+  for (const sample of badSuffixes) {
+    const hits = findBrokenSuffixMatches(sample);
+    assert(hits.length > 0, `Expected broken suffix match for: ${sample}`);
+  }
+
+  const goodSuffixes = [
+    'Onii-chan’ın odası ve Onii-chan’la konuşması',
+    'Sumire’ye karşı Sumire’nin araştırması',
+    'Slit-Paisen’i ve XX-chan’ın hayranları',
+    'Alya-hime’nin ve Ayame’ye destek',
+    'Kyoutarou’nun ve Başkan’ın kararı',
+    'Fortitude’un gücü, Beatrice’e bakış, USB’de kayıt, Cosplay’in tadı',
+  ];
+  for (const sample of goodSuffixes) {
+    const hits = findBrokenSuffixMatches(sample);
+    assert.strictEqual(hits.length, 0, `Expected 0 suffix errors for clean sample "${sample}", got: ${hits.join(', ')}`);
+  }
+
+  // 3. Unit tests: bilingual Dere preservation in detectPairMeaningIssues
+  const dereLost = detectPairMeaningIssues(
+    "For some reason, he could accept Alisa's dere side without being moved.",
+    'Nedense Alisa’nın bu utangaç hâlini hiç sarsılmadan kabullenebiliyordu.'
+  );
+  assert(
+    dereLost.some((iss) => iss.kind === 'lost-dere-term'),
+    'detectPairMeaningIssues must flag lost-dere-term when EN has dere and TR drops it'
+  );
+
+  const derePreserved = detectPairMeaningIssues(
+    "For some reason, he could accept Alisa's dere side without being moved.",
+    'Nedense Alisa’nın bu Dere yanını hiç sarsılmadan kabullenebiliyordu.'
+  );
+  assert(
+    !derePreserved.some((iss) => iss.kind === 'lost-dere-term'),
+    'detectPairMeaningIssues must pass when TR preserves Dere'
+  );
+
+  // 4. Strict CLI regression tests: body glossary, suffix harmony, and lost Dere fail with exit code 1
+  const v5Path = path.join(ROOT, 'data5', 'paragraphs_final.json');
+  withExactFileRestore(v5Path, (orig) => {
+    // 4a. Inflected body glossary violation
+    const dGloss = JSON.parse(orig);
+    dGloss['16'][0] = '“Kyotarou’nun ve Disiplin komitesinin kararı bu.”';
+    fs.writeFileSync(v5Path, JSON.stringify(dGloss));
+    const resGloss = runCLI(['--volume', '5', '--strict'], false);
+    assert.strictEqual(resGloss.code, 1, 'Inflected body glossary violation must fail strict CLI');
+    assert(
+      resGloss.out.includes('sözlük / terminoloji ihlali (gövde metni)'),
+      'CLI output must report body glossary violation'
+    );
+
+    // 4b. Harmonic & buffer-consonant suffix errors
+    const dSuf = JSON.parse(orig);
+    dSuf['16'][0] = '“Onii-chan’in odasında Sumire’e bir mektup bıraktı.”';
+    fs.writeFileSync(v5Path, JSON.stringify(dSuf));
+    const resSuf = runCLI(['--volume', '5', '--strict'], false);
+    assert.strictEqual(resSuf.code, 1, 'Turkish suffix harmony/buffer error must fail strict CLI');
+    assert(resSuf.out.includes('bozuk ek / kök birleşimi'), 'CLI output must report broken suffix');
+  });
+
+  // 4c. Dropped Dere in Volume 4 fails strict CLI
+  const v4Path = path.join(ROOT, 'data', 'paragraphs_final.json');
+  withExactFileRestore(v4Path, (orig) => {
+    const dDere = JSON.parse(orig);
+    dDere['98'][9] = dDere['98'][9].replace('Dere yanını', 'utangaç hâlini');
+    fs.writeFileSync(v4Path, JSON.stringify(dDere));
+    const resDere = runCLI(['--volume', '4', '--strict'], false);
+    assert.strictEqual(resDere.code, 1, 'Dropped Dere term must fail strict CLI');
+    assert(resDere.out.includes('lost-dere-term'), 'CLI output must report lost-dere-term');
+  });
+
+  console.log('  ✓ Body glossary, Dere preservation, and Turkish suffix harmony gates verified');
+}
+
 function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
   console.log('Testing index-stable visual splits, dash-started narration classification, inverted nested quotes, and inline divider/merged-turn QC...');
   const os = require('os');
@@ -2351,6 +2472,7 @@ function runAll() {
   testArgoAllahTanriSofteningPatchAndMultiVolLedgerGates();
   testAsteriskMarkupAndEnglishInterjectionGates();
   testIntentionalDuplicatesAndExcessEllipses();
+  testBodyGlossaryDereAndSuffixHarmonyGates();
   testSplitPatchesDialogClassifierAndQuoteDividerQc();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }

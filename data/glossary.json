@@ -26,6 +26,9 @@
   "Otakular": "Otakular",
   "Oniichan": "Onii-chan",
   "Kyotaro": "Kyoutarou",
+  "Kyotarou": "Kyoutarou",
+  "Kyoutaro": "Kyoutarou",
+  "Seirei Lisesi Gakuen": "Seirei Akademisi",
   "Yarık-paisen": "Slit-Paisen",
   "Rus Deresi": "Rus Dere",
   "Rusça Cilve": "Rus Dere",
@@ -101,6 +104,9 @@
     },
     "polarity_negation": {
       "It's not like...": "İngilizce 'It’s not like...' / 'It was not like...' yadsıma kalıbını ASLA kelimesi kelimesine '...gibi değil' kalkesiyle çevirme ve çift olumsuzluk ('...madığım ... söylenemez') ya da retorik soru ('...medik mi') ile anlamı tersine çevirme; bağlama göre '...değilim ki', 'öyle bir şey değil', 'istediğimden değil' gibi doğal Türkçe yadsıma kur ('No, it’s not like that...' hariç)."
+    },
+    "special_terms": {
+      "Dere": "Anime ve light-novel özel terimi 'Dere' (ve 'Rus Dere', 'Tsundere' vb. bileşikleri) Türkçe çeviride zorunlu olarak korunur; ASLA 'Cilve' diye çevirme ve 'utangaç hâlini', 'sevgi dolu cümle' gibi genel Türkçe ifadelerle değiştirme."
     }
   }
 }
