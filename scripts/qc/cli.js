@@ -107,9 +107,9 @@ const KNOWN_PAGE_SPLIT_QUOTES = {
   '4.5': new Set(),
 };
 
-// Salt okunur Cilt 4.5 içindeki bilinen iç içe çift tırnak istisnası
+// Bilinen iç içe çift tırnak istisnaları (tüm eski istisnalar onarıldı)
 const KNOWN_NESTED_QUOTES = {
-  '4.5': new Set(['113.0']),
+  '4.5': new Set(),
 };
 
 // Kapsam dışı / salt okunur ciltlerdeki bilinen sen/siz ve -sama hitap istisnaları
@@ -538,6 +538,38 @@ function findNestedQuotes(data, vol) {
   return nested;
 }
 
+const INLINE_SCENE_DIVIDER_RE = /(?:◇{4}|⋆⋅☆⋅⋆)/;
+const STANDALONE_SCENE_DIVIDER_RE = /^\s*(?:◇{4}|⋆⋅☆⋅⋆)\s*$/;
+const MERGED_WHISPER_DIALOGUE_RE = /\}\s*“|”\s*\{|\}\s*\{|”\s*“/;
+
+function findInlineSceneDividers(data) {
+  const hits = [];
+  for (const [pg, arr] of Object.entries(data)) {
+    arr.forEach((text, i) => {
+      const s = String(text || '');
+      const segments = s.split('\n');
+      if (segments.some((seg) => INLINE_SCENE_DIVIDER_RE.test(seg) && !STANDALONE_SCENE_DIVIDER_RE.test(seg))) {
+        hits.push({ key: `${pg}.${i}`, text: s.slice(0, 100) });
+      }
+    });
+  }
+  return hits;
+}
+
+function findMergedWhisperDialogueTurns(data) {
+  const hits = [];
+  for (const [pg, arr] of Object.entries(data)) {
+    arr.forEach((text, i) => {
+      const s = String(text || '');
+      const segments = s.split('\n');
+      if (segments.some((seg) => MERGED_WHISPER_DIALOGUE_RE.test(seg))) {
+        hits.push({ key: `${pg}.${i}`, text: s.slice(0, 100) });
+      }
+    });
+  }
+  return hits;
+}
+
 function findRegisterViolations(data, vol) {
   const known = KNOWN_REGISTER_EXCEPTIONS[vol] || new Set();
   const issues = [];
@@ -819,6 +851,22 @@ function main() {
         details: nestedQuotes.map((n) => `s${n.key}: ${n.text}`),
       });
     }
+    const inlineDividers = findInlineSceneDividers(data);
+    if (inlineDividers.length > 0) {
+      hardFails.push({
+        label: 'metinle birleşik sahne ayırıcı',
+        value: inlineDividers.length,
+        details: inlineDividers.map((d) => `s${d.key}: ${d.text}`),
+      });
+    }
+    const mergedTurns = findMergedWhisperDialogueTurns(data);
+    if (mergedTurns.length > 0) {
+      hardFails.push({
+        label: 'birleşik fısıltı/diyalog sırası',
+        value: mergedTurns.length,
+        details: mergedTurns.map((m) => `s${m.key}: ${m.text}`),
+      });
+    }
     const registerIssues = findRegisterViolations(data, vol);
     if (registerIssues.length > 0) {
       hardFails.push({
@@ -1054,6 +1102,8 @@ module.exports = {
   validateVolumeIllustrations,
   findUnclosedQuotes,
   findNestedQuotes,
+  findInlineSceneDividers,
+  findMergedWhisperDialogueTurns,
   findRegisterViolations,
   findSourceLigatureViolations,
   findSemanticMeaningViolations,
