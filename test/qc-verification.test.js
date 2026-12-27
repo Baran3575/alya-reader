@@ -1521,6 +1521,13 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     ['“Quite right, the class chair has a different look……!”', '“Çok doğru, sınıf sandalyesinin farklı bir görünümü var……!”', 'class-chair-polysemy'],
     ['Sloppy, frequently has bed hair, always looking at my chest.', 'Özensiz, sık sık yatakta kılları var, her zaman göğsüme bakıyor.', 'bed-hair-calque'],
     ['Without realizing it, Alisa was falling right into Nonoa’s trap.', 'Alisa istem dışı doğrudan Nonoa’nın tuzağına düşüyordu.', 'without-realizing-calque'],
+    ['“And your band outfit was super cool too!”', '“Ve bando kıyafetiniz de çok güzeldi!”', 'band-outfit-bando-false-friend'],
+    ['“I wouldn’t mix personal and class matters like that.”', '“Kişisel meseleleri sınıfsal meselelerle karıştırmazdım.”', 'class-matters-sinifsal-false-friend'],
+    ['“Alya gets intimidated by high-spirited people.”', '“Alya yüksek ruhlu insanlardan korkan biri.”', 'high-spirited-calque'],
+    ['“Now, now.”', '“Şimdi, şimdi.”', 'now-now-calque'],
+    ['across the distance of a dozen meters.', 'bir düzine metrelik mesafe boyunca.', 'dozen-measure-calque'],
+    ['memories from several dozen minutes ago flashed through his mind.', 'birkaç düzine dakika öncesine ait anılar zihninde canlandı.', 'dozen-measure-calque'],
+    ['Borrowing from a stranger is impossible.', 'Bir yabancıdan borç almak imkânsızdır.', 'scavenger-borrow-loan-false-friend'],
   ];
   for (const [enCase, trCase, expectedKind] of polysemyIdiomAndNotLikeCases) {
     const found = detectPairMeaningIssues(enCase, trCase);
@@ -1547,6 +1554,13 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     ['Sloppy, frequently has bed hair.', 'Özensiz, sık sık dağınık uyku saçı oluyor.'],
     ['Without realizing it, Alisa fell into the trap.', 'Alisa farkına varmadan tuzağa düştü.'],
     ['He flinched involuntarily.', 'İstem dışı irkildi.'],
+    ['“And your band outfit was super cool too!”', '“Ve grup kıyafetiniz de çok güzeldi!”'],
+    ['“I wouldn’t mix personal and class matters like that.”', '“Kişisel meseleleri sınıf işleriyle karıştırmazdım.”'],
+    ['“Alya gets intimidated by high-spirited people.”', '“Alya coşkulu insanlardan korkan biri.”'],
+    ['“Now, now.”', '“Sakin ol, sakin ol.”'],
+    ['across the distance of a dozen meters.', 'on küsur metrelik mesafe boyunca.'],
+    ['Borrowing from a stranger is impossible.', 'Bir yabancıdan ödünç istemek imkânsızdır.'],
+    ['He had to borrow money from a friend.', 'Bir arkadaşından borç almak zorunda kaldı.'],
   ];
   for (const [enClean, trClean] of polysemyAndNotLikeExclusions) {
     assert.deepStrictEqual(
@@ -2562,6 +2576,83 @@ function testCalqueDetectorsAndCliRatchetGate() {
   console.log('  ✓ 7 calque detectors (positive/negative), non-inflating evaluateData metrics, and CLI ratchet gate verified');
 }
 
+function testJpPunctuationZeroToleranceGates() {
+  console.log('Testing Japanese double-ellipsis (……) and tilde/wave-dash (~ / 〜) zero-tolerance gates in patch.js and cli.js...');
+  const { validatePatches } = require(PATCH_SCRIPT);
+  const { runVerify } = require(path.join(ROOT, 'scripts', 'qc', 'verify.js'));
+
+  const sampleData = { '1': ['“Merhaba dünya.”'] };
+
+  // 1. patch.js rejects ……, ~, and 〜 on enforced volumes (6, 7, 8)
+  for (const vol of ['6', '7', '8']) {
+    const rEll = validatePatches({ '1.0': '“Merhaba…… dünya.”' }, sampleData, { volumeKey: vol });
+    assert.strictEqual(rEll.ok, false, `Vol ${vol} patch with …… must be rejected`);
+    assert(
+      rEll.errors.some((e) => e.includes('Japonca çift üç nokta')),
+      `Vol ${vol} …… error must include Turkish diagnostic: ${rEll.errors.join('; ')}`
+    );
+
+    const rTilde = validatePatches({ '1.0': '“Merhaba dünya~”' }, sampleData, { volumeKey: vol });
+    assert.strictEqual(rTilde.ok, false, `Vol ${vol} patch with ~ must be rejected`);
+    assert(
+      rTilde.errors.some((e) => e.includes('Japonca dalga/tilde')),
+      `Vol ${vol} ~ error must include Turkish diagnostic: ${rTilde.errors.join('; ')}`
+    );
+
+    const rWave = validatePatches({ '1.0': '“Merhaba dünya〜”' }, sampleData, { volumeKey: vol });
+    assert.strictEqual(rWave.ok, false, `Vol ${vol} patch with 〜 must be rejected`);
+    assert(
+      rWave.errors.some((e) => e.includes('Japonca dalga/tilde')),
+      `Vol ${vol} 〜 error must include Turkish diagnostic: ${rWave.errors.join('; ')}`
+    );
+  }
+
+  // 2. patch.js allows legacy volumes (e.g. Vol 4) to remain exempt
+  const legacyRes = validatePatches({ '1.0': '“Merhaba…… dünya~”' }, sampleData, { volumeKey: '4' });
+  assert.strictEqual(legacyRes.ok, true, `Legacy Vol 4 patch should stay exempt: ${legacyRes.errors.join('; ')}`);
+
+  // 3. Clean Volumes 6–8 report 0 for both rows in verify.js
+  for (const vol of ['6', '7', '8']) {
+    const vPath = path.join(ROOT, `data${vol}`, 'paragraphs_final.json');
+    const vRes = runVerify(vPath);
+    const ellRow = vRes.rows.find((r) => r[2].includes('Japonca çift üç nokta'));
+    const tildeRow = vRes.rows.find((r) => r[2].includes('Japonca dalga/tilde'));
+    assert(ellRow && ellRow[1] === 0, `Vol ${vol} must have 0 …… in verify.js`);
+    assert(tildeRow && tildeRow[1] === 0, `Vol ${vol} must have 0 [~〜] in verify.js`);
+  }
+
+  // 4. scripts/qc/cli.js rejects ……, ~, and 〜 on enforced Volume 6 with exit code 1 and Turkish diagnostics
+  const v6Path = path.join(ROOT, 'data6', 'paragraphs_final.json');
+  withExactFileRestore(v6Path, (orig) => {
+    const dataEll = JSON.parse(orig);
+    const firstPg = Object.keys(dataEll).find((p) => Array.isArray(dataEll[p]) && dataEll[p].length > 0);
+    dataEll[firstPg][0] = `${dataEll[firstPg][0]} ……`;
+    fs.writeFileSync(v6Path, JSON.stringify(dataEll));
+
+    const resEll = runCLI(['--volume', '6', '--strict'], false);
+    assert.strictEqual(resEll.code, 1, 'Injected …… in Vol 6 must fail CLI');
+    assert(resEll.out.includes('Japonca çift üç nokta'), 'CLI output must report Japonca çift üç nokta');
+
+    const dataTilde = JSON.parse(orig);
+    dataTilde[firstPg][0] = `${dataTilde[firstPg][0]}~`;
+    fs.writeFileSync(v6Path, JSON.stringify(dataTilde));
+
+    const resTilde = runCLI(['--volume', '6', '--strict'], false);
+    assert.strictEqual(resTilde.code, 1, 'Injected ~ in Vol 6 must fail CLI');
+    assert(resTilde.out.includes('Japonca dalga/tilde'), 'CLI output must report Japonca dalga/tilde');
+
+    const dataWave = JSON.parse(orig);
+    dataWave[firstPg][0] = `${dataWave[firstPg][0]}〜`;
+    fs.writeFileSync(v6Path, JSON.stringify(dataWave));
+
+    const resWave = runCLI(['--volume', '6', '--strict'], false);
+    assert.strictEqual(resWave.code, 1, 'Injected 〜 in Vol 6 must fail CLI');
+    assert(resWave.out.includes('Japonca dalga/tilde'), 'CLI output must report Japonca dalga/tilde');
+  });
+
+  console.log('  ✓ Japanese double-ellipsis and tilde/wave-dash zero-tolerance gates verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -2591,6 +2682,7 @@ function runAll() {
   testBodyGlossaryDereAndSuffixHarmonyGates();
   testSplitPatchesDialogClassifierAndQuoteDividerQc();
   testCalqueDetectorsAndCliRatchetGate();
+  testJpPunctuationZeroToleranceGates();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 
