@@ -26,7 +26,11 @@ const {
 const { AD_RE, LEAKED_FOOTNOTE_RE, isOcrGarbleParagraph, scanSourceAds } = require('./en_ads');
 const { findLigaturePages } = require('./en_quality');
 const { auditVolumeMeaning } = require('./audit_meaning');
-const { findUnbackedDuplicateParagraphs, findSourceAbsentEllipses } = require('./fidelity');
+const {
+  findUnbackedDuplicateParagraphs,
+  findSourceAbsentEllipses,
+  findCrossPageSplitIssues,
+} = require('./fidelity');
 const { evaluateData, score } = require('./quality');
 const { validatePatches } = require('../patch');
 const { ROOT, VOLUME_KEYS, VOLUMES: REGISTRY } = require('../lib/volumes');
@@ -674,12 +678,13 @@ function findVolumeSourceAbsentEllipses(vol, data) {
 function findVolumeFidelityStructuralIssues(vol, data) {
   const reg = REGISTRY[vol];
   if (!reg || !reg.sourceFile || !fs.existsSync(reg.sourceFile)) {
-    return { unbackedDuplicates: [], sourceAbsentEllipses: [] };
+    return { unbackedDuplicates: [], sourceAbsentEllipses: [], crossPageSplits: [] };
   }
   const srcRaw = JSON.parse(fs.readFileSync(reg.sourceFile, 'utf8'));
   return {
     unbackedDuplicates: findUnbackedDuplicateParagraphs(srcRaw, data),
     sourceAbsentEllipses: findSourceAbsentEllipses(srcRaw, data),
+    crossPageSplits: findCrossPageSplitIssues(srcRaw, data, { vol }),
   };
 }
 
@@ -971,7 +976,8 @@ function main() {
         details: meaningIssues.map((m) => `s${m.trKey} [${m.kind}]: ${m.tr.slice(0, 95)}`),
       });
     }
-    const { unbackedDuplicates, sourceAbsentEllipses } = findVolumeFidelityStructuralIssues(vol, data);
+    const { unbackedDuplicates, sourceAbsentEllipses, crossPageSplits } =
+      findVolumeFidelityStructuralIssues(vol, data);
     if (unbackedDuplicates.length > 0) {
       hardFails.push({
         label: 'kaynaksız yinelenen paragraf',
@@ -984,6 +990,15 @@ function main() {
         label: 'kaynaksız üç nokta paragrafı',
         value: sourceAbsentEllipses.length,
         details: sourceAbsentEllipses.map((e) => `s${e.key} [${e.kind}]: ${e.text}`),
+      });
+    }
+    if (crossPageSplits.length > 0) {
+      hardFails.push({
+        label: 'sayfalar arası bozuk cümle bölünmesi',
+        value: crossPageSplits.length,
+        details: crossPageSplits.map(
+          (c) => `s${c.prevKey} -> s${c.nextKey} [${c.reasons.join(', ')}]: ${c.trPrev.slice(-50)} // ${c.trNext.slice(0, 50)}`
+        ),
       });
     }
 
