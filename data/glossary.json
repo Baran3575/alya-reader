@@ -76,7 +76,11 @@
       "nurse / nursed / nursing": "Hasta bakımı/ilgilenme bağlamındaki 'nurse / nursed / nursing' fiilini ASLA 'emzirmek' diye çevirme; 'hasta bakmak', 'ilgilenmek', 'başucunda beklemek' veya 'bakımını üstlenmek' kullan.",
       "Nee (Japanese vocative)": "Diyalog başındaki Japonca dikkat çekme/hitap ünlemi 'Nee,' / 'Nee~' / 'Nee...' ifadesini ASLA 'Hayır' diye çevirme; konuşanın tonuna göre 'Şey', 'Hey', 'Baksana' veya 'Dinle' kullan.",
       "wry smile / smile wryly": "İngilizce 'wry smile / smile wryly' alaycı değil buruk, acı veya çaresiz bir gülümseme bildirir; ASLA 'alaycı gülümseme' diye çevirme. Bağlama göre 'buruk gülümseme', 'buruk bir gülümseme', 'acı gülümseme' veya 'kekremsi bir tebessüm' kullan.",
-      "without realizing": "İngilizce 'without realizing (it)' ifadesini ASLA 'istem dışı' diye çevirme; 'farkında olmadan', 'fark etmeden' veya 'farkına varmadan' kullan."
+      "without realizing": "İngilizce 'without realizing (it)' ifadesini ASLA 'istem dışı' diye çevirme; 'farkında olmadan', 'fark etmeden' veya 'farkına varmadan' kullan.",
+      "band outfit": "Müzik/rock grubu kostümü anlamındaki 'band outfit' ifadesini ASLA askeri/okul bandosu çağrıştıran 'bando kıyafeti' diye çevirme; 'grup kıyafeti' veya 'sahne kıyafeti' kullan.",
+      "class matters": "Okul sınıfı işleri anlamındaki 'class matters' ifadesini ASLA sosyoekonomik sınıf çağrıştıran 'sınıfsal meseleler' diye çevirme; 'sınıf meseleleri' veya 'sınıf işleri' kullan.",
+      "delinquent": "Okul/sokak haytası (Japonca furyou/yankii) anlamındaki 'delinquent' sözcüğünü ASLA adli 'suçlu' diye çevirme (ve argo kapısı gereği 'serseri' kullanma); bağlama göre 'hayta' veya 'kabadayı' kullan.",
+      "high-spirited": "Dışa dönük, enerjik, neşeli kişi anlamındaki 'high-spirited' ifadesini ASLA kelimesi kelimesine 'yüksek ruhlu' diye çevirme; 'coşkulu', 'enerjik' veya 'hayat dolu' kullan."
     },
     "idiom_calques": {
       "straight face": "'with a straight face / keeping a straight face' deyimini ASLA 'düz bir yüzle' diye çevirme; bağlama göre 'ciddi bir yüzle', 'istifini bozmadan', 'yüzünü hiç bozmadan', 'gülmeden' veya 'ifadesiz bir yüzle' kullan.",
@@ -97,7 +101,10 @@
       "ear to ear": "'grin / smile from ear to ear' deyimini ASLA 'kulaktan kulağa sırıtmak' diye çevirme; 'ağzı kulaklarına vararak sırıtmak / gülümsemek' kullan.",
       "eyes widened / widen one's eyes": "'eyes widened / widened his/her eyes' deyimini ASLA 'gözleri genişledi' veya 'gözlerini genişletti' diye çevirme; 'gözleri fal taşı gibi açıldı', 'gözleri iri iri açıldı', 'gözlerini kocaman açtı' veya 'şaşkınlıkla gözlerini açtı' kullan.",
       "turn on one's heel": "'turned on his/her heel' deyimini ASLA 'topuklarının üzerinde döndü' diye çevirme; 'arkasını dönüp', 'aniden arkasını döndü', 'hızla geriye döndü' veya 'dönüp uzaklaştı' kullan.",
-      "bed hair": "Sabah uyanıldığında dağılmış saç anlamındaki 'bed hair' ifadesini ASLA 'yatakta kıl' diye çevirme; 'dağınık uyku saçı' veya 'sabah saçı' kullan."
+      "bed hair": "Sabah uyanıldığında dağılmış saç anlamındaki 'bed hair' ifadesini ASLA 'yatakta kıl' diye çevirme; 'dağınık uyku saçı' veya 'sabah saçı' kullan.",
+      "cut someone some slack": "'cut me/someone some slack' deyimini ASLA 'biraz izin vermek' diye çevirme; 'biraz anlayış göstermek', 'üstüne gitmemek' veya 'esneklik tanımak' kullan.",
+      "Now, now": "Yatıştırıcı ünlem 'Now, now.' ifadesini ASLA zamansal 'Şimdi, şimdi.' kalkesiyle çevirme; 'Sakin ol, sakin ol.' veya 'Tamam, tamam.' kullan.",
+      "dozen (meters / minutes)": "Yaklaşık ölçü bildiren 'a dozen / dozens of / several dozen meters/minutes' ifadelerini ASLA Türkçede yalnızca sayılabilir nesnelerde kullanılan 'düzine' kalkesiyle çevirme; 'on küsur metre', 'onlarca metre', 'onlarca dakika' veya 'yarım saat kadar' kullan."
     },
     "polysemy": {
       "lap": "Diz/kucak anlamındaki 'lap' (ör. 'lap pillow', 'their laps') sözcüğünü ASLA 'tur' diye çevirme; 'kucak' veya 'diz' kullan ('victory lap' -> 'zafer turu' hariç).",
