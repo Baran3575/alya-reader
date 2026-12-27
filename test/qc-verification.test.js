@@ -2471,6 +2471,97 @@ function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
   console.log('  ✓ Index-stable visual splits, dash-started narration classifier, inverted nested quotes, and divider/merged-turn QC verified');
 }
 
+function testCalqueDetectorsAndCliRatchetGate() {
+  console.log('Testing 7 Turkish calque detectors (positive/negative) and CLI calque budget ratchet...');
+  const { CALQUE_SIGNS, detectCalques, score, evaluateData } = require(path.join(ROOT, 'scripts', 'qc', 'quality.js'));
+
+  assert.strictEqual(CALQUE_SIGNS.length, 7, 'quality.js must define all 7 high-precision calque detectors');
+
+  // 1. Positive tests for all 7 calque families
+  const positiveSamples = [
+    ['calque: yanıt/cevap olarak', 'Soruya yanıt olarak başını salladı.'],
+    ['calque: yanıt/cevap olarak', 'Cevap olarak hafifçe gülümsedi.'],
+    ['calque: bir ses çıkardı', 'Masachika istemsizce tuhaf bir ses çıkardı.'],
+    ['calque: beklen(il)diği gibi', 'Beklenildiği gibi sınıf bir anda sessizleşti.'],
+    ['calque: beklen(il)diği gibi', 'Yuki’den beklendiği gibi plan kusursuz işledi.'],
+    ['calque: bir sebepten/nedenden dolayı', 'Bir nedenden dolayı kalbi hızla çarpmaya başladı.'],
+    ['calque: bir sebepten/nedenden dolayı', 'Bir sebepten dolayı oradan hemen uzaklaştı.'],
+    ['calque: tarif edilemez (bir) yüz/ifade', 'Alisa yüzünde tarif edilemez bir ifadeyle ona baktı.'],
+    ['calque: tarif edilemez (bir) yüz/ifade', 'Yüzünde tarif edilemez ifadeler belirdi.'],
+    ['calque: potansiyel olarak', 'Bu karar potansiyel olarak büyük bir risk taşıyordu.'],
+    ['calque: bakımından/açısından bakıldığında', 'Sonuç bakımından bakıldığında oldukça başarılı bir gündü.'],
+    ['calque: bakımından/açısından bakıldığında', 'Güvenlik açısından bakıldığında bu hamle doğruydu.'],
+  ];
+
+  for (const [expectedLabel, sample] of positiveSamples) {
+    const det = detectCalques(sample);
+    assert(det.count >= 1, `Expected calque hit for "${sample}"`);
+    assert(
+      det.matches.some((m) => m.name === expectedLabel),
+      `Expected detector "${expectedLabel}" on "${sample}", got: ${JSON.stringify(det.matches)}`
+    );
+  }
+
+  // 2. Negative tests: natural Turkish phrases & word-boundary safety must not trigger calques
+  const negativeSamples = [
+    'Masachika bu yanıta karşılık gülümsedi.',
+    'Boğazından boğuk bir inilti döküldü.',
+    'Tahmin ettiği üzere herkes salonda toplanmıştı.',
+    'Nedense içine garip bir huzursuzluk çöktü.',
+    'Yüzünde ne düşündüğünü ele vermeyen tuhaf bir ifade vardı.',
+    'Bu durum ileride ciddi bir risk doğurabilirdi.',
+    'Sonuca bakılırsa harika bir gösteri oldu.',
+    'Cevaplar olarak değil, sorular olarak düşündü.',
+  ];
+
+  for (const clean of negativeSamples) {
+    const det = detectCalques(clean);
+    assert.strictEqual(det.count, 0, `Natural Turkish phrase must not trigger calque detector: "${clean}"`);
+  }
+
+  // 3. evaluateData reports per-volume calques and calqueKeys without inflating flagged counts
+  const syntheticBook = {
+    '1': [
+      'Masachika bu soruya yanıt olarak başını salladı ve bir ses çıkardı.',
+      'Bu durum potansiyel olarak sorun yaratabilirdi.',
+      'Tamamen temiz ve doğal bir Türkçe cümle.',
+    ],
+  };
+  const evalRes = evaluateData(syntheticBook);
+  assert.strictEqual(evalRes.calques, 3, 'evaluateData must sum all calque hits across paragraphs');
+  assert.deepStrictEqual(evalRes.calqueKeys.sort(), ['1.0', '1.1'], 'evaluateData must report matched paragraph keys');
+  assert.strictEqual(evalRes.flagged, 0, 'Calque matches must not inflate score >= 3 flagged counts');
+  const row0 = score('1', 0, syntheticBook['1'][0]);
+  assert.strictEqual(row0.calques, 2, 'score() must report per-paragraph calque hit count');
+  assert.strictEqual(row0.score, 0, 'score() must not inflate numeric defect score from calques');
+
+  // 4. Baseline verifies Volume 8 flagged === 0 and all 11 volumes have numeric calques budgets
+  const baseline = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'qc_baseline.json'), 'utf8'));
+  const { VOLUME_KEYS } = require(path.join(ROOT, 'scripts', 'lib', 'volumes.js'));
+  assert.strictEqual(baseline['8'].flagged, 0, 'Volume 8 baseline flagged count must be 0');
+  for (const vk of VOLUME_KEYS) {
+    assert(
+      baseline[vk] && typeof baseline[vk].calques === 'number' && baseline[vk].calques >= 0,
+      `qc_baseline.json must record numeric calques budget for Volume ${vk}`
+    );
+  }
+
+  // 5. CLI --strict --check-regression blocks calque budget regressions with exit code 1 and diagnostics
+  const v8Path = path.join(ROOT, 'data8', 'paragraphs_final.json');
+  withExactFileRestore(v8Path, (orig) => {
+    const data = JSON.parse(orig);
+    data['12'][0] += ' Bu durum potansiyel olarak yeni bir sorun doğurabilir.';
+    fs.writeFileSync(v8Path, JSON.stringify(data));
+
+    const res = runCLI(['--volume', '8', '--strict', '--check-regression'], false);
+    assert.strictEqual(res.code, 1, 'Calque budget regression must exit with code 1');
+    assert(res.out.includes('calque'), 'Diagnostics must report calque budget violation');
+    assert(res.out.includes('s12.0') || res.out.includes('calque: potansiyel olarak'), 'Diagnostics must include matched key or detector label');
+  });
+
+  console.log('  ✓ 7 calque detectors (positive/negative), non-inflating evaluateData metrics, and CLI ratchet gate verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -2499,6 +2590,7 @@ function runAll() {
   testIntentionalDuplicatesAndExcessEllipses();
   testBodyGlossaryDereAndSuffixHarmonyGates();
   testSplitPatchesDialogClassifierAndQuoteDividerQc();
+  testCalqueDetectorsAndCliRatchetGate();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 
