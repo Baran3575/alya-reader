@@ -28,7 +28,7 @@ const { findLigaturePages } = require('./en_quality');
 const { auditVolumeMeaning } = require('./audit_meaning');
 const { findUnbackedDuplicateParagraphs, findSourceAbsentEllipses } = require('./fidelity');
 const { evaluateData, score } = require('./quality');
-const { validatePatches } = require('../patch');
+const { validatePatches, ENFORCED_JP_PUNCTUATION_VOLUMES } = require('../patch');
 const { ROOT, VOLUME_KEYS, VOLUMES: REGISTRY } = require('../lib/volumes');
 const { ART_SEED_PATH, getSeedArtPack, decodeWebpDataUri, isValidWebpBuffer } = require('../lib/art_seed');
 const { buildBook } = require('../../server');
@@ -118,6 +118,11 @@ const KNOWN_REGISTER_EXCEPTIONS = {
   '4.5': new Set(['49.5', '80.2', '81.1', '99.0', '121.10', '225.3', '229.6', '303.1']),
 };
 
+const JP_PUNCTUATION_ZERO_TOLERANCE = new Set([
+  'Japonca çift üç nokta (……)',
+  'Japonca dalga/tilde (~ / 〜)',
+]);
+
 const ZERO_TOLERANCE = [
   'çift nokta',
   'noktalama öncesi boşluk',
@@ -130,6 +135,8 @@ const ZERO_TOLERANCE = [
   'dengesiz köşeli parantez',
   'Japonca köşe tırnağı',
   'Kiril kalıntısı',
+  'Japonca çift üç nokta (……)',
+  'Japonca dalga/tilde (~ / 〜)',
   'boş paragraf',
   'İngilizce kalıntı',
   'İngilizce argo kalıntısı',
@@ -862,6 +869,10 @@ function main() {
     for (const row of verifyData.rows) {
       // "ÇN:" bilinçli çevirmen notlarıdır; yalnızca İngilizce "TN:" kusur sayılır.
       if (row[2].includes('(ÇN)')) continue;
+      // Japonca çift üç nokta ve tilde/dalga sıfır tolerans kapısı yalnızca temizlenmiş ciltlerde (6–8) zorunludur.
+      if (JP_PUNCTUATION_ZERO_TOLERANCE.has(row[2]) && !ENFORCED_JP_PUNCTUATION_VOLUMES.has(String(vol))) {
+        continue;
+      }
       if (ZERO_TOLERANCE.some((z) => row[2].includes(z)) && row[1] > 0) {
         let details = [];
         if (row[2].includes('İngilizce kalıntı')) {
@@ -883,6 +894,10 @@ function main() {
           details = findPatternDetails(data, /[『』「」]/g);
         } else if (row[2].includes('Kiril kalıntısı')) {
           details = findPatternDetails(data, /\p{Script=Cyrillic}+/gu);
+        } else if (row[2].includes('Japonca çift üç nokta')) {
+          details = findPatternDetails(data, /……/g);
+        } else if (row[2].includes('Japonca dalga/tilde')) {
+          details = findPatternDetails(data, /[~〜]/g);
         } else if (row[2].includes('İngilizce argo kalıntısı')) {
           details = findEnglishSlangDetails(data);
         } else if (row[2].includes('ham yıldız imi (*)')) {
@@ -993,7 +1008,7 @@ function main() {
     if (fs.existsSync(patchesFile)) {
       try {
         const patches = JSON.parse(fs.readFileSync(patchesFile, 'utf8'));
-        const patchRes = validatePatches(patches, data, { dryRun: true });
+        const patchRes = validatePatches(patches, data, { dryRun: true, volumeKey: vol });
         if (!patchRes.ok) {
           hardFails.push({
             label: 'geçersiz yama formatı / regresyonu',
