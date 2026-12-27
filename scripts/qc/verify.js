@@ -188,6 +188,8 @@ const TN_RE = /(?:(?<!\p{L})TN\s*:|\[\s*[1-9]\s*\]\s*:)/gu;
 const CN_RE = /(?<!\p{L})ÇN\s*:/gu;
 const CORNER_QUOTE_RE = /[『』「」]/g;
 const CYRILLIC_RE = /\p{Script=Cyrillic}+/gu;
+const DOUBLE_ELLIPSIS_RE = /……/g;
+const JP_TILDE_RE = /[~〜]/g;
 const STANDALONE_ASTERISK_DIVIDER_RE = /^\s*(?:\*\s*){3,}\s*$/u;
 const STANDALONE_CN_LINE_RE = /^\s*ÇN\s*:/u;
 
@@ -446,6 +448,8 @@ function runVerify(filePath) {
   row('  ', unbalS, 'dengesiz köşeli parantez');
   row('  ', count(CORNER_QUOTE_RE), 'Japonca köşe tırnağı');
   row('  ', count(CYRILLIC_RE), 'Kiril kalıntısı');
+  row('  ', count(DOUBLE_ELLIPSIS_RE), 'Japonca çift üç nokta (……)');
+  row('  ', count(JP_TILDE_RE), 'Japonca dalga/tilde (~ / 〜)');
   row('  ', paras.filter((x) => !x.t.trim()).length, 'boş paragraf');
 
   row('2. doğal ifade', countW('Ancak'), '"Ancak"');
@@ -533,6 +537,8 @@ if (require.main === module) {
 
 module.exports = {
   TN_RE,
+  DOUBLE_ELLIPSIS_RE,
+  JP_TILDE_RE,
   runVerify,
   collapseRepeatedLetters,
   findEnResidueMatches,

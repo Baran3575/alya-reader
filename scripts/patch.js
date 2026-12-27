@@ -17,6 +17,9 @@ const ANY_CN_RE = /(?<!\p{L})ÇN\s*:/giu;
 const STANDALONE_CN_RE = /^\s*ÇN\s*:\s*\S/u;
 const CORNER_QUOTE_RE = /[『』「」]/;
 const CYRILLIC_RE = /\p{Script=Cyrillic}/u;
+const JP_DOUBLE_ELLIPSIS_RE = /……/;
+const JP_TILDE_RE = /[~〜]/;
+const ENFORCED_JP_PUNCTUATION_VOLUMES = new Set(['6', '7', '8']);
 
 function hasForbiddenPatchNote(text) {
   const s = String(text || '');
@@ -32,7 +35,7 @@ function resolvePatchFile(volCfg) {
   return path.join(__dirname, patchFileName);
 }
 
-function validatePatchParagraphText(label, text, errors) {
+function validatePatchParagraphText(label, text, errors, opts = {}) {
   if (typeof text !== 'string' || text.trim().length === 0) {
     errors.push(`Yama metni boş olmayan bir dize olmalıdır: "${label}"`);
     return;
@@ -58,6 +61,15 @@ function validatePatchParagraphText(label, text, errors) {
     errors.push(`Yama metninde Kiril karakteri bulundu: "${label}"`);
   }
 
+  if (opts.enforceJpPunctuation) {
+    if (JP_DOUBLE_ELLIPSIS_RE.test(text)) {
+      errors.push(`Yama metninde Japonca çift üç nokta (……) bulundu: "${label}" -> lütfen tek üç nokta (…) kullanın.`);
+    }
+    if (JP_TILDE_RE.test(text)) {
+      errors.push(`Yama metninde Japonca dalga/tilde (~ / 〜) bulundu: "${label}" -> lütfen doğal Türkçe noktalama kullanın.`);
+    }
+  }
+
   if (hasForbiddenPatchNote(text)) {
     errors.push(`Yama metninde çevirmen notu bulundu: "${label}"`);
   }
@@ -78,11 +90,16 @@ function validatePatchParagraphText(label, text, errors) {
   }
 }
 
-function validatePatches(patches, data) {
+function validatePatches(patches, data, opts = {}) {
   const errors = [];
   const warnings = [];
   const applied = [];
   let scoreDiffSum = 0;
+  const enforceJpPunctuation =
+    opts.enforceJpPunctuation !== undefined
+      ? Boolean(opts.enforceJpPunctuation)
+      : Boolean(opts.volumeKey && ENFORCED_JP_PUNCTUATION_VOLUMES.has(String(opts.volumeKey)));
+  const textOpts = { enforceJpPunctuation };
 
   if (typeof patches !== 'object' || patches === null || Array.isArray(patches)) {
     return {
@@ -122,11 +139,11 @@ function validatePatches(patches, data) {
         if (seg.trim().length === 0) {
           errors.push(`Yama metninde boş satır segmenti bulundu: "${key}[${segIdx}]"`);
         } else {
-          validatePatchParagraphText(`${key}[${segIdx}]`, seg, errors);
+          validatePatchParagraphText(`${key}[${segIdx}]`, seg, errors, textOpts);
         }
       });
     } else {
-      validatePatchParagraphText(key, val, errors);
+      validatePatchParagraphText(key, val, errors, textOpts);
     }
     if (errors.length > beforeErrCount) {
       continue;
@@ -188,7 +205,11 @@ function applyVolumePatches(volCfg, opts = {}) {
 
   const fin = JSON.parse(fs.readFileSync(targetFile, 'utf8'));
   const patches = JSON.parse(fs.readFileSync(patchFile, 'utf8'));
-  const result = validatePatches(patches, fin, { dryRun });
+  const result = validatePatches(patches, fin, {
+    dryRun,
+    volumeKey: volCfg.key,
+    enforceJpPunctuation: opts.enforceJpPunctuation,
+  });
 
   if (!result.ok || dryRun) {
     return { ...result, skipped: false, patchFileName };
@@ -266,6 +287,9 @@ if (require.main === module) {
 }
 
 module.exports = {
+  ENFORCED_JP_PUNCTUATION_VOLUMES,
+  JP_DOUBLE_ELLIPSIS_RE,
+  JP_TILDE_RE,
   validatePatches,
   hasForbiddenPatchNote,
   resolvePatchFile,

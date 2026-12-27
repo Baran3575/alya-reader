@@ -2471,6 +2471,83 @@ function testSplitPatchesDialogClassifierAndQuoteDividerQc() {
   console.log('  ✓ Index-stable visual splits, dash-started narration classifier, inverted nested quotes, and divider/merged-turn QC verified');
 }
 
+function testJpPunctuationZeroToleranceGates() {
+  console.log('Testing Japanese double-ellipsis (……) and tilde/wave-dash (~ / 〜) zero-tolerance gates in patch.js and cli.js...');
+  const { validatePatches } = require(PATCH_SCRIPT);
+  const { runVerify } = require(path.join(ROOT, 'scripts', 'qc', 'verify.js'));
+
+  const sampleData = { '1': ['“Merhaba dünya.”'] };
+
+  // 1. patch.js rejects ……, ~, and 〜 on enforced volumes (6, 7, 8)
+  for (const vol of ['6', '7', '8']) {
+    const rEll = validatePatches({ '1.0': '“Merhaba…… dünya.”' }, sampleData, { volumeKey: vol });
+    assert.strictEqual(rEll.ok, false, `Vol ${vol} patch with …… must be rejected`);
+    assert(
+      rEll.errors.some((e) => e.includes('Japonca çift üç nokta')),
+      `Vol ${vol} …… error must include Turkish diagnostic: ${rEll.errors.join('; ')}`
+    );
+
+    const rTilde = validatePatches({ '1.0': '“Merhaba dünya~”' }, sampleData, { volumeKey: vol });
+    assert.strictEqual(rTilde.ok, false, `Vol ${vol} patch with ~ must be rejected`);
+    assert(
+      rTilde.errors.some((e) => e.includes('Japonca dalga/tilde')),
+      `Vol ${vol} ~ error must include Turkish diagnostic: ${rTilde.errors.join('; ')}`
+    );
+
+    const rWave = validatePatches({ '1.0': '“Merhaba dünya〜”' }, sampleData, { volumeKey: vol });
+    assert.strictEqual(rWave.ok, false, `Vol ${vol} patch with 〜 must be rejected`);
+    assert(
+      rWave.errors.some((e) => e.includes('Japonca dalga/tilde')),
+      `Vol ${vol} 〜 error must include Turkish diagnostic: ${rWave.errors.join('; ')}`
+    );
+  }
+
+  // 2. patch.js allows legacy volumes (e.g. Vol 4) to remain exempt
+  const legacyRes = validatePatches({ '1.0': '“Merhaba…… dünya~”' }, sampleData, { volumeKey: '4' });
+  assert.strictEqual(legacyRes.ok, true, `Legacy Vol 4 patch should stay exempt: ${legacyRes.errors.join('; ')}`);
+
+  // 3. Clean Volumes 6–8 report 0 for both rows in verify.js
+  for (const vol of ['6', '7', '8']) {
+    const vPath = path.join(ROOT, `data${vol}`, 'paragraphs_final.json');
+    const vRes = runVerify(vPath);
+    const ellRow = vRes.rows.find((r) => r[2].includes('Japonca çift üç nokta'));
+    const tildeRow = vRes.rows.find((r) => r[2].includes('Japonca dalga/tilde'));
+    assert(ellRow && ellRow[1] === 0, `Vol ${vol} must have 0 …… in verify.js`);
+    assert(tildeRow && tildeRow[1] === 0, `Vol ${vol} must have 0 [~〜] in verify.js`);
+  }
+
+  // 4. scripts/qc/cli.js rejects ……, ~, and 〜 on enforced Volume 6 with exit code 1 and Turkish diagnostics
+  const v6Path = path.join(ROOT, 'data6', 'paragraphs_final.json');
+  withExactFileRestore(v6Path, (orig) => {
+    const dataEll = JSON.parse(orig);
+    const firstPg = Object.keys(dataEll).find((p) => Array.isArray(dataEll[p]) && dataEll[p].length > 0);
+    dataEll[firstPg][0] = `${dataEll[firstPg][0]} ……`;
+    fs.writeFileSync(v6Path, JSON.stringify(dataEll));
+
+    const resEll = runCLI(['--volume', '6', '--strict'], false);
+    assert.strictEqual(resEll.code, 1, 'Injected …… in Vol 6 must fail CLI');
+    assert(resEll.out.includes('Japonca çift üç nokta'), 'CLI output must report Japonca çift üç nokta');
+
+    const dataTilde = JSON.parse(orig);
+    dataTilde[firstPg][0] = `${dataTilde[firstPg][0]}~`;
+    fs.writeFileSync(v6Path, JSON.stringify(dataTilde));
+
+    const resTilde = runCLI(['--volume', '6', '--strict'], false);
+    assert.strictEqual(resTilde.code, 1, 'Injected ~ in Vol 6 must fail CLI');
+    assert(resTilde.out.includes('Japonca dalga/tilde'), 'CLI output must report Japonca dalga/tilde');
+
+    const dataWave = JSON.parse(orig);
+    dataWave[firstPg][0] = `${dataWave[firstPg][0]}〜`;
+    fs.writeFileSync(v6Path, JSON.stringify(dataWave));
+
+    const resWave = runCLI(['--volume', '6', '--strict'], false);
+    assert.strictEqual(resWave.code, 1, 'Injected 〜 in Vol 6 must fail CLI');
+    assert(resWave.out.includes('Japonca dalga/tilde'), 'CLI output must report Japonca dalga/tilde');
+  });
+
+  console.log('  ✓ Japanese double-ellipsis and tilde/wave-dash zero-tolerance gates verified');
+}
+
 function runAll() {
   console.log('=== Starting QC CLI and Matrix Verification Tests ===\n');
   testCleanPass();
@@ -2499,6 +2576,7 @@ function runAll() {
   testIntentionalDuplicatesAndExcessEllipses();
   testBodyGlossaryDereAndSuffixHarmonyGates();
   testSplitPatchesDialogClassifierAndQuoteDividerQc();
+  testJpPunctuationZeroToleranceGates();
   console.log('\n=== All Verification Tests Passed Successfully! ===');
 }
 
