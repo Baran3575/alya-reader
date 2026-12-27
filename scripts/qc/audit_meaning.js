@@ -317,13 +317,36 @@ const TR_ISTEM_DISI_CALQUE_RE = /(?<!\p{L})[iİ]stem\s+dışı\p{L}*(?!\p{L})/iu
 const TR_FARKINDA_OLMADAN_RE =
   /(?<!\p{L})(?:farkında\s+olmadan|fark\s+etmeden|farkına\s+(?:bile\s+)?varmadan)(?!\p{L})/iu;
 
+// 9e. Alan yalancı eşdeğerleri ve ölçü/deyim kalkeleri (Cilt 7 regresyon kapıları)
+const EN_BAND_OUTFIT_RE = /(?<!\p{L})band\s+(?:outfit|costume)s?(?!\p{L})/iu;
+const TR_BANDO_OUTFIT_CALQUE_RE = /(?<!\p{L})bando\s+kıyafet\p{L}*(?!\p{L})/iu;
+
+const EN_CLASS_MATTERS_RE = /(?<!\p{L})class\s+(?:matter|affair|issue)s?(?!\p{L})/iu;
+const TR_SINIFSAL_CALQUE_RE = /(?<!\p{L})sınıfsal\p{L}*(?!\p{L})/iu;
+
+const EN_HIGH_SPIRITED_RE = /(?<!\p{L})high[-\s]+spirited(?!\p{L})/iu;
+const TR_YUKSEK_RUHLU_CALQUE_RE = /(?<!\p{L})yüksek\s+ruhlu\p{L}*(?!\p{L})/iu;
+
+const EN_NOW_NOW_RE = /(?:^|[“"‘'—–]\s*|[.!?]\s+)now,\s*now\s*[.!?,…”"’']/iu;
+const TR_SIMDI_SIMDI_CALQUE_RE = /(?:^|[“"‘'—–]\s*|[.!?]\s+)[şŞ]imdi,\s*şimdi\s*[.!?,…”"’']/iu;
+
+const EN_DOZEN_MEASURE_RE =
+  /(?<!\p{L})(?:a\s+dozen|dozens\s+of|several\s+dozen)\s+(?:meter|metre|minute)s?(?!\p{L})/iu;
+const TR_DUZINE_MEASURE_CALQUE_RE =
+  /(?<!\p{L})düzine\p{L}*\s+(?:metre\p{L}*|dakika\p{L}*)(?!\p{L})/iu;
+
+const EN_SCAVENGER_BORROW_RE = /(?<!\p{L})borrow(?:ing|ed|s)?(?!\p{L})/iu;
+const EN_MONETARY_LOAN_EXCLUSION_RE =
+  /(?<!\p{L})(?:money|yen|cash|dollar|dollars|coin|coins|wallet|loan|debt|fund|funds|pay\s+back|repay)(?!\p{L})/iu;
+const TR_BORC_ALMAK_CALQUE_RE = /(?<!\p{L})borç\s+al\p{L}*(?!\p{L})/iu;
+
 // 10b. Anime / LN özel terimi "Dere" korunumu ("Cilve", "utangaç hâlini" veya "sevgi dolu cümle" yerine "Dere" korunmalı)
 const EN_DERE_TERM_RE = /(?<!\p{L})dere(?!\p{L})/iu;
 const TR_DERE_TERM_RE = /(?<!\p{L})(?:dere(?:[’']\p{L}+)?|tsundere|kuudere|yandere|dandere|deredere)(?!\p{L})/iu;
 
 // Hızlı sayfa ön filtresi: pahalı DP paragraf hizalamasını yalnızca tetikleyici kalıp içeren sayfalarda çalıştırır
 const EN_PAGE_MEANING_TRIGGER_RE =
-  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b|\bsympath(?:etic(?:ally)?|y|iz(?:e|ed|es|ing))\b|\bfigures?\b|\bnervous(?:ly|ness)?\b|\bcolleges?\b|\bintoxicat(?:ed|ing|ion)\b|\bsensib(?:le|ly)\b|\bsensitive(?:ly|ness)?\b|\bstraight\s+face\b|\bmy\s+bad\b|\bmb\b|\bsecond\s+nature\b|\bout\s+of\s+(?:his|her|my|your|their|our|one[’']s)\s+way\b|\bcold\s+water\s+on\b|\bunder\s+(?:his|her|my|your|their|our)\s+breath\b|\bread(?:ing)?\s+the\s+room\b|\bcall(?:ed|ing|s)?\s+it\s+a\s+day\b|\belephant\s+in\s+the\s+room\b|\b(?:shook|shak(?:e|es|ing))\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+heads?\b|\bnurs(?:e|ed|es|ing)\b|\bblack[-\s]+history\b|\b(?:can[’']t|cannot|couldn[’']t|could\s+not)\s+be\s+helped\b|\bunable\s+to\s+help\s+as\b|(?:^|[“"‘'—–\n]\s*(?:(?:\.\.\.|…)\s*)?|[.!?]\s+)nee\s*(?:[,…!~〜]|\.{1,3})|\bcross(?:ed|ing|es)?\s+(?:both\s+)?(?:(?:his|her|my|their|your|our)(?:\s+own)?\s+)?arms\b|\blaps?\b|\b(?:stop(?:ped|ping|s)?\s+\p{L}+\s+flat|fall(?:s|ing)?\s+flat|fell\s+flat|flat\s+out|flatly)\b|\btreat(?:s|ed|ing)\b|\bdates?\b|\bdense(?:ly|ness)?\b|\b(?:first|second|third|fourth|fifth|sixth|seventh|1st|2nd|3rd|4th|5th|6th|7th)\b[^.\n]{0,20}\bperiods?\b|\bpoker\s+face\b|\bin\s+the\s+dark\b|\bat\s+this\s+rate\b|\b(?:don[’']t|do\s+not)\s+mention\s+it\b|\bear\s+to\s+ear\b|\b(?:it[’']s|it\s+is|it\s+was|that[’']s)\s+not\s+like\b|\bwry(?:ly)?\s+(?:little\s+)?(?:smil(?:e|ed|es|ing)|grin|smirk)s?\b|\bsmil(?:e|ed|es|ing)\s+wryly\b|\beyes?\s+widen(?:ed|s|ing)?\b|\bwiden(?:ed|s|ing)?\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+eyes?\b|\bturn(?:ed|s|ing)?\s+on\s+(?:his|her|my|their|your|our)\s+heels?\b|\bclass\s+chair(?:person|man|woman|s)?\b|\bbed[-\s]?hair\b|\bwithout\s+(?:even\s+)?realiz(?:ing|ed)\b|\bdere\b)/iu;
+  /(?:like\s+hell|no\s+way\s+in\s+hell|\bthe\s+hell\s+(?:i|you|he|she|it|we|they)\b|my\s+ass|(?:^|[“"‘'—–\n]|[.!?]\s+)(?:yeah,\s*|hah,\s*|pfft,\s*|ha,\s*)?as\s+if\s*[.!?,…”"’']|quote[- \n]*(?:un|on)[- \n]*quote|(?:barely|scarcely|hardly)[\s\S]{1,140}\b(?:when|before|stopped|kept|held|restrained|prevented|managed\s+to\s+stop)\b|much\s+less|(?:didn[’']t|did\s+not)\s+just\b|(?:couldn[’']t|could\s+not)\s+bring\s+(?:him|her|my|them|your|our)sel(?:f|ves)\s+to\b|only\s+for\s+|anything\s+but\b|tell\s+me\s+about\s+it\b|\bthe\s+(?:former|latter)\b|\bmistress(?:es)?\b|\bmasters?(?:[’']s)?\b|\bol[’']|\bseniors?\b|\bjuniors?\b|\bupperclassm[ae]n\b|\bunderclassm[ae]n\b|\blowerclassm[ae]n\b|\bolder\b|\b(?:first|second|third|1st|2nd|3rd)[-\s]+years?\b|\bpaternal\s+grand|\buncle[\s….,—–-]*naotaka\b|\bheadmaster[’']s\s+granddaughter\b|\bgrandson[\s\S]{0,50}\bnephew\b|\bsister-in-law\b|\bsympath(?:etic(?:ally)?|y|iz(?:e|ed|es|ing))\b|\bfigures?\b|\bnervous(?:ly|ness)?\b|\bcolleges?\b|\bintoxicat(?:ed|ing|ion)\b|\bsensib(?:le|ly)\b|\bsensitive(?:ly|ness)?\b|\bstraight\s+face\b|\bmy\s+bad\b|\bmb\b|\bsecond\s+nature\b|\bout\s+of\s+(?:his|her|my|your|their|our|one[’']s)\s+way\b|\bcold\s+water\s+on\b|\bunder\s+(?:his|her|my|your|their|our)\s+breath\b|\bread(?:ing)?\s+the\s+room\b|\bcall(?:ed|ing|s)?\s+it\s+a\s+day\b|\belephant\s+in\s+the\s+room\b|\b(?:shook|shak(?:e|es|ing))\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+heads?\b|\bnurs(?:e|ed|es|ing)\b|\bblack[-\s]+history\b|\b(?:can[’']t|cannot|couldn[’']t|could\s+not)\s+be\s+helped\b|\bunable\s+to\s+help\s+as\b|(?:^|[“"‘'—–\n]\s*(?:(?:\.\.\.|…)\s*)?|[.!?]\s+)nee\s*(?:[,…!~〜]|\.{1,3})|\bcross(?:ed|ing|es)?\s+(?:both\s+)?(?:(?:his|her|my|their|your|our)(?:\s+own)?\s+)?arms\b|\blaps?\b|\b(?:stop(?:ped|ping|s)?\s+\p{L}+\s+flat|fall(?:s|ing)?\s+flat|fell\s+flat|flat\s+out|flatly)\b|\btreat(?:s|ed|ing)\b|\bdates?\b|\bdense(?:ly|ness)?\b|\b(?:first|second|third|fourth|fifth|sixth|seventh|1st|2nd|3rd|4th|5th|6th|7th)\b[^.\n]{0,20}\bperiods?\b|\bpoker\s+face\b|\bin\s+the\s+dark\b|\bat\s+this\s+rate\b|\b(?:don[’']t|do\s+not)\s+mention\s+it\b|\bear\s+to\s+ear\b|\b(?:it[’']s|it\s+is|it\s+was|that[’']s)\s+not\s+like\b|\bwry(?:ly)?\s+(?:little\s+)?(?:smil(?:e|ed|es|ing)|grin|smirk)s?\b|\bsmil(?:e|ed|es|ing)\s+wryly\b|\beyes?\s+widen(?:ed|s|ing)?\b|\bwiden(?:ed|s|ing)?\s+(?:his|her|my|their|your|our)(?:\s+own)?\s+eyes?\b|\bturn(?:ed|s|ing)?\s+on\s+(?:his|her|my|their|your|our)\s+heels?\b|\bclass\s+chair(?:person|man|woman|s)?\b|\bbed[-\s]?hair\b|\bwithout\s+(?:even\s+)?realiz(?:ing|ed)\b|\bband\s+(?:outfit|costume)s?\b|\bclass\s+(?:matter|affair|issue)s?\b|\bhigh[-\s]+spirited\b|\bnow,\s*now\b|\b(?:a\s+dozen|dozens\s+of|several\s+dozen)\s+(?:meter|metre|minute)s?\b|\bborrow(?:ing|ed|s)?\b|\bdere\b)/iu;
 
 function hasTurkishRejectionOrNegation(trText) {
   const s = String(trText || '').replace(TR_VERBAL_NEG_FALSE_POSITIVE_RE, ' ');
@@ -919,6 +942,53 @@ function detectPairMeaningIssues(enText, trText) {
     });
   }
 
+  // 9e. Alan yalancı eşdeğerleri ve ölçü/deyim kalkeleri
+  if (EN_BAND_OUTFIT_RE.test(en) && TR_BANDO_OUTFIT_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'band-outfit-bando-false-friend',
+      reason: 'Müzik grubu kostümü anlamındaki "band outfit" ifadesi "bando kıyafeti" olarak yanlış çevrilmiş ("grup kıyafeti" kullanılmalı)',
+    });
+  }
+
+  if (EN_CLASS_MATTERS_RE.test(en) && TR_SINIFSAL_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'class-matters-sinifsal-false-friend',
+      reason: 'Okul sınıfı işleri anlamındaki "class matters" ifadesi sosyoekonomik anlamlı "sınıfsal" ile çevrilmiş ("sınıf meseleleri / sınıf işleri" kullanılmalı)',
+    });
+  }
+
+  if (EN_HIGH_SPIRITED_RE.test(en) && TR_YUKSEK_RUHLU_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'high-spirited-calque',
+      reason: '"high-spirited" sıfatı kelimesi kelimesine "yüksek ruhlu" kalkesiyle çevrilmiş ("coşkulu / enerjik" kullanılmalı)',
+    });
+  }
+
+  if (EN_NOW_NOW_RE.test(en) && TR_SIMDI_SIMDI_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'now-now-calque',
+      reason: 'Yatıştırıcı "Now, now." ünlemi kelimesi kelimesine "Şimdi, şimdi." olarak çevrilmiş ("Sakin ol, sakin ol." / "Tamam, tamam." kullanılmalı)',
+    });
+  }
+
+  if (EN_DOZEN_MEASURE_RE.test(en) && TR_DUZINE_MEASURE_CALQUE_RE.test(tr)) {
+    issues.push({
+      kind: 'dozen-measure-calque',
+      reason: 'Metre/dakika ölçü birimiyle geçen "dozen" ifadesi kelimesi kelimesine "düzine" olarak çevrilmiş ("on küsur / onlarca" kullanılmalı)',
+    });
+  }
+
+  if (
+    EN_SCAVENGER_BORROW_RE.test(en) &&
+    !EN_MONETARY_LOAN_EXCLUSION_RE.test(en) &&
+    TR_BORC_ALMAK_CALQUE_RE.test(tr)
+  ) {
+    issues.push({
+      kind: 'scavenger-borrow-loan-false-friend',
+      reason: 'Eşya/kişi ödünç alma anlamındaki "borrow" fiili parasal "borç almak" olarak yanlış çevrilmiş ("ödünç almak / ödünç istemek" kullanılmalı)',
+    });
+  }
+
   // 10. Kaynakta karşılığı olmayan romantik hitap / sevgi sözcüğü halüsinasyonları
   if (TR_ROMANTIC_ENDEARMENT_RE.test(tr) && !EN_ROMANTIC_ENDEARMENT_RE.test(en)) {
     issues.push({
@@ -1167,6 +1237,42 @@ function auditVolumeMeaning(vol, opts = {}) {
         enMatch: (e) => EN_BED_HAIR_RE.test(e),
         trMatch: (t) => TR_YATAKTA_KIL_RE.test(t),
         reason: 'Dağınık sabah saçı anlamındaki "bed hair" ifadesi "yatakta kıl" olarak yanlış çevrilmiş ("dağınık uyku saçı / sabah saçı" kullanılmalı)',
+      },
+      {
+        kind: 'band-outfit-bando-false-friend',
+        enMatch: (e) => EN_BAND_OUTFIT_RE.test(e),
+        trMatch: (t) => TR_BANDO_OUTFIT_CALQUE_RE.test(t),
+        reason: 'Müzik grubu kostümü anlamındaki "band outfit" ifadesi "bando kıyafeti" olarak yanlış çevrilmiş ("grup kıyafeti" kullanılmalı)',
+      },
+      {
+        kind: 'class-matters-sinifsal-false-friend',
+        enMatch: (e) => EN_CLASS_MATTERS_RE.test(e),
+        trMatch: (t) => TR_SINIFSAL_CALQUE_RE.test(t),
+        reason: 'Okul sınıfı işleri anlamındaki "class matters" ifadesi sosyoekonomik anlamlı "sınıfsal" ile çevrilmiş ("sınıf meseleleri / sınıf işleri" kullanılmalı)',
+      },
+      {
+        kind: 'high-spirited-calque',
+        enMatch: (e) => EN_HIGH_SPIRITED_RE.test(e),
+        trMatch: (t) => TR_YUKSEK_RUHLU_CALQUE_RE.test(t),
+        reason: '"high-spirited" sıfatı kelimesi kelimesine "yüksek ruhlu" kalkesiyle çevrilmiş ("coşkulu / enerjik" kullanılmalı)',
+      },
+      {
+        kind: 'now-now-calque',
+        enMatch: (e) => EN_NOW_NOW_RE.test(e),
+        trMatch: (t) => TR_SIMDI_SIMDI_CALQUE_RE.test(t),
+        reason: 'Yatıştırıcı "Now, now." ünlemi kelimesi kelimesine "Şimdi, şimdi." olarak çevrilmiş ("Sakin ol, sakin ol." / "Tamam, tamam." kullanılmalı)',
+      },
+      {
+        kind: 'dozen-measure-calque',
+        enMatch: (e) => EN_DOZEN_MEASURE_RE.test(e),
+        trMatch: (t) => TR_DUZINE_MEASURE_CALQUE_RE.test(t),
+        reason: 'Metre/dakika ölçü birimiyle geçen "dozen" ifadesi kelimesi kelimesine "düzine" olarak çevrilmiş ("on küsur / onlarca" kullanılmalı)',
+      },
+      {
+        kind: 'scavenger-borrow-loan-false-friend',
+        enMatch: (e) => EN_SCAVENGER_BORROW_RE.test(e) && !EN_MONETARY_LOAN_EXCLUSION_RE.test(e),
+        trMatch: (t) => TR_BORC_ALMAK_CALQUE_RE.test(t),
+        reason: 'Eşya/kişi ödünç alma anlamındaki "borrow" fiili parasal "borç almak" olarak yanlış çevrilmiş ("ödünç almak / ödünç istemek" kullanılmalı)',
       },
     ];
 
