@@ -626,6 +626,276 @@ function findSourceAbsentEllipses(sourceData, trData) {
   return issues;
 }
 
+const SCENE_DIVIDER_ONLY_RE = /^[◇⋆☆*\-—─=⋅\s]+$/u;
+const HEADING_START_RE =
+  /^(?:Chapter|Prologue|Epilogue|Interlude|Afterword|Side Story|Short Story|Bölüm|Önsöz|Sonsöz|Ara Bölüm|Ek Hikâye|Kısa Hikâye)\b/i;
+const CN_PREFIX_RE = /^\s*\(?ÇN\s*:/iu;
+
+// Kapsam dışı ciltlerde (4, 4.5, 5, 8, 9, 10) önceden var olan bilinen sayfa bölünmesi istisnaları.
+// Cilt 6, 7, 9.5, 11 ve 12 için sıfır istisna uygulanır; yeni hiçbir regresyona izin verilmez.
+const KNOWN_CROSS_PAGE_SPLIT_EXCEPTIONS = {
+  '4': new Set([
+    '23.15->24.0',
+    '29.12->30.0',
+    '47.7->48.0',
+    '49.15->50.0',
+    '62.6->63.0',
+    '72.4->73.0',
+    '121.7->122.0',
+    '140.13->141.0',
+    '224.11->225.0',
+    '265.10->266.0',
+    '274.6->275.0',
+  ]),
+  '4.5': new Set([
+    '18.7->19.0',
+    '20.5->21.0',
+    '25.7->26.0',
+    '41.10->42.0',
+    '50.4->51.0',
+    '53.3->54.0',
+    '58.8->59.0',
+    '60.9->61.0',
+    '72.8->73.0',
+    '86.10->87.0',
+    '94.8->95.0',
+    '109.9->110.0',
+    '126.7->127.0',
+    '134.10->135.0',
+    '135.6->136.0',
+    '139.7->140.0',
+    '142.7->143.0',
+    '148.9->149.0',
+    '234.10->235.0',
+    '247.7->248.0',
+    '279.11->280.0',
+    '299.6->300.0',
+    '301.11->302.0',
+    '311.9->312.0',
+    '325.12->326.0',
+  ]),
+  '5': new Set([
+    '9.10->10.0',
+    '29.14->30.0',
+    '71.18->72.0',
+    '86.13->87.0',
+    '98.11->99.0',
+    '111.16->112.0',
+    '209.8->210.0',
+    '227.9->228.0',
+    '230.7->231.0',
+    '233.9->234.0',
+    '245.10->246.0',
+    '253.2->254.0',
+  ]),
+  '8': new Set([
+    '8.8->9.0',
+    '20.12->21.0',
+    '26.11->27.0',
+    '38.17->39.0',
+    '39.14->40.0',
+    '60.10->61.0',
+    '61.13->62.0',
+    '74.12->75.0',
+    '80.11->81.0',
+    '81.15->82.0',
+    '109.13->110.0',
+    '115.11->116.0',
+    '125.17->126.0',
+    '126.12->127.0',
+    '133.12->134.0',
+    '142.11->143.0',
+    '148.5->149.0',
+    '153.7->154.0',
+    '169.18->170.0',
+    '198.14->199.0',
+    '199.17->200.0',
+    '228.12->229.0',
+    '234.11->235.0',
+    '242.13->243.0',
+    '251.14->252.0',
+    '266.3->267.0',
+    '267.1->268.0',
+    '268.1->269.0',
+    '269.4->270.0',
+  ]),
+  '9': new Set(['55.1->56.0', '220.2->221.0']),
+  '10': new Set(['227.2->228.0', '243.2->244.0', '245.5->246.0']),
+};
+
+function detectEnglishCrossPageSplit(lastEnRaw, firstEnRaw) {
+  const lastEn = String(lastEnRaw || '').trim();
+  const firstEn = String(firstEnRaw || '').trim();
+  if (!lastEn || !firstEn) return { isSplit: false, isQuoteSplit: false };
+  if (SCENE_DIVIDER_ONLY_RE.test(lastEn) || SCENE_DIVIDER_ONLY_RE.test(firstEn)) {
+    return { isSplit: false, isQuoteSplit: false };
+  }
+  if (HEADING_START_RE.test(firstEn)) {
+    return { isSplit: false, isQuoteSplit: false };
+  }
+
+  const openCurly = (lastEn.match(/“/g) || []).length;
+  const closeCurly = (lastEn.match(/”/g) || []).length;
+  const curlyQuoteSplit = openCurly > closeCurly && /^[^“]*”/.test(firstEn);
+
+  const straightLast = (lastEn.match(/"/g) || []).length;
+  const straightFirst = (firstEn.match(/"/g) || []).length;
+  const straightQuoteSplit =
+    !curlyQuoteSplit &&
+    straightLast % 2 === 1 &&
+    straightFirst % 2 === 1 &&
+    /^[^"]*"/.test(firstEn);
+
+  const isQuoteSplit = curlyQuoteSplit || straightQuoteSplit;
+  const endsWithTerminal = /[.!?…\u2026”"'’\)\]\}]$/u.test(lastEn) && !/,\s*[”"']?$/.test(lastEn);
+  const startsLower = /^[a-z]/.test(firstEn);
+  const endsComma = /,\s*$/.test(lastEn);
+  const endsMidWord = /[a-zA-Z]$/.test(lastEn);
+  const isSplit =
+    isQuoteSplit ||
+    (!endsWithTerminal && (startsLower || endsComma || endsMidWord)) ||
+    (endsComma && startsLower);
+
+  return {
+    isSplit,
+    isQuoteSplit,
+    closeChar: curlyQuoteSplit ? '”' : '"',
+  };
+}
+
+function findCrossPageSplitIssues(sourceData, trData, opts = {}) {
+  const {
+    extractCleanSourceParagraphs,
+    isCoveredByPrevStoryTail,
+  } = require('../translate_llm');
+  const srcMap = normalizeSourcePageMap(sourceData);
+  const issues = [];
+  if (!trData || typeof trData !== 'object') return issues;
+
+  const allowlist =
+    opts.ignoreAllowlist
+      ? new Set()
+      : opts.allowlist instanceof Set
+        ? opts.allowlist
+        : opts.vol && KNOWN_CROSS_PAGE_SPLIT_EXCEPTIONS[String(opts.vol)]
+          ? KNOWN_CROSS_PAGE_SPLIT_EXCEPTIONS[String(opts.vol)]
+          : new Set();
+
+  const pageNums = Object.keys(trData)
+    .filter((k) => /^\d+$/.test(k))
+    .map(Number)
+    .sort((a, b) => a - b);
+
+  const enCache = new Map();
+  const getEnParas = (pNum) => {
+    const key = String(pNum);
+    if (enCache.has(key)) return enCache.get(key);
+    const raw = srcMap.get(key);
+    if (!raw || isWatermarkSourcePage(raw)) {
+      enCache.set(key, null);
+      return null;
+    }
+    const paras = extractCleanSourceParagraphs(raw);
+    enCache.set(key, paras);
+    return paras;
+  };
+
+  for (const p1 of pageNums) {
+    const p2 = p1 + 1;
+    if (!trData[String(p2)]) continue;
+    const en1 = getEnParas(p1);
+    const en2 = getEnParas(p2);
+    if (!en1 || !en2 || !en1.length || !en2.length) continue;
+
+    const lastEn = en1[en1.length - 1].trim();
+    const firstEn = en2[0].trim();
+    const splitInfo = detectEnglishCrossPageSplit(lastEn, firstEn);
+    if (!splitInfo.isSplit) continue;
+
+    const rawPage1 = trData[String(p1)];
+    const rawPage2 = trData[String(p2)];
+    const arr1 = Array.isArray(rawPage1)
+      ? rawPage1
+      : (rawPage1 && (rawPage1.p || rawPage1.paragraphs)) || [];
+    const arr2 = Array.isArray(rawPage2)
+      ? rawPage2
+      : (rawPage2 && (rawPage2.p || rawPage2.paragraphs)) || [];
+
+    let idx1 = arr1.length - 1;
+    while (idx1 >= 0 && CN_PREFIX_RE.test(String(arr1[idx1] || ''))) idx1--;
+    let idx2 = 0;
+    while (idx2 < arr2.length && CN_PREFIX_RE.test(String(arr2[idx2] || ''))) idx2++;
+    if (idx1 < 0 || idx2 >= arr2.length) continue;
+
+    const tr1 = String(arr1[idx1] || '').trim();
+    const tr2 = String(arr2[idx2] || '').trim();
+    if (!tr1 || !tr2) continue;
+    if (SCENE_DIVIDER_ONLY_RE.test(tr1) || SCENE_DIVIDER_ONLY_RE.test(tr2)) continue;
+
+    const tr1LastLine = tr1.split('\n').map((s) => s.trim()).filter(Boolean).pop() || tr1;
+    const tr2FirstLine = tr2.split('\n').map((s) => s.trim()).filter(Boolean)[0] || tr2;
+
+    const headCoveredByPrev =
+      en2.length > 1 &&
+      isCoveredByPrevStoryTail(firstEn, tr1, lastEn, tr2, en2[1] || '');
+
+    const reasons = [];
+
+    if (splitInfo.isQuoteSplit && !headCoveredByPrev) {
+      const closeIdx = firstEn.indexOf(splitInfo.closeChar);
+      const quotedPart = closeIdx >= 0 ? firstEn.slice(0, closeIdx).trim() : firstEn;
+      const afterQuote = closeIdx >= 0 ? firstEn.slice(closeIdx + 1).trim() : '';
+      const quotedWords = quotedPart.split(/\s+/).filter(Boolean).length;
+      const afterWords = afterQuote.split(/\s+/).filter(Boolean).length;
+
+      if (/^\([\s\S]+\)$/.test(tr2FirstLine)) {
+        reasons.push('dialogue-to-thought');
+      } else if (
+        !/[“”]/.test(tr2FirstLine) &&
+        !/^\{/.test(tr2FirstLine) &&
+        quotedWords >= 4 &&
+        quotedWords > afterWords
+      ) {
+        reasons.push('dialogue-dropped-quote');
+      } else if (/^[^“”]+“/.test(tr2FirstLine) && quotedWords >= 1) {
+        reasons.push('dialogue-garbled-quote');
+      }
+    }
+
+    if (/[,;]\s*$/.test(tr1LastLine)) {
+      reasons.push('dangling-comma');
+    } else if (!/[.!?…\u2026”’\)\]\}:—–\-♪☆♡~]$/.test(tr1LastLine)) {
+      reasons.push('incomplete-ending');
+    }
+
+    const tr2Lead = tr2FirstLine.replace(/^[“‘(\[\s]+/, '');
+    if (/^\p{Ll}/u.test(tr2Lead) && !/^[….\-—–~]/.test(tr2Lead)) {
+      reasons.push('lowercase-start');
+    }
+
+    if (reasons.length > 0) {
+      const prevKey = `${p1}.${idx1}`;
+      const nextKey = `${p2}.${idx2}`;
+      const boundaryKey = `${prevKey}->${nextKey}`;
+      if (allowlist.has(boundaryKey)) continue;
+      issues.push({
+        boundaryKey,
+        prevKey,
+        nextKey,
+        pageA: p1,
+        pageB: p2,
+        indexA: idx1,
+        indexB: idx2,
+        reasons,
+        trPrev: tr1LastLine,
+        trNext: tr2FirstLine,
+      });
+    }
+  }
+
+  return issues;
+}
+
 function analyze(vol) {
   const {
     extractCleanSourceParagraphs,
@@ -641,6 +911,7 @@ function analyze(vol) {
   const srcArr = Array.isArray(src) ? src : Array.isArray(src.pages) ? src.pages : Object.values(src);
   const unbackedDuplicates = findUnbackedDuplicateParagraphs(src, tr);
   const sourceAbsentEllipses = findSourceAbsentEllipses(src, tr);
+  const crossPageSplits = findCrossPageSplitIssues(src, tr, { vol });
   const dupPages = new Map();
   for (const dup of unbackedDuplicates) {
     const list = dupPages.get(dup.pageB) || [];
@@ -716,6 +987,7 @@ function analyze(vol) {
     low: rows.filter((r) => r.score < 70).length,
     unbackedDuplicates,
     sourceAbsentEllipses,
+    crossPageSplits,
   };
 }
 
@@ -726,6 +998,8 @@ module.exports = {
   isBareEllipsisParagraph,
   findSourceAbsentEllipses,
   findUnbackedDuplicateParagraphs,
+  findCrossPageSplitIssues,
+  KNOWN_CROSS_PAGE_SPLIT_EXCEPTIONS,
   cleanLines,
   hasTurkishNumberMatch,
   unwrapEN,

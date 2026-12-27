@@ -6,6 +6,7 @@ const {
   scorePage,
   findSourceAbsentEllipses,
   findUnbackedDuplicateParagraphs,
+  findCrossPageSplitIssues,
   PAIRS,
 } = require('../scripts/qc/fidelity.js');
 const { detectPairMeaningIssues } = require('../scripts/qc/audit_meaning.js');
@@ -50,6 +51,11 @@ function collectFidelityProblems(results, opts = {}) {
     for (const ell of r.sourceAbsentEllipses || []) {
       problems.push(
         `C${r.vol} s.${ell.key}: kaynaksız üç nokta paragrafı [${ell.kind}] (${ell.text})`
+      );
+    }
+    for (const sp of r.crossPageSplits || []) {
+      problems.push(
+        `C${r.vol} s.${sp.prevKey} -> s.${sp.nextKey}: sayfalar arası bozuk cümle bölünmesi [${sp.reasons.join(', ')}]`
       );
     }
   }
@@ -137,6 +143,31 @@ function buildSimulatedResults(mode) {
     const sourceAbsentEllipses = findSourceAbsentEllipses(src, tr);
     const row = { page: 72, ...scorePage(src.pages[0].text, tr['72'].join('\n')) };
     return [{ vol: 'sim', rows: [row], avg: row.score, low: 0, sourceAbsentEllipses }];
+  }
+  if (mode === 'cross_page_split') {
+    const src = {
+      pages: [
+        {
+          page: 123,
+          text: '“But, we’re all friends, right? Don’t you think it’s okay to assert what',
+        },
+        {
+          page: 124,
+          text: 'you want to do? After all, there’s just me here right now, right?”',
+        },
+      ],
+    };
+    const tr = {
+      '123': [
+        '“Ama hepimiz arkadaşız, değil mi? Kendini ifade etmende sakınca yok.”',
+      ],
+      '124': [
+        '(Yapmak ister misin? Sonuçta şu anda burada bir tek ben varım, değil mi?)',
+      ],
+    };
+    const crossPageSplits = findCrossPageSplitIssues(src, tr);
+    const row = { page: 123, ...scorePage(src.pages[0].text, tr['123'].join('\n')) };
+    return [{ vol: 'sim', rows: [row], avg: row.score, low: 0, crossPageSplits }];
   }
   throw new Error(`Bilinmeyen FIDELITY_SIMULATE modu: ${mode}`);
 }
@@ -355,10 +386,150 @@ function runCalqueDetectorUnitTests() {
   }
 }
 
+function runCrossPageSplitDetectorUnitTests() {
+  // 1. Konuşma diyaloğunun sonraki sayfada parantez içi düşünceye dönüşmesi yakalanmalı
+  const dlgThoughtSrc = {
+    pages: [
+      {
+        page: 123,
+        text: '“Don’t you think it’s okay for you to express yourself more actively, and assert what',
+      },
+      {
+        page: 124,
+        text: 'you want to do? After all, there’s just me here right now, right? I’ll support you.”',
+      },
+    ],
+  };
+  const dlgThoughtTr = {
+    '123': ['“Kendini daha aktif ifade etmenin ve ne istediğini söylemenin sorun olmadığını düşünmüyor musun?”'],
+    '124': ['(Yapmak ister misin? Sonuçta burada yalnızca ben varım, değil mi? Seni destekleyeceğim.)'],
+  };
+  const thoughtHits = findCrossPageSplitIssues(dlgThoughtSrc, dlgThoughtTr);
+  assert.strictEqual(thoughtHits.length, 1, 'Diyalog->düşünce dönüşümü yakalanmalı');
+  assert.strictEqual(thoughtHits[0].boundaryKey, '123.0->124.0');
+  assert.ok(thoughtHits[0].reasons.includes('dialogue-to-thought'));
+
+  const simProblems = collectFidelityProblems(buildSimulatedResults('cross_page_split'), { silent: true });
+  assert.ok(
+    simProblems.some((p) => p.includes('123.0 -> s.124.0') && p.includes('dialogue-to-thought')),
+    'collectFidelityProblems sayfalar arası bozuk bölünmeyi raporlamalı'
+  );
+
+  // 2. Sonraki sayfada düşen diyalog tırnağı ve bozuk açılış tırnağı yakalanmalı
+  const droppedQuoteSrc = {
+    pages: [
+      {
+        page: 112,
+        text: '“He acts as if nothing has changed on the surface, but he actually looks quite worn',
+      },
+      {
+        page: 113,
+        text: 'out. He’s always been someone who cared deeply about his friends more than anyone else.”',
+      },
+    ],
+  };
+  const droppedQuoteTr = {
+    '112': ['“Görünüşte hiçbir şey değişmemiş gibi davranıyor ama aslında oldukça yıpranmış görünüyor.”'],
+    '113': ['O her zaman arkadaşlarına herkesten daha çok önem veren biri olmuştur.'],
+  };
+  const dropHits = findCrossPageSplitIssues(droppedQuoteSrc, droppedQuoteTr);
+  assert.strictEqual(dropHits.length, 1, 'Düşen diyalog tırnağı yakalanmalı');
+  assert.ok(dropHits[0].reasons.includes('dialogue-dropped-quote'));
+
+  const garbledQuoteSrc = {
+    pages: [
+      {
+        page: 71,
+        text: '“It’s kind of hard to say, “I got hooked on the second',
+      },
+      {
+        page: 72,
+        text: 'season☆,” to that friend. So I guess I’m anxious about something like that?”',
+      },
+    ],
+  };
+  const garbledQuoteTr = {
+    '71': ['“‘İkincisine bağımlı oldum’ demek biraz zor.”'],
+    '72': ['Sezon☆, “diye o arkadaşıma. Yani sanırım böyle bir şeyden endişeleniyorum?”'],
+  };
+  const garbledHits = findCrossPageSplitIssues(garbledQuoteSrc, garbledQuoteTr);
+  assert.strictEqual(garbledHits.length, 1, 'Bozuk açılış tırnağı yakalanmalı');
+  assert.ok(garbledHits[0].reasons.includes('dialogue-garbled-quote'));
+
+  // 3. Sarkık virgül, noktasız yarım kapanış, beklenmeyen küçük harf başlangıcı ve ÇN: atlama
+  const punctSrc = {
+    pages: [
+      {
+        page: 171,
+        text: 'Although the letter stated that there would be no consequences, he wasn’t',
+      },
+      {
+        page: 172,
+        text: 'foolish enough to take it at face value. Therefore, he had no such plans.',
+      },
+      {
+        page: 173,
+        text: 'However, for them,',
+      },
+      {
+        page: 174,
+        text: 'it was not unusual for this level of commotion to occur.',
+      },
+    ],
+  };
+  const punctTr = {
+    '171': ['Mektupta hiçbir sonuç doğurmayacağı belirtilse de o bunu', 'ÇN: Burada bir dipnot var.'],
+    '172': ['ÇN: Sayfa başı dipnotu.', 'göründüğü gibi kabul edecek kadar aptal değildi.'],
+    '173': ['Ancak onların gözünde,'],
+    '174': ['Bu düzeyde bir kargaşa alışılmadık bir durum değildi.'],
+  };
+  const punctHits = findCrossPageSplitIssues(punctSrc, punctTr);
+  assert.strictEqual(punctHits.length, 2, 'ÇN: notları atlanarak her iki bozuk sınır yakalanmalı');
+  assert.strictEqual(punctHits[0].boundaryKey, '171.0->172.1');
+  assert.ok(punctHits[0].reasons.includes('incomplete-ending'));
+  assert.ok(punctHits[0].reasons.includes('lowercase-start'));
+  assert.strictEqual(punctHits[1].boundaryKey, '173.0->174.0');
+  assert.ok(punctHits[1].reasons.includes('dangling-comma'));
+
+  // 4. Düzgün onarılmış bölünme ve bilinçli üç nokta devamı yanlış pozitif üretmemeli
+  const cleanSrc = {
+    pages: [
+      {
+        page: 10,
+        text: '“He acts as if nothing has changed, but he looks worn',
+      },
+      {
+        page: 11,
+        text: 'out. He always cared deeply about his friends.”',
+      },
+      {
+        page: 12,
+        text: '(What if I let my',
+      },
+      {
+        page: 13,
+        text: 'guard down and she suddenly bites me―)',
+      },
+    ],
+  };
+  const cleanTr = {
+    '10': ['“Hiçbir şey değişmemiş gibi davranıyor ama oldukça yıpranmış görünüyor.”'],
+    '11': ['“Arkadaşlarına her zaman herkesten çok önem vermiştir.”'],
+    '12': ['(Ya gardımı indirip…)'],
+    '13': ['(…o da bir anda beni ısırsa―)'],
+  };
+  assert.deepStrictEqual(
+    findCrossPageSplitIssues(cleanSrc, cleanTr),
+    [],
+    'Temiz onarılmış sınırlar ve üç noktalı devam yanlış pozitif üretmemeli'
+  );
+}
+
 if (require.main === module) {
   runDuplicateDetectorUnitTests();
   runEllipsisDetectorUnitTests();
   runCalqueDetectorUnitTests();
+  runCrossPageSplitDetectorUnitTests();
   console.log('Metne sadakat denetimi...');
   const simulateMode = process.env.FIDELITY_SIMULATE;
   const results = [];
@@ -385,4 +556,5 @@ module.exports = {
   runDuplicateDetectorUnitTests,
   runEllipsisDetectorUnitTests,
   runCalqueDetectorUnitTests,
+  runCrossPageSplitDetectorUnitTests,
 };
