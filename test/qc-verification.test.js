@@ -1521,6 +1521,13 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     ['“Quite right, the class chair has a different look……!”', '“Çok doğru, sınıf sandalyesinin farklı bir görünümü var……!”', 'class-chair-polysemy'],
     ['Sloppy, frequently has bed hair, always looking at my chest.', 'Özensiz, sık sık yatakta kılları var, her zaman göğsüme bakıyor.', 'bed-hair-calque'],
     ['Without realizing it, Alisa was falling right into Nonoa’s trap.', 'Alisa istem dışı doğrudan Nonoa’nın tuzağına düşüyordu.', 'without-realizing-calque'],
+    ['“And your band outfit was super cool too!”', '“Ve bando kıyafetiniz de çok güzeldi!”', 'band-outfit-bando-false-friend'],
+    ['“I wouldn’t mix personal and class matters like that.”', '“Kişisel meseleleri sınıfsal meselelerle karıştırmazdım.”', 'class-matters-sinifsal-false-friend'],
+    ['“Alya gets intimidated by high-spirited people.”', '“Alya yüksek ruhlu insanlardan korkan biri.”', 'high-spirited-calque'],
+    ['“Now, now.”', '“Şimdi, şimdi.”', 'now-now-calque'],
+    ['across the distance of a dozen meters.', 'bir düzine metrelik mesafe boyunca.', 'dozen-measure-calque'],
+    ['memories from several dozen minutes ago flashed through his mind.', 'birkaç düzine dakika öncesine ait anılar zihninde canlandı.', 'dozen-measure-calque'],
+    ['Borrowing from a stranger is impossible.', 'Bir yabancıdan borç almak imkânsızdır.', 'scavenger-borrow-loan-false-friend'],
   ];
   for (const [enCase, trCase, expectedKind] of polysemyIdiomAndNotLikeCases) {
     const found = detectPairMeaningIssues(enCase, trCase);
@@ -1547,6 +1554,13 @@ function testSourceLigatureArgoAndAuditMeaningSemanticGates() {
     ['Sloppy, frequently has bed hair.', 'Özensiz, sık sık dağınık uyku saçı oluyor.'],
     ['Without realizing it, Alisa fell into the trap.', 'Alisa farkına varmadan tuzağa düştü.'],
     ['He flinched involuntarily.', 'İstem dışı irkildi.'],
+    ['“And your band outfit was super cool too!”', '“Ve grup kıyafetiniz de çok güzeldi!”'],
+    ['“I wouldn’t mix personal and class matters like that.”', '“Kişisel meseleleri sınıf işleriyle karıştırmazdım.”'],
+    ['“Alya gets intimidated by high-spirited people.”', '“Alya coşkulu insanlardan korkan biri.”'],
+    ['“Now, now.”', '“Sakin ol, sakin ol.”'],
+    ['across the distance of a dozen meters.', 'on küsur metrelik mesafe boyunca.'],
+    ['Borrowing from a stranger is impossible.', 'Bir yabancıdan ödünç istemek imkânsızdır.'],
+    ['He had to borrow money from a friend.', 'Bir arkadaşından borç almak zorunda kaldı.'],
   ];
   for (const [enClean, trClean] of polysemyAndNotLikeExclusions) {
     assert.deepStrictEqual(
