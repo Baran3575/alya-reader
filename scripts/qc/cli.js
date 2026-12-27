@@ -157,7 +157,7 @@ const ZERO_TOLERANCE = [
 function parseArgs() {
   const args = process.argv.slice(2);
   const json = args.includes('--json');
-  const update = args.includes('--update-baseline');
+  const update = args.includes('--update-baseline') || args.includes('--update');
   const strict = args.includes('--strict');
   const checkRegression = args.includes('--check-regression');
 
@@ -777,14 +777,15 @@ function generateMarkdownSummary(result, violations, options) {
   lines.push('');
   lines.push(`**Mod**: ${options.strict ? 'Strict (Sıkı)' : 'Standart'}${options.checkRegression ? ' + Regresyon Kapısı' : ''}`);
   lines.push('');
-  lines.push('| Cilt | Paragraf | Ort. Puan | Taban Çizgisi | 3+ Puanlı | Durum |');
-  lines.push('|---|---|---|---|---|---|');
+  lines.push('| Cilt | Paragraf | Ort. Puan | Taban Çizgisi | 3+ Puanlı | Calque | Durum |');
+  lines.push('|---|---|---|---|---|---|---|');
 
   for (const vol of Object.keys(result)) {
     const r = result[vol];
     const status = r.fails.length === 0 ? '✓ Başarılı' : `✗ Başarısız (${r.fails.length} ihlal)`;
     const baseAvg = r.baseline && r.baseline.avg !== undefined ? r.baseline.avg.toFixed(2) : '-';
-    lines.push(`| ${r.label} | ${r.quality.total} | ${r.quality.avg.toFixed(2)} | ${baseAvg} | ${r.quality.flagged} | ${status} |`);
+    const calqueVal = r.quality.calques !== undefined ? r.quality.calques : 0;
+    lines.push(`| ${r.label} | ${r.quality.total} | ${r.quality.avg.toFixed(2)} | ${baseAvg} | ${r.quality.flagged} | ${calqueVal} | ${status} |`);
   }
 
   lines.push('');
@@ -1037,6 +1038,9 @@ function main() {
     }
 
     // 5. Kalite Puanı Eşik ve Regresyon Kapısı
+    const calqueDetails = (q.calqueRows || [])
+      .slice(0, 10)
+      .map((r) => `s${r.key} [${(r.calqueNotes || []).join(', ')}]: ${r.text.slice(0, 95)}`);
     if (strict) {
       if (cfg.maxAvgStrict !== undefined && q.avg > cfg.maxAvgStrict) {
         hardFails.push({
@@ -1059,6 +1063,14 @@ function main() {
           baseline: base.flagged,
         });
       }
+      if (base.calques !== undefined && q.calques > base.calques) {
+        hardFails.push({
+          label: 'çeviri kalıbı (calque) bütçesi aşıldı (strict)',
+          value: q.calques,
+          baseline: base.calques,
+          details: calqueDetails,
+        });
+      }
     } else if (checkRegression) {
       if (base.avg !== undefined && q.avg > base.avg) {
         hardFails.push({
@@ -1074,6 +1086,14 @@ function main() {
           baseline: base.flagged,
         });
       }
+      if (base.calques !== undefined && q.calques > base.calques) {
+        hardFails.push({
+          label: 'çeviri kalıbı (calque) regresyonu',
+          value: q.calques,
+          baseline: base.calques,
+          details: calqueDetails,
+        });
+      }
     } else {
       if (base.avg !== undefined && q.avg > base.avg + 0.03) {
         hardFails.push({ label: 'ortalama puan', value: q.avg, baseline: base.avg });
@@ -1081,13 +1101,21 @@ function main() {
       if (base.flagged !== undefined && q.flagged > base.flagged + 5) {
         hardFails.push({ label: '3+ puanlı paragraf', value: q.flagged, baseline: base.flagged });
       }
+      if (base.calques !== undefined && q.calques > base.calques) {
+        hardFails.push({
+          label: 'çeviri kalıbı (calque) bütçesi aşıldı',
+          value: q.calques,
+          baseline: base.calques,
+          details: calqueDetails,
+        });
+      }
     }
 
     result[vol] = {
       label: cfg.label,
       file: relFile,
       verify: verifyData.rows.map(([label, value, note]) => ({ label: note || label, value })),
-      quality: { avg: q.avg, flagged: q.flagged, total: q.total },
+      quality: { avg: q.avg, flagged: q.flagged, calques: q.calques, total: q.total },
       fails: hardFails,
       baseline: base,
     };
@@ -1097,7 +1125,7 @@ function main() {
     }
 
     if (update) {
-      baseline[vol] = { avg: q.avg, flagged: q.flagged, paragraphs: q.total };
+      baseline[vol] = { avg: q.avg, flagged: q.flagged, calques: q.calques, paragraphs: q.total };
     }
   }
 
@@ -1141,7 +1169,9 @@ function main() {
         '| ortalama puan:',
         r.quality.avg,
         '| 3+ puanlı:',
-        r.quality.flagged
+        r.quality.flagged,
+        '| calque:',
+        r.quality.calques ?? 0
       );
 
       const displayKeys = [

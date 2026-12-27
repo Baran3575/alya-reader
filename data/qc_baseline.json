@@ -2,56 +2,67 @@
  "4": {
   "avg": 0.11,
   "flagged": 15,
+  "calques": 5,
   "paragraphs": 3222
  },
  "5": {
   "avg": 0.07,
   "flagged": 4,
+  "calques": 25,
   "paragraphs": 3096
  },
  "6": {
-  "avg": 0.05,
+  "avg": 0.04,
   "flagged": 0,
+  "calques": 16,
   "paragraphs": 3224
  },
  "7": {
   "avg": 0.05,
   "flagged": 0,
+  "calques": 48,
   "paragraphs": 3449
  },
  "8": {
-  "avg": 0.05,
-  "flagged": 4,
+  "avg": 0.04,
+  "flagged": 0,
+  "calques": 49,
   "paragraphs": 3264
  },
  "9": {
   "avg": 0.06,
   "flagged": 4,
+  "calques": 30,
   "paragraphs": 2839
  },
  "10": {
   "avg": 0.09,
   "flagged": 12,
+  "calques": 27,
   "paragraphs": 2993
  },
  "11": {
   "avg": 0.06,
-  "flagged": 6,
+  "flagged": 5,
+  "calques": 41,
   "paragraphs": 3822
  },
  "12": {
   "avg": 0.09,
   "flagged": 0,
+  "calques": 4,
   "paragraphs": 510
  },
  "4.5": {
   "avg": 0.07,
   "flagged": 5,
+  "calques": 14,
   "paragraphs": 2894
  },
  "9.5": {
   "avg": 0.04,
   "flagged": 0,
+  "calques": 17,
   "paragraphs": 2029
  }
 }

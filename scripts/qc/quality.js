@@ -58,6 +58,31 @@ const SIGNS = [
   ['tire ile başlayan cümle', /(?:^|[.!?]\s)—\s/g, 1],
 ];
 
+// Yüksek kesinlikli çeviri kalıbı (calque) dedektörleri — SIGNS puanını şişirmeden ayrı bütçe (ratchet) olarak izlenir
+const CALQUE_SIGNS = [
+  ['calque: yanıt/cevap olarak', /(?<!\p{L})(?:yanıt|cevap)\s+olarak(?!\p{L})/gui],
+  ['calque: bir ses çıkardı', /(?<!\p{L})bir\s+ses\s+çıkard\p{L}*(?!\p{L})/gui],
+  ['calque: beklen(il)diği gibi', /(?<!\p{L})beklen(?:il)?diği\s+gibi(?!\p{L})/gui],
+  ['calque: bir sebepten/nedenden dolayı', /(?<!\p{L})bir\s+(?:sebepten|nedenden)\s+dolayı(?!\p{L})/gui],
+  ['calque: tarif edilemez (bir) yüz/ifade', /(?<!\p{L})tarif\s+edilemez\s+(?:bir\s+)?(?:yüz\p{L}*|ifade\p{L}*)(?!\p{L})/gui],
+  ['calque: potansiyel olarak', /(?<!\p{L})potansiyel\s+olarak(?!\p{L})/gui],
+  ['calque: bakımından/açısından bakıldığında', /(?<!\p{L})(?:bakımından|açısından)\s+bakıldığında(?!\p{L})/gui],
+];
+
+function detectCalques(text) {
+  const s = String(text || '');
+  const matches = [];
+  let count = 0;
+  for (const [name, re] of CALQUE_SIGNS) {
+    const m = s.match(re);
+    if (m && m.length > 0) {
+      count += m.length;
+      matches.push({ name, count: m.length, samples: m });
+    }
+  }
+  return { count, matches };
+}
+
 function sentences(t) {
   return t.split(/(?<=[.!?…])\s+/).filter(Boolean);
 }
@@ -141,7 +166,19 @@ function score(p, i, x) {
     s += 2;
     notes.push('kelime tekrarı: ' + worst[0] + '×' + worst[1]);
   }
-  return { key: p + '.' + i, page: +p, idx: i, score: s, notes, words: words.length, text: x };
+  const calqueRes = detectCalques(x);
+  const calqueNotes = calqueRes.matches.map((m) => m.name + (m.count > 1 ? '×' + m.count : ''));
+  return {
+    key: p + '.' + i,
+    page: +p,
+    idx: i,
+    score: s,
+    notes,
+    calques: calqueRes.count,
+    calqueNotes,
+    words: words.length,
+    text: x,
+  };
 }
 
 function evaluateData(data, top = 25) {
@@ -153,7 +190,19 @@ function evaluateData(data, top = 25) {
   const flagged = rows.filter((r) => r.score >= 3);
   const sum = rows.reduce((a, r) => a + r.score, 0);
   const avg = total > 0 ? Number((sum / total).toFixed(2)) : 0;
-  return { total, avg, flagged: flagged.length, rows, flaggedRows: flagged };
+  const calqueRows = rows.filter((r) => r.calques > 0);
+  const calques = calqueRows.reduce((a, r) => a + r.calques, 0);
+  const calqueKeys = calqueRows.map((r) => r.key);
+  return {
+    total,
+    avg,
+    flagged: flagged.length,
+    calques,
+    calqueRows,
+    calqueKeys,
+    rows,
+    flaggedRows: flagged,
+  };
 }
 
 if (require.main === module) {
@@ -165,7 +214,16 @@ if (require.main === module) {
   const res = evaluateData(data, TOP);
 
   console.log('=== ' + path.basename(TR) + ' ===');
-  console.log('paragraf:', res.total, '| ortalama puan:', res.avg.toFixed(2), '| 3+ puanlı:', res.flagged);
+  console.log(
+    'paragraf:',
+    res.total,
+    '| ortalama puan:',
+    res.avg.toFixed(2),
+    '| 3+ puanlı:',
+    res.flagged,
+    '| calque:',
+    res.calques
+  );
   const byNote = {};
   for (const r of res.flaggedRows) {
     for (const n of r.notes) {
@@ -192,4 +250,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { SIGNS, sentences, sentenceLengthPenalty, score, evaluateData };
+module.exports = { SIGNS, CALQUE_SIGNS, detectCalques, sentences, sentenceLengthPenalty, score, evaluateData };
